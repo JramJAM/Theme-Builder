@@ -2,40 +2,43 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Windows;
+using System.Windows.Media;
 
 namespace ThemesBuilder;
 
-internal sealed class CollectionSession
+internal sealed class CollectionSession(RecentCollection? recent = null)
 {
-    public JsonObject Document { get; private set; }
+    public JsonObject Document { get; private set; } = new()
+    {
+        ["collectionVersion"] = "2.0.0", ["schemaVersion"] = 2, ["themes"] = new JsonArray()
+    };
     public JsonArray Themes => Document["themes"]!.AsArray();
     public string? Path { get; private set; }
     public bool Dirty { get; private set; }
     private byte[]? original;
 
-    public CollectionSession()
-    {
-        using var stream = typeof(CollectionSession).Assembly.GetManifestResourceStream("Starter")!;
-        Document = JsonNode.Parse(stream)!.AsObject();
-        ThemeFile.Validate(Document);
-    }
-
     public void Open(string path)
     {
+        path = System.IO.Path.GetFullPath(path);
         var document = ThemeFile.Read(path, out var bytes);
         Document = document;
         original = bytes;
         Path = path;
         Dirty = false;
+        recent?.Remember(path);
     }
 
     public bool IsCurrent(string path) => string.Equals(path, Path, StringComparison.OrdinalIgnoreCase);
 
     public void Save(string path, byte[]? expected = null)
     {
-        original = ThemeFile.Save(path, Document, IsCurrent(path) ? original : expected);
+        path = System.IO.Path.GetFullPath(path);
+        bool switching = !IsCurrent(path);
+        original = ThemeFile.Save(path, Document, switching ? expected : original);
         Path = path;
         Dirty = false;
+        if (switching || recent?.Warning != null) recent?.Remember(path);
     }
 
     public void Export(string path, int? index, byte[]? expected)
@@ -66,8 +69,7 @@ internal sealed class CollectionSession
 
     public JsonObject Create(int index)
     {
-        var source = index < 0 ? new CollectionSession().Themes[0] : Themes[index];
-        var draft = source!.DeepClone().AsObject();
+        var draft = index < 0 ? FromSystemColors() : Themes[index]!.DeepClone().AsObject();
         var ids = Themes.Select(t => t!["id"]!.ToString()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         int suffix = 1;
         while (ids.Contains($"new-theme-{suffix}")) suffix++;
@@ -89,5 +91,40 @@ internal sealed class CollectionSession
         ThemeFile.Validate(candidate);
         Dirty |= !JsonNode.DeepEquals(Document, candidate);
         Document = candidate;
+    }
+
+    // Only called on explicit Create in an empty collection. No stored palette is required.
+    private static JsonObject FromSystemColors()
+    {
+        static string Hex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+        var roles = new JsonObject();
+        foreach (var role in ThemeFile.Roles)
+            roles[role] = role switch
+            {
+                "primaryAction" or "primaryHover" or "primaryPressed" or "selectedBackground"
+                    or "graphicAccent" or "focusIndicator" or "navigationFocus" => "s3",
+                "onPrimaryAction" or "onPrimaryHover" or "onPrimaryPressed" or "selectedForeground" => "s4",
+                "alternateSurface" or "decorativeBorder" => "s5",
+                "surface" or "elevatedSurface" or "secondaryAction" => "s2",
+                _ when role.EndsWith("Background", StringComparison.Ordinal) => "s2",
+                _ => "s1"
+            };
+        return new JsonObject
+        {
+            ["schemaVersion"] = 2,
+            ["appearance"] = SystemColors.WindowColor.R < 128 ? "dark" : "light",
+            ["swatches"] = new JsonObject
+            {
+                ["s1"] = Hex(SystemColors.WindowTextColor), ["s2"] = Hex(SystemColors.WindowColor),
+                ["s3"] = Hex(SystemColors.HighlightColor), ["s4"] = Hex(SystemColors.HighlightTextColor),
+                ["s5"] = Hex(SystemColors.ControlColor)
+            },
+            ["roles"] = roles,
+            ["treatments"] = new JsonObject
+            {
+                ["hover"] = "underline", ["pressed"] = "inset-outline", ["selected"] = "checkmark",
+                ["focus"] = "outline", ["disabled"] = "dashed-border", ["scrimOpacity"] = 0.48
+            }
+        };
     }
 }

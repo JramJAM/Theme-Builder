@@ -32,6 +32,8 @@ internal static class Program
 #pragma warning disable WPF0001
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown, ThemeMode = ThemeMode.System };
 #pragma warning restore WPF0001
+            ReopenTests.Run();
+            Console.WriteLine("Reopen tests passed");
             TestWindow(input, args.FirstOrDefault());
             app.Shutdown();
             Console.WriteLine("Window tests passed");
@@ -43,7 +45,7 @@ internal static class Program
     private static void TestSession(string dir, string input)
     {
         var session = new CollectionSession();
-        Check(JsonNode.DeepEquals(session.Document, ThemeFile.Read(input, out _)), "Starter differs");
+        Check(session.Themes.Count == 0, "Unexpected built-in themes");
         session.Open(input);
         var draft = session.Create(0);
         Check(!session.Dirty && session.Themes.Count == 22, "Draft leaked");
@@ -95,10 +97,12 @@ internal static class Program
 
     private static void TestWindow(string input, string? folder)
     {
-        var w = new MainWindow { ShowInTaskbar = false, ShowActivated = false,
+        var recent = new RecentCollection(Path.Combine(Path.GetDirectoryName(input)!, "settings"), input);
+        var w = new MainWindow(recent) { ShowInTaskbar = false, ShowActivated = false,
             WindowStartupLocation = WindowStartupLocation.Manual, Left = -8000, Top = 0 };
         w.Show();
         w.Start(input);
+        Check(w.Status.Text == "Saved   ·   Starter.json", "Unexpected status on first load");
         Check(w.Themes.Items.Count == 22 && w.Palette.Children.Count == 5 && w.Roles.Children.Count == 40, "Fields missing");
         Capture(w, folder, "collection");
         Check(((Button)((StackPanel)w.Palette.Children[0]).Children[0]).ActualWidth > 80, "Swatch too small");
@@ -121,6 +125,8 @@ internal static class Program
         w.Create(w, new RoutedEventArgs());
         var name = (TextBox)((StackPanel)w.Identity.Children[0]).Children[1];
         name.Text = "Sample";
+        var version = (TextBox)((StackPanel)w.Metadata.Children[2]).Children[1];
+        version.Text = "3.4.5";
         var color = (TextBox)((StackPanel)w.Palette.Children[0]).Children[2];
         color.Text = "#AACC00";
         var role = (ComboBox)((StackPanel)w.Roles.Children[0]).Children[1];
@@ -136,6 +142,8 @@ internal static class Program
         Check(w.CanLeave() && !w.Session.Dirty, "Save prompt failed");
         w.Start(input);
         Check(w.Themes.Items.Count == 23, "UI reopen failed");
+        Check(w.Session.Document["collectionVersion"]!.ToString() == "3.4.5"
+            && w.Status.Text == "Saved   ·   Starter.json", "Version editing or status changed");
         string? callback = null;
         var picker = new ColorPicker("#C97C5D", hex => callback = hex)
         {

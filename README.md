@@ -20,10 +20,12 @@ If you have the source files, see `docs/development.md` in the source folder to 
 
 ## Getting Started
 
-1. Select a theme in the list. The gallery example shows how its colors work together.
+1. On the first launch, Themes Builder reads the 22 themes in `app/modern-color-schemes.json`. Select a theme to see its colors in the gallery example.
 2. Choose **Save as** to start a personal copy anywhere you like, or work directly on `app/modern-color-schemes.json`. Point compatible apps to that single JSON file.
 3. Hover over the filename at the top to check its location. **Save** updates that file. **Save as** switches to the new file.
-4. Each normal launch looks for `app/modern-color-schemes.json`. Use **Open** to return to a file you saved elsewhere. You can also drop a collection file onto the executable in File Explorer.
+4. The next time you start the app, it reopens your last working collection. **Open**, **Save as** and dropping a collection onto the executable in File Explorer change which file it remembers. **Import** and **Export** leave that choice alone.
+
+The app remembers the path in your Windows user profile. It stays on that computer when you copy the application folder elsewhere.
 
 ![Theme list, gallery preview and five editable colors](docs/screenshots/collection.png)
 
@@ -36,7 +38,7 @@ If you have the source files, see `docs/development.md` in the source folder to 
 3. Change colors and settings as described below. **Apply** keeps this edit in the collection and unlocks the list. **Cancel** drops this edit.
 4. Choose **Save** to apply the current edit and write all changes. An asterisk in the window title marks unsaved work.
 
-To delete a theme, choose **Remove** and confirm. Save the collection to make the removal permanent. If the list is empty, **Create** starts from the first bundled theme.
+To delete a theme, choose **Remove** and confirm. Save the collection to make the removal permanent. If the list is empty, **Create** starts with Windows colors.
 
 ### Choose colors
 
@@ -63,7 +65,7 @@ Keyboard shortcuts include **Ctrl+N** for Create, **Ctrl+O** for Open, **Ctrl+En
 ## Troubleshooting
 
 - **The application won't start.** Check that the x64 .NET 10 Desktop Runtime is installed.
-- **My changes are missing.** Open the JSON file you last saved. If you moved the default file, the app shows the 22 starter themes until you open your file.
+- **My collection is missing or damaged.** The app shows an empty list and explains the problem. Choose **Open** to locate the moved file or a valid backup. To return to the supplied file, open `app/modern-color-schemes.json` if it is still available. The app never recreates a missing collection.
 - **A file won't open.** Use a UTF-8 JSON collection with schema version 2, no duplicate keys and a size of at most 16 MiB. For a standalone theme, use Import. Keep a copy of a damaged file before repairing it.
 - **I can't change themes.** Apply or cancel the current edit first. Check that every color has six hex digits after the # and that the ID is unique.
 - **The file changed or saving failed.** Use Save as with a fresh filename in a writable folder to keep your edits. Compare the files before replacing either copy.

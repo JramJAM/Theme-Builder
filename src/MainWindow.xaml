@@ -61,7 +61,7 @@
    </Border>
    <Grid Grid.Column="1" Margin="22,16,22,12">
     <TextBlock x:Name="Empty" Text="Choose Create or Import to add a theme." VerticalAlignment="Center"
-               HorizontalAlignment="Center" FontSize="17"/>
+               HorizontalAlignment="Center" FontSize="17" TextAlignment="Center" TextWrapping="Wrap"/>
     <Grid x:Name="Workspace">
      <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>

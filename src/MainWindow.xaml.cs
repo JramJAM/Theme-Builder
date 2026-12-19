@@ -15,13 +15,18 @@ namespace ThemesBuilder;
 public partial class MainWindow : Window
 {
     private const string Filter = "Theme collections (*.json)|*.json";
-    internal readonly CollectionSession Session = new();
+    internal readonly CollectionSession Session;
+    private readonly RecentCollection recent;
     private bool editing, creating;
     private bool HasChanges => editing || Session.Dirty;
     private int Index => Themes.SelectedIndex;
 
-    public MainWindow()
+    public MainWindow() : this(RecentCollection.ForCurrentUser()) { }
+
+    internal MainWindow(RecentCollection recent)
     {
+        this.recent = recent;
+        Session = new CollectionSession(recent);
         InitializeComponent();
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
@@ -29,17 +34,32 @@ public partial class MainWindow : Window
 
     internal void Start(string? argument)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "app", "modern-color-schemes.json");
-        if (argument != null || File.Exists(path))
-            Attempt(() => Session.Open(Path.GetFullPath(argument ?? path)));
+        string? path = null;
+        try
+        {
+            path = recent.StartupPath(argument);
+            Session.Open(path);
+        }
+        catch (Exception ex) when (IsFileError(ex))
+        {
+            RefreshList(0);
+            string message = path == null ? "Could not read the last collection path."
+                : $"Could not open {Path.GetFileName(path)}.";
+            Empty.Text = $"{message}\nChoose Open to locate a valid collection.";
+            Announce($"{message} Choose Open to try another file.   ·   {ex.Message}");
+            Status.ToolTip = path == null ? ex.Message : $"{path}\n{ex.Message}";
+            return;
+        }
         RefreshList(0);
     }
+
+    private static bool IsFileError(Exception ex) => ex is IOException or InvalidDataException or
+        UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Text.Json.JsonException;
 
     private bool Attempt(Action action)
     {
         try { action(); return true; }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException
-            or ArgumentException or NotSupportedException or System.Text.Json.JsonException)
+        catch (Exception ex) when (IsFileError(ex))
         {
             MessageBox.Show(this, ex.Message, "Themes Builder", MessageBoxButton.OK, MessageBoxImage.Warning);
             return false;
@@ -48,13 +68,14 @@ public partial class MainWindow : Window
 
     private void Announce(string? note = null)
     {
-        string file = Path.GetFileName(Session.Path) ?? "Starter collection";
+        string file = Path.GetFileName(Session.Path) ?? "No collection open";
         Title = $"{(HasChanges ? "*" : "")}{file} — Themes Builder";
         FileName.Text = file;
         FileName.ToolTip = Session.Path ?? "Choose Save as to create a working file.";
-        Status.Text = note ?? (editing ? "Editing   ·   Apply to keep your changes in the collection, or Save to write them to disk."
+        string status = note ?? (editing ? "Editing   ·   Apply to keep your changes in the collection, or Save to write them to disk."
             : Session.Dirty ? "Unsaved changes   ·   Save to update the collection file."
-            : Session.Path != null ? $"Saved   ·   {file}   ·   Collection version {Session.Document["collectionVersion"]}" : "Starter collection   ·   Save as a JSON file or open your own collection.");
+            : Session.Path != null ? $"Saved   ·   {file}" : "Choose Open to load a collection or Save as to create one.");
+        Status.Text = recent.Warning == null ? status : $"{recent.Warning}   ·   {status}";
         Status.ToolTip = Session.Path ?? Status.Text;
         Sidebar.IsEnabled = !editing;
         Actions.Visibility = editing ? Visibility.Collapsed : Visibility.Visible;
@@ -81,6 +102,7 @@ public partial class MainWindow : Window
             Themes.Items.Add(item);
         }
         bool empty = Themes.Items.Count == 0;
+        Empty.Text = "Choose Create or Import to add a theme.";
         ExportOne.IsEnabled = !empty;
         Workspace.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
         Empty.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;

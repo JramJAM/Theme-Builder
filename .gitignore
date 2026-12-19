@@ -6,5 +6,6 @@ dist/
 *.user
 *.tmp
 *.log
+last-collection.txt*
 *.json
 !assets/modern-color-schemes.json
