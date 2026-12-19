@@ -1,0 +1,20 @@
+# Windows development
+
+Use Windows 11 x64 with PowerShell and the x64 .NET 10 SDK, including the WPF targeting pack. The tested SDK is 10.0.405. The application uses only .NET and WPF. No service, account, separate library or live collection is required.
+
+From a clean checkout, run these commands in the repository root.
+
+```powershell
+dotnet build src -c Release
+dotnet run --project tests -c Release
+.\scripts\build.ps1
+& '.\dist\windows\Themes Builder\Themes Builder.exe'
+```
+
+The build script publishes a framework-dependent single executable and assembles the portable folder with a writable copy of the initial collection, the manual and its screenshots. For another build, supply a fresh path with `-Destination`. Keep any existing collection separately and open it from the new build. Do not copy the initial collection over user data.
+
+Run the tests in an interactive Windows session. They exercise file operations in temporary folders, drive WPF controls directly and simulate save prompt choices and light and dark appearances. To capture the sample windows, create a disposable directory and pass its path after `--` to the test command. Review captures and metadata before replacing screenshots.
+
+For a portable check, copy the entire built folder to another location. Run the executable alone, then pass the full path to a separate test collection as its first argument. Verify the filename, close each clean window, check the manual images and confirm the input bytes are unchanged. Package only a freshly built folder with starter data, never a working copy.
+
+The JSON format follows the bundled data. Schema version 2 is fixed at both levels. Unknown metadata is kept as JSON values. The single theme export uses the collection envelope and includes collection metadata. The working file is selected per session. No registry setting, sidecar or shared theme folder is needed.

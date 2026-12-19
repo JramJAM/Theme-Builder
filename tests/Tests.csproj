@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../src/ThemesBuilder.csproj" />
+    <None Include="../assets/modern-color-schemes.json" Link="modern-color-schemes.json" CopyToOutputDirectory="Always" />
+  </ItemGroup>
+</Project>

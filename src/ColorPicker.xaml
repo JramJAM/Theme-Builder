@@ -1,0 +1,106 @@
+<Window x:Class="ThemesBuilder.ColorPicker"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Choose a color" Width="426" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize" ShowInTaskbar="False">
+    <Border Background="{DynamicResource ApplicationBackgroundBrush}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="22,18,22,22">
+            <Grid Margin="0,0,0,16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition/>
+                    <ColumnDefinition/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,8,0">
+                    <TextBlock Text="Original" FontWeight="SemiBold"/>
+                    <Border x:Name="Original" Height="40" CornerRadius="5" Margin="0,6"/>
+                    <TextBlock x:Name="OriginalHex"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                    <TextBlock Text="New color" FontWeight="SemiBold"/>
+                    <Border x:Name="Sample" Height="40" CornerRadius="5" Margin="0,6"/>
+                    <TextBlock x:Name="SampleHex" AutomationProperties.LiveSetting="Polite"/>
+                </StackPanel>
+            </Grid>
+            <Grid x:Name="Field" Height="164" Cursor="Cross"
+                  MouseLeftButtonDown="BeginPick" MouseMove="DragPick"
+                  MouseLeftButtonUp="EndPick" SizeChanged="FieldResized"
+                  ToolTip="Drag right for more saturation or up for more brightness. You can also use the sliders below.">
+                <Rectangle>
+                    <Rectangle.Fill>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                            <GradientStop Color="White" Offset="0"/>
+                            <GradientStop Color="#00FFFFFF" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Rectangle.Fill>
+                </Rectangle>
+                <Rectangle>
+                    <Rectangle.Fill>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#00000000" Offset="0"/>
+                            <GradientStop Color="Black" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Rectangle.Fill>
+                </Rectangle>
+                <Canvas IsHitTestVisible="False">
+                    <Grid x:Name="Marker" Width="16" Height="16">
+                        <Grid.RenderTransform>
+                            <TranslateTransform X="-8" Y="-8"/>
+                        </Grid.RenderTransform>
+                        <Ellipse Stroke="Black" StrokeThickness="4"/>
+                        <Ellipse Margin="1" Stroke="White" StrokeThickness="2"/>
+                    </Grid>
+                </Canvas>
+            </Grid>
+            <Border Height="9" CornerRadius="4" Margin="0,16,0,8">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Color="Red" Offset="0"/>
+                        <GradientStop Color="Yellow" Offset="0.16667"/>
+                        <GradientStop Color="Lime" Offset="0.33333"/>
+                        <GradientStop Color="Cyan" Offset="0.5"/>
+                        <GradientStop Color="Blue" Offset="0.66667"/>
+                        <GradientStop Color="Magenta" Offset="0.83333"/>
+                        <GradientStop Color="Red" Offset="1"/>
+                    </LinearGradientBrush>
+                </Border.Background>
+            </Border>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition/>
+                    <ColumnDefinition Width="56"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Label Target="{Binding ElementName=Hue}" Content="_Hue" Padding="0,7,10,7"/>
+                <Slider Grid.Column="1" x:Name="Hue" Maximum="360" ValueChanged="Slide"/>
+                <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right"
+                           Text="{Binding ElementName=Hue,Path=Value,StringFormat={}{0:F0}°}"/>
+                <Label Grid.Row="1" Target="{Binding ElementName=Saturation}" Content="_Saturation" Padding="0,7,10,7"/>
+                <Slider Grid.Row="1" Grid.Column="1" x:Name="Saturation" Maximum="100" ValueChanged="Slide"/>
+                <TextBlock Grid.Row="1" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right"
+                           Text="{Binding ElementName=Saturation,Path=Value,StringFormat={}{0:F0}%}"/>
+                <Label Grid.Row="2" Target="{Binding ElementName=Brightness}" Content="_Brightness" Padding="0,7,10,7"/>
+                <Slider Grid.Row="2" Grid.Column="1" x:Name="Brightness" Maximum="100" ValueChanged="Slide"/>
+                <TextBlock Grid.Row="2" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right"
+                           Text="{Binding ElementName=Brightness,Path=Value,StringFormat={}{0:F0}%}"/>
+            </Grid>
+            <DockPanel Margin="0,16,0,0">
+                <Label Target="{Binding ElementName=HexInput}" Content="He_x" VerticalAlignment="Center" Padding="0,0,10,0"/>
+                <TextBox x:Name="HexInput" Width="110" TextChanged="EnterHex" VerticalContentAlignment="Center"/>
+                <TextBlock x:Name="Hint" Text="Use #RRGGBB" Margin="12,0,0,0" VerticalAlignment="Center"
+                           Visibility="Hidden" AutomationProperties.LiveSetting="Assertive"/>
+            </DockPanel>
+            <UniformGrid Rows="1" Margin="0,20,0,0">
+                <Button x:Name="Accept" Content="Use color" IsDefault="True" Click="Confirm"
+                        Margin="0,0,5,0" HorizontalAlignment="Stretch"/>
+                <Button Content="Cancel" IsCancel="True" Margin="5,0,0,0" HorizontalAlignment="Stretch"/>
+            </UniformGrid>
+        </StackPanel>
+    </ScrollViewer>
+    </Border>
+</Window>

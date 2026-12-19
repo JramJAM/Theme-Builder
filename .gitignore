@@ -1,0 +1,10 @@
+bin/
+obj/
+build/
+dist/
+.vs/
+*.user
+*.tmp
+*.log
+*.json
+!assets/modern-color-schemes.json

@@ -1,0 +1,69 @@
+# Themes Builder
+
+## Overview
+
+Themes Builder lets you create and preview color themes for apps that read the same JSON format. Your entire collection travels in one file. You can work offline and start with 22 ready-made themes.
+
+## System Requirements
+
+- Windows 11 on an x64 PC
+- Microsoft .NET **Desktop Runtime 10** for Windows x64
+- A writable folder for your collection
+
+## Installation
+
+1. Copy the prepared **Themes Builder** folder to a location you can write to, such as Documents.
+2. Keep **Themes Builder.exe** and the **app** folder together.
+3. Double-click **Themes Builder.exe**.
+
+If you have the source files, see `docs/development.md` in the source folder to create the application folder.
+
+## Getting Started
+
+1. Select a theme in the list. The gallery example shows how its colors work together.
+2. Choose **Save as** to start a personal copy anywhere you like, or work directly on `app/modern-color-schemes.json`. Point compatible apps to that single JSON file.
+3. Hover over the filename at the top to check its location. **Save** updates that file. **Save as** switches to the new file.
+4. Each normal launch looks for `app/modern-color-schemes.json`. Use **Open** to return to a file you saved elsewhere. You can also drop a collection file onto the executable in File Explorer.
+
+![Theme list, gallery preview and five editable colors](docs/screenshots/collection.png)
+
+## How to Use
+
+### Create, edit or remove a theme
+
+1. Select a theme to use as a starting point and choose **Create**. To change the selected theme itself, choose **Edit**.
+2. In **Details**, enter a name and unique ID. You can change the description, light or dark appearance, and source order. Source order is a positive whole number recorded in the file. The list follows file order. **Collection version** applies to the entire file.
+3. Change colors and settings as described below. **Apply** keeps this edit in the collection and unlocks the list. **Cancel** drops this edit.
+4. Choose **Save** to apply the current edit and write all changes. An asterisk in the window title marks unsaved work.
+
+To delete a theme, choose **Remove** and confirm. Save the collection to make the removal permanent. If the list is empty, **Create** starts from the first bundled theme.
+
+### Choose colors
+
+You can edit the five colors directly on the **Colors** tab. Type a value such as `#3366CC` or select a color rectangle. In the picker, drag across the square or use the sliders. Compare the original and new colors, then choose **Use color** or **Cancel**.
+
+![Color picker with a saturation and brightness square, sliders and hex entry](docs/screenshots/picker.png)
+
+### Assign colors to controls
+
+Each color has a short label from **s1** through **s5**. In **Color roles**, choose the label for each of the 40 uses, such as text, buttons or backgrounds. Changing a color updates all roles assigned to it. The gallery previews a selection of roles. Hover over or press its sample Save button to see the button colors. Only the top toolbar saves files.
+
+![Color role assignments and a dark theme in the gallery preview](docs/screenshots/roles.png)
+
+**Treatments** holds the names of the effects for hover, pressed, selected, focus and disabled states. Keep the supplied names unless your other app supports different ones. Scrim opacity controls how much a dialog overlay dims the background. Enter a number between 0 and 1, such as `0.48`.
+
+### Import and export
+
+- **Open** switches to another collection. **Import** merges a collection or a single theme into yours. Matching IDs ignore capitalization. Choose **Yes** to replace all matching themes, **No** to skip matches and add new ones, or **Cancel** to stop. Save when ready.
+- **Export** writes a separate copy of the selected theme or the whole collection. A single theme is saved as a collection of one so the same apps can read it. Export keeps your current file and its unsaved status.
+- Extra metadata travels with exported data. Check it before sharing. Imports keep the working collection version. If other collection details conflict, open the incoming file separately.
+
+Keyboard shortcuts include **Ctrl+N** for Create, **Ctrl+O** for Open, **Ctrl+Enter** for Apply, **Ctrl+S** for Save and **Ctrl+Shift+S** for Save as.
+
+## Troubleshooting
+
+- **The application won't start.** Check that the x64 .NET 10 Desktop Runtime is installed.
+- **My changes are missing.** Open the JSON file you last saved. If you moved the default file, the app shows the 22 starter themes until you open your file.
+- **A file won't open.** Use a UTF-8 JSON collection with schema version 2, no duplicate keys and a size of at most 16 MiB. For a standalone theme, use Import. Keep a copy of a damaged file before repairing it.
+- **I can't change themes.** Apply or cancel the current edit first. Check that every color has six hex digits after the # and that the ID is unique.
+- **The file changed or saving failed.** Use Save as with a fresh filename in a writable folder to keep your edits. Compare the files before replacing either copy.
