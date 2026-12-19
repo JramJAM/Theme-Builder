@@ -25,9 +25,7 @@ internal static class StorageTests
         var dir = Directory.CreateTempSubdirectory("ThemesBuilder-");
         try
         {
-            var session = new CollectionSession();
-            session.Open(LibraryTests.CopyThemes(dir.FullName));
-            var starter = session.Document.DeepClone().AsObject();
+            var starter = ThemeFile.Read(Path.Combine(AppContext.BaseDirectory, "modern-color-schemes.json"), out _);
             var themes = starter["themes"]!.AsArray();
             Check(themes.Count == 22 && ThemeFile.Roles.Count == 40, "Unexpected starter data.");
             var first = themes[0]!.AsObject();

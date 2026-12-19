@@ -11,6 +11,7 @@
     <PublishRepositoryUrl>false</PublishRepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../assets/modern-color-schemes.json" LogicalName="Starter" />
     <InternalsVisibleTo Include="Tests" />
   </ItemGroup>
 </Project>

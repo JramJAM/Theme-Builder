@@ -7,7 +7,4 @@ dist/
 *.tmp
 *.log
 *.json
-!assets/themes/*.json
-.themes-builder.metadata
-.themes-builder.lock
-.themes-save-*/
+!assets/modern-color-schemes.json

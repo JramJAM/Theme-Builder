@@ -33,7 +33,7 @@ public static class ThemeFile
         return bytes;
     }
 
-    internal static JsonObject ReadObject(string path, out byte[] original)
+    public static JsonObject Read(string path, out byte[] original, bool allowSingle = false)
     {
         using var file = File.OpenRead(path);
         original = ReadBytes(file);
@@ -49,30 +49,22 @@ public static class ThemeFile
             var options = new JsonDocumentOptions { AllowDuplicateProperties = false };
             if (JsonNode.Parse(json, documentOptions: options) is not JsonObject root)
                 throw new InvalidDataException("Expected a JSON object.");
+            if (allowSingle && !root.ContainsKey("themes") && root.ContainsKey("swatches"))
+            {
+                root = new JsonObject
+                {
+                    ["collectionVersion"] = "2.0.0",
+                    ["schemaVersion"] = 2,
+                    ["themes"] = new JsonArray(root)
+                };
+            }
+            Validate(root);
             return root;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
             throw new InvalidDataException($"Invalid JSON. {ex.Message}", ex);
         }
-    }
-
-    internal static JsonObject Collection() => new()
-    {
-        ["collectionVersion"] = "2.0.0", ["schemaVersion"] = 2, ["themes"] = new JsonArray()
-    };
-
-    public static JsonObject Read(string path, out byte[] original, bool allowSingle = false)
-    {
-        var root = ReadObject(path, out original);
-        if (allowSingle && !root.ContainsKey("themes") && root.ContainsKey("swatches"))
-        {
-            var single = root;
-            root = Collection();
-            root["themes"]!.AsArray().Add(single);
-        }
-        Validate(root);
-        return root;
     }
 
     private static string Text(JsonObject obj, string key, string context, bool allowEmpty = false)
@@ -150,7 +142,7 @@ public static class ThemeFile
             if (key is "themes" or "collectionVersion" or "schemaVersion") continue;
             if (!result.TryGetPropertyValue(key, out var old)) result[key] = value?.DeepClone();
             else if (!JsonNode.DeepEquals(old, value))
-                throw new InvalidDataException("Collection metadata conflicts. Import into a separate, empty folder.");
+                throw new InvalidDataException("Collection metadata conflicts. Use Open to work on that file separately.");
         }
 
         var themes = result["themes"]!.AsArray();
@@ -168,21 +160,13 @@ public static class ThemeFile
         return result;
     }
 
-    internal static byte[] Encode(JsonObject document)
+    public static byte[] Save(string path, JsonObject document, byte[]? expected)
     {
+        Validate(document);
         var bytes = JsonSerializer.SerializeToUtf8Bytes(document, Format);
         if (bytes.Length > MaxBytes)
             throw new InvalidDataException("The collection exceeds 16 MiB. Export individual themes or reduce its size.");
-        return bytes;
-    }
 
-    public static byte[] Save(string path, JsonObject document, byte[]? expected, bool standalone = false)
-    {
-        Validate(document);
-        var themes = document["themes"]!.AsArray();
-        if (standalone && themes.Count != 1)
-            throw new InvalidDataException("Select exactly one theme for a standalone file.");
-        var bytes = Encode(standalone ? themes[0]!.AsObject() : document);
         string target = Path.GetFullPath(path);
         string temp = Path.Combine(Path.GetDirectoryName(target)!, Path.GetRandomFileName());
         bool created = false;
@@ -201,7 +185,7 @@ public static class ThemeFile
                 // Check at the last possible moment. Allow the rename while blocking in-place writes.
                 using var existing = File.Open(target, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
                 if (!expected.AsSpan().SequenceEqual(ReadBytes(existing)))
-                    throw new IOException("This file has changed on disk. Export to a different file to keep your edits.");
+                    throw new IOException("This file has changed on disk. Save As a different file to keep your edits.");
                 File.Replace(temp, target, null);
             }
             created = false;

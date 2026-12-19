@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 
 namespace ThemesBuilder;
 
@@ -28,14 +29,10 @@ public partial class MainWindow : Window
 
     internal void Start(string? argument)
     {
-        string folder = Path.Combine(AppContext.BaseDirectory, "app", "themes");
-        if (argument != null && Directory.Exists(argument)) folder = argument;
-        Attempt(() => Session.Open(folder));
+        var path = Path.Combine(AppContext.BaseDirectory, "app", "modern-color-schemes.json");
+        if (argument != null || File.Exists(path))
+            Attempt(() => Session.Open(Path.GetFullPath(argument ?? path)));
         RefreshList(0);
-        if (argument != null && !Directory.Exists(argument) && Session.CanEdit)
-            ImportFile(argument);
-        else if (argument == null && Session.CanEdit && File.Exists(Path.Combine(AppContext.BaseDirectory, "app", "modern-color-schemes.json")))
-            Announce("Previous collection found. Use Import to bring in changes from app/modern-color-schemes.json.");
     }
 
     private bool Attempt(Action action)
@@ -51,34 +48,17 @@ public partial class MainWindow : Window
 
     private void Announce(string? note = null)
     {
-        string folder = Path.GetFileName(Session.Path) ?? "No folder";
-        Title = $"{(HasChanges ? "*" : "")}{folder} ({Session.Themes.Count}) — Themes Builder";
-        FileName.Text = $"Theme library   ·   {folder}";
-        FileName.ToolTip = Session.Path;
-        bool ready = Session.CanEdit;
-        Status.Text = !ready ? "Read-only   ·   Check the folder and reload before editing or exporting."
-            : note ?? (editing ? "Editing   ·   Apply changes to the library, or Save to write individual files."
-            : Session.Dirty ? "Unsaved changes   ·   Save to update the files in your themes folder."
-            : $"One file per theme   ·   Collection version {Session.Document["collectionVersion"]}");
+        string file = Path.GetFileName(Session.Path) ?? "Starter collection";
+        Title = $"{(HasChanges ? "*" : "")}{file} — Themes Builder";
+        FileName.Text = file;
+        FileName.ToolTip = Session.Path ?? "Choose Save as to create a working file.";
+        Status.Text = note ?? (editing ? "Editing   ·   Apply to keep your changes in the collection, or Save to write them to disk."
+            : Session.Dirty ? "Unsaved changes   ·   Save to update the collection file."
+            : Session.Path != null ? $"Saved   ·   {file}   ·   Collection version {Session.Document["collectionVersion"]}" : "Starter collection   ·   Save as a JSON file or open your own collection.");
         Status.ToolTip = Session.Path ?? Status.Text;
-        Problems.Visibility = Session.Issues.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        CreateButton.IsEnabled = ImportButton.IsEnabled = Actions.IsEnabled = ready;
-        SaveButton.IsEnabled = ExportAll.IsEnabled = ready;
-        ExportOne.IsEnabled = ready && Index >= 0;
-        foreach (Panel panel in new Panel[] { Palette, Identity, DescriptionPanel, Metadata, Roles, Treatments })
-            panel.IsEnabled = ready;
-        Empty.Text = ready ? "Choose Create or Import to add a theme." : "No usable themes. Check the library folder.";
         Sidebar.IsEnabled = !editing;
         Actions.Visibility = editing ? Visibility.Collapsed : Visibility.Visible;
         DraftActions.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private void ShowProblems(object sender, RoutedEventArgs e)
-    {
-        MessageBox.Show(this, string.Join("\n", Session.Issues.Take(8)) +
-            (Session.Issues.Count > 8 ? "\nMore problems remain." : "") +
-            "\n\nMove the affected files out of the folder or correct them, then choose Reload.",
-            "Library problems", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     internal void RefreshList(int selection)
@@ -101,6 +81,7 @@ public partial class MainWindow : Window
             Themes.Items.Add(item);
         }
         bool empty = Themes.Items.Count == 0;
+        ExportOne.IsEnabled = !empty;
         Workspace.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
         Empty.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
         if (!empty)
@@ -149,7 +130,7 @@ public partial class MainWindow : Window
 
     private void Remove(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show(this, $"Remove “{ThemeName.Text}” from this library?\nSaving will delete its individual JSON file.",
+        if (MessageBox.Show(this, $"Remove “{ThemeName.Text}” from this collection?\nThe file will change when you save.",
             "Remove theme", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         Session.Remove(Index);
         RefreshList(Index);
@@ -161,11 +142,11 @@ public partial class MainWindow : Window
     {
         if (!HasChanges) return true;
         var choice = AskToSave?.Invoke() ?? MessageBox.Show(this,
-            "Save changes to the files in this library?\nChoosing No discards all unsaved edits.",
+            "Save changes to your working collection?\nChoosing No discards all unsaved edits.",
             "Unsaved changes", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
         return choice switch
         {
-            MessageBoxResult.Yes => Save(),
+            MessageBoxResult.Yes => Save(false),
             MessageBoxResult.No => true,
             _ => false
         };
@@ -181,59 +162,54 @@ public partial class MainWindow : Window
 
     private void Open(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFolderDialog { Title = "Choose a folder of individual JSON themes" };
-        if (dialog.ShowDialog(this) == true) SwitchFolder(dialog.FolderName);
+        if (ChooseInput("Open a collection") is not string path || !CanLeave()) return;
+        if (Attempt(() => Session.Open(path))) RefreshList(0);
     }
 
-    private void Reload(object sender, RoutedEventArgs e) =>
-        SwitchFolder(Session.Path ?? Path.Combine(AppContext.BaseDirectory, "app", "themes"));
-
-    private void SwitchFolder(string folder)
-    {
-        if (CanLeave() && Attempt(() => Session.Open(folder))) RefreshList(0);
-    }
-
-    private void WriteCopy(int? selected)
+    private bool WriteCopy(int? selected, bool export)
     {
         var dialog = new SaveFileDialog
         {
-            Title = selected.HasValue ? "Export selected theme" : "Export all themes as one collection",
+            Title = export ? "Export a copy" : "Save collection as",
             FileName = selected.HasValue ? "theme.json" : "collection.json",
-            DefaultExt = ".json", OverwritePrompt = false,
-            Filter = selected.HasValue ? "Individual theme (*.json)|*.json|One-theme collection (*.json)|*.json" : Filter
+            DefaultExt = ".json", Filter = Filter, OverwritePrompt = false
         };
-        if (dialog.ShowDialog(this) != true) return;
+        if (dialog.ShowDialog(this) != true) return false;
         var target = dialog.FileName;
         if (!string.Equals(Path.GetExtension(target), ".json", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Choose a filename ending in .json.");
         byte[]? existing = null;
-        if (File.Exists(target))
+        if (!Session.IsCurrent(target) && File.Exists(target))
         {
-            // Never overwrite unreadable or malformed data through Export.
+            // Never overwrite unreadable or malformed data through Save As or Export.
             ThemeFile.Read(target, out existing, allowSingle: true);
             if (MessageBox.Show(this, $"Replace the entire file?\n{target}", "Replace file",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return false;
         }
-        Session.Export(target, selected, existing, standalone: selected.HasValue && dialog.FilterIndex == 1);
-        Announce($"Exported {Path.GetFileName(target)}" + (Session.Dirty ? "   ·   Library changes still unsaved" : ""));
-    }
-
-    private bool Save()
-    {
-        if (!Session.CanEdit || !Apply() || !Attempt(Session.Save)) return false;
-        Announce("Library saved   ·   One file per theme");
+        if (export) Session.Export(target, selected, existing);
+        else Session.Save(target, existing);
         return true;
     }
 
-    private void SaveCurrent(object sender, RoutedEventArgs e) => Save();
+    private bool Save(bool choosePath)
+    {
+        if (!Apply()) return false;
+        bool written = false;
+        if (!Attempt(() =>
+        {
+            if (choosePath || Session.Path == null) written = WriteCopy(null, false);
+            else { Session.Save(Session.Path); written = true; }
+        }) || !written) return false;
+        Announce($"Saved   ·   {Session.Path}");
+        return true;
+    }
+
+    private void SaveCurrent(object sender, RoutedEventArgs e) => Save(false);
+    private void SaveAs(object sender, RoutedEventArgs e) => Save(true);
 
     private void Import(object sender, RoutedEventArgs e)
     {
-        if (ChooseInput("Import a theme or collection") is string path) ImportFile(path);
-    }
-
-    private void ImportFile(string path)
-    {
+        if (ChooseInput("Import a theme or collection") is not string path) return;
         Attempt(() =>
         {
             var incoming = ThemeFile.Read(path, out _, allowSingle: true);
@@ -260,20 +236,25 @@ public partial class MainWindow : Window
         });
     }
 
-    private void ExportTheme(object sender, RoutedEventArgs e) => Attempt(() => WriteCopy(Index));
-    private void ExportCollection(object sender, RoutedEventArgs e)
+    private void ExportMenu(object sender, RoutedEventArgs e)
     {
-        if (Session.CanEdit && Apply()) Attempt(() => WriteCopy(null));
+        var button = (Button)sender;
+        button.ContextMenu.PlacementTarget = button;
+        button.ContextMenu.Placement = PlacementMode.Bottom;
+        button.ContextMenu.IsOpen = true;
     }
+
+    private void ExportTheme(object sender, RoutedEventArgs e) => Attempt(() => WriteCopy(Index, true));
+    private void ExportCollection(object sender, RoutedEventArgs e) => Attempt(() => WriteCopy(null, true));
 
     private void Shortcut(object sender, KeyEventArgs e)
     {
-        if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.S) ExportCollection(sender, e);
+        if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.S) Save(true);
         else if (Keyboard.Modifiers == ModifierKeys.Control)
         {
-            if (e.Key == Key.S) Save();
+            if (e.Key == Key.S) Save(false);
             else if (e.Key == Key.O) Open(sender, e);
-            else if (e.Key == Key.N && !editing && Session.CanEdit) Create(sender, e);
+            else if (e.Key == Key.N && !editing) Create(sender, e);
             else if (e.Key == Key.Enter && editing) Apply();
             else return;
         }
