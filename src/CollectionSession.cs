@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Media;
 
-namespace ThemesBuilder;
+namespace JAMThemeBuilder;
 
 internal sealed class CollectionSession(RecentCollection? recent = null)
 {

@@ -1,4 +1,4 @@
-<Window x:Class="ThemesBuilder.ColorPicker"
+<Window x:Class="JAMThemeBuilder.ColorPicker"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Choose a color" Width="426" SizeToContent="Height"

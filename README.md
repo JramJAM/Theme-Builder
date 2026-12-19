@@ -1,26 +1,29 @@
-# Themes Builder
+# JAM Theme Builder
 
 ## Overview
 
-Themes Builder lets you create and preview color themes for apps that read the same JSON format. Your entire collection travels in one file. You can work offline and start with 22 ready-made themes.
+JAM Theme Builder lets you create and preview color themes for apps that read the same JSON format. Your entire collection travels in one file. You can work offline and start with 22 ready-made themes.
 
 ## System Requirements
 
 - Windows 11 on an x64 PC
-- Microsoft .NET **Desktop Runtime 10** for Windows x64
+- Microsoft [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) for Windows x64
 - A writable folder for your collection
 
 ## Installation
 
-1. Copy the prepared **Themes Builder** folder to a location you can write to, such as Documents.
-2. Keep **Themes Builder.exe** and the **app** folder together.
-3. Double-click **Themes Builder.exe**.
+1. Open the [latest JAM Theme Builder release](https://github.com/JramJAM/Theme-Builder/releases/latest).
+2. Under **Assets**, download the **JAM Theme Builder** ZIP for Windows. The source code archives are for developers.
+3. Right-click the ZIP, choose **Extract All** and use a new folder you can write to, such as a folder in Documents.
+4. Open the extracted **JAM Theme Builder** folder and double-click **JAM Theme Builder.exe**. Keep the **app** folder beside it.
+
+If you used the earlier Themes Builder, save your edits and keep the old folder until you verify the collection. JAM Theme Builder can reopen the previous JSON in its original location. Use **Save as** to keep a copy outside the old folder before removing it.
 
 If you have the source files, see `docs/development.md` in the source folder to create the application folder.
 
 ## Getting Started
 
-1. On the first launch, Themes Builder reads the 22 themes in `app/modern-color-schemes.json`. Select a theme to see its colors in the gallery example.
+1. If you have no previously saved selection, JAM Theme Builder reads the 22 themes in `app/modern-color-schemes.json`. Select a theme to see its colors in the gallery example.
 2. Choose **Save as** to start a personal copy anywhere you like, or work directly on `app/modern-color-schemes.json`. Point compatible apps to that single JSON file.
 3. Hover over the filename at the top to check its location. **Save** updates that file. **Save as** switches to the new file.
 4. The next time you start the app, it reopens your last working collection. **Open**, **Save as** and dropping a collection onto the executable in File Explorer change which file it remembers. **Import** and **Export** leave that choice alone.

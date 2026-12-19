@@ -10,7 +10,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 
-namespace ThemesBuilder;
+namespace JAMThemeBuilder;
 
 public partial class MainWindow : Window
 {
@@ -61,7 +61,7 @@ public partial class MainWindow : Window
         try { action(); return true; }
         catch (Exception ex) when (IsFileError(ex))
         {
-            MessageBox.Show(this, ex.Message, "Themes Builder", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, ex.Message, "JAM Theme Builder", MessageBoxButton.OK, MessageBoxImage.Warning);
             return false;
         }
     }
@@ -69,7 +69,7 @@ public partial class MainWindow : Window
     private void Announce(string? note = null)
     {
         string file = Path.GetFileName(Session.Path) ?? "No collection open";
-        Title = $"{(HasChanges ? "*" : "")}{file} — Themes Builder";
+        Title = $"{(HasChanges ? "*" : "")}{file} — JAM Theme Builder";
         FileName.Text = file;
         FileName.ToolTip = Session.Path ?? "Choose Save as to create a working file.";
         string status = note ?? (editing ? "Editing   ·   Apply to keep your changes in the collection, or Save to write them to disk."

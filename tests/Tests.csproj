@@ -6,7 +6,7 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../src/ThemesBuilder.csproj" />
+    <ProjectReference Include="../src/JAMThemeBuilder.csproj" />
     <None Include="../assets/modern-color-schemes.json" Link="modern-color-schemes.json" CopyToOutputDirectory="Always" />
   </ItemGroup>
 </Project>

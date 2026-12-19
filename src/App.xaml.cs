@@ -1,6 +1,6 @@
 using System.Windows;
 
-namespace ThemesBuilder;
+namespace JAMThemeBuilder;
 
 public partial class App : Application
 {

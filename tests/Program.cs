@@ -8,7 +8,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
-namespace ThemesBuilder;
+namespace JAMThemeBuilder;
 
 internal static class Program
 {
@@ -22,7 +22,7 @@ internal static class Program
     {
         StorageTests.Run();
         Console.WriteLine("Storage tests passed");
-        var dir = Directory.CreateTempSubdirectory("Themes Builder é ");
+        var dir = Directory.CreateTempSubdirectory("JAM Theme Builder é ");
         try
         {
             string input = Path.Combine(dir.FullName, "Starter.json");

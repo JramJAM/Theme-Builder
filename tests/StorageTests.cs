@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json.Nodes;
 
-namespace ThemesBuilder;
+namespace JAMThemeBuilder;
 
 internal static class StorageTests
 {
@@ -22,7 +22,7 @@ internal static class StorageTests
 
     public static void Run()
     {
-        var dir = Directory.CreateTempSubdirectory("ThemesBuilder-");
+        var dir = Directory.CreateTempSubdirectory("JAMThemeBuilder-");
         try
         {
             var starter = ThemeFile.Read(Path.Combine(AppContext.BaseDirectory, "modern-color-schemes.json"), out _);

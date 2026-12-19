@@ -4,7 +4,7 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace ThemesBuilder;
+namespace JAMThemeBuilder;
 
 public static class ThemeFile
 {

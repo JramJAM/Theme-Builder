@@ -8,7 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
 
-namespace ThemesBuilder;
+namespace JAMThemeBuilder;
 
 /// <summary>A sample photo workspace. All colors come from the edited theme.</summary>
 public class ThemePreview : Border

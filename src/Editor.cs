@@ -8,7 +8,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 
-namespace ThemesBuilder;
+namespace JAMThemeBuilder;
 
 public partial class MainWindow
 {
