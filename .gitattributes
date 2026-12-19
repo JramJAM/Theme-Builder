@@ -1,3 +1,3 @@
 * text=auto
-assets/modern-color-schemes.json -text
+assets/themes/*.json -text
 *.png binary

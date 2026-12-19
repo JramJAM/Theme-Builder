@@ -24,9 +24,10 @@
   <Border BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1" Padding="18,12">
    <DockPanel>
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-     <Button Content="Open…" Click="Open" ToolTip="Open collection (Ctrl+O)"/>
-     <Button Content="Save as…" Click="SaveAs" ToolTip="Switch to a new working file (Ctrl+Shift+S)"/>
-     <Button x:Name="SaveButton" Content="Save" Click="SaveCurrent" ToolTip="Save collection (Ctrl+S)"
+     <Button Content="Open folder…" Click="Open" ToolTip="Switch libraries (Ctrl+O)"/>
+     <Button Content="Reload" Click="Reload" ToolTip="Read the library from disk again"/>
+     <Button x:Name="ExportAll" Content="Export…" Click="ExportCollection" ToolTip="Combine all themes into one JSON file (Ctrl+Shift+S)"/>
+     <Button x:Name="SaveButton" Content="Save" Click="SaveCurrent" ToolTip="Save individual theme files (Ctrl+S)"
              Style="{DynamicResource AccentButtonStyle}" MinWidth="92" Margin="4,0" Padding="14,6"/>
     </StackPanel>
     <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE8B7;" FontSize="20"
@@ -40,19 +41,12 @@
    <Border x:Name="Sidebar" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
     <DockPanel Margin="12,16,12,12">
      <DockPanel DockPanel.Dock="Top" Margin="4,0,0,12">
-      <Button DockPanel.Dock="Right" Content="+  Create" Click="Create" ToolTip="Start with a copy of the selected theme (Ctrl+N)"/>
+      <Button x:Name="CreateButton" DockPanel.Dock="Right" Content="+  Create" Click="Create" ToolTip="Create a theme (Ctrl+N)"/>
       <TextBlock Style="{StaticResource Heading}" x:Name="Count"/>
      </DockPanel>
      <UniformGrid DockPanel.Dock="Bottom" Rows="1" Margin="0,12,0,0">
-      <Button Content="Import…" Click="Import" ToolTip="Merge a theme or collection"/>
-      <Button Content="Export  ▾" Click="ExportMenu">
-       <Button.ContextMenu>
-        <ContextMenu>
-         <MenuItem x:Name="ExportOne" Header="Selected theme…" Click="ExportTheme"/>
-         <MenuItem Header="Whole collection…" Click="ExportCollection"/>
-        </ContextMenu>
-       </Button.ContextMenu>
-      </Button>
+      <Button x:Name="ImportButton" Content="Import…" Click="Import" ToolTip="Merge a theme or collection"/>
+      <Button x:Name="ExportOne" Content="Export one…" Padding="8,6" Click="ExportTheme" ToolTip="Export the selected theme"/>
      </UniformGrid>
      <ListBox x:Name="Themes" AutomationProperties.Name="Themes" SelectionChanged="SelectTheme"
               Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -122,7 +116,10 @@
    </Grid>
   </Grid>
   <Border Grid.Row="2" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Padding="18,8">
-   <TextBlock x:Name="Status" AutomationProperties.LiveSetting="Polite" TextTrimming="CharacterEllipsis"/>
+   <DockPanel>
+    <Button DockPanel.Dock="Right" x:Name="Problems" Content="View problems…" Click="ShowProblems" Visibility="Collapsed"/>
+    <TextBlock x:Name="Status" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" TextTrimming="CharacterEllipsis"/>
+   </DockPanel>
   </Border>
  </Grid>
  </ScrollViewer>

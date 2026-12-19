@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -25,10 +24,9 @@ internal static class Program
         var dir = Directory.CreateTempSubdirectory("Themes Builder é ");
         try
         {
-            string input = Path.Combine(dir.FullName, "Starter.json");
-            File.Copy(Path.Combine(AppContext.BaseDirectory, "modern-color-schemes.json"), input);
-            TestSession(dir.FullName, input);
-            Console.WriteLine("Session tests passed");
+            LibraryTests.Run();
+            Console.WriteLine("Library tests passed");
+            string input = LibraryTests.CopyThemes(dir.FullName);
 #pragma warning disable WPF0001
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown, ThemeMode = ThemeMode.System };
 #pragma warning restore WPF0001
@@ -38,41 +36,6 @@ internal static class Program
         }
         finally { dir.Delete(true); }
         Check(!Directory.Exists(dir.FullName), "Temporary directory remains");
-    }
-
-    private static void TestSession(string dir, string input)
-    {
-        var session = new CollectionSession();
-        Check(JsonNode.DeepEquals(session.Document, ThemeFile.Read(input, out _)), "Starter differs");
-        session.Open(input);
-        var draft = session.Create(0);
-        Check(!session.Dirty && session.Themes.Count == 22, "Draft leaked");
-        draft["id"] = "concrete-sage";
-        try { session.Apply(22, draft, "3"); throw new Exception("Duplicate ID allowed"); }
-        catch (InvalidDataException) { }
-        Check(!session.Dirty && session.Themes.Count == 22, "Failed edit leaked");
-        draft["id"] = "sample";
-        session.Apply(22, draft, "2.0.1");
-        var one = Path.Combine(dir, "Selected.json");
-        var all = Path.Combine(dir, "All.json");
-        session.Export(one, 22, null);
-        session.Export(all, null, null);
-        try { session.Export(input, 22, null); throw new Exception("Overwrote active collection"); }
-        catch (IOException) { }
-        Check(session.Dirty && session.Path == input, "Export switched files");
-        session.Remove(22);
-        session.Merge(ThemeFile.Read(one, out _), false);
-        Check(JsonNode.DeepEquals(session.Document, ThemeFile.Read(all, out _)), "Export/import mismatch");
-        session.Save(input);
-        session.Open(input);
-        Check(session.Themes.Count == 23 && !session.Dirty, "Save/reopen failed");
-        while (session.Themes.Count > 0) session.Remove(0);
-        session.Apply(0, session.Create(-1), "2.0.0");
-        Check(session.Themes.Count == 1, "Create in empty collection failed");
-        File.Copy(Path.Combine(AppContext.BaseDirectory, "modern-color-schemes.json"), input, true);
-        try { session.Save(input); throw new Exception("External change lost"); }
-        catch (IOException) { }
-        Check(session.Dirty, "Failed save lost edits");
     }
 
     private static void Capture(Window window, string? folder, string name)
@@ -158,6 +121,19 @@ internal static class Program
         w.Height = 490;
         Capture(w, null, "scaled");
         Check(w.CanvasScroll.ScrollableWidth > 0 && w.CanvasScroll.ScrollableHeight > 0, "Small screen inaccessible");
+        var empty = Path.Combine(input, "empty");
+        Directory.CreateDirectory(empty);
+        w.Start(empty);
+        Check(w.Themes.Items.Count == 0 && w.CreateButton.IsEnabled && !w.ExportOne.IsEnabled,
+            "Empty library controls incorrect");
+        w.Create(w, new RoutedEventArgs());
+        Check(w.CanLeave() && Directory.GetFiles(empty, "*.json").Length == 1, "Create from empty failed");
+        File.WriteAllText(Path.Combine(empty, "bad.json"), "{");
+        w.Start(empty);
+        Check(w.Themes.Items.Count == 1 && !w.ExportAll.IsEnabled && !w.SaveButton.IsEnabled &&
+            !w.CreateButton.IsEnabled && w.Problems.IsVisible, "Partial library was writable");
+        w.Start(input);
+        Check(w.Themes.Items.Count == 23 && w.SaveButton.IsEnabled && w.ExportAll.IsEnabled, "Reload failed");
         w.Close();
     }
 }
