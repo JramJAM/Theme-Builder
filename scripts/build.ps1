@@ -10,8 +10,12 @@ if (Test-Path -LiteralPath $Destination) {
 $project = Join-Path $root 'src\JAMThemeBuilder.csproj'
 dotnet publish $project -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o $Destination
 if ($LASTEXITCODE) { throw 'Publish failed.' }
-$app = New-Item -ItemType Directory -Path (Join-Path $Destination 'app')
-Copy-Item -LiteralPath (Join-Path $root 'assets\modern-color-schemes.json') -Destination $app.FullName
+$app = Get-Item -LiteralPath (Join-Path $Destination 'app')
+$starter = Join-Path $app.FullName 'modern-color-schemes.json'
+$original = Join-Path $root 'assets\modern-color-schemes.json'
+if ((Get-FileHash -LiteralPath $starter).Hash -ne (Get-FileHash -LiteralPath $original).Hash) {
+    throw 'Published starter collection does not match the original.'
+}
 Copy-Item -LiteralPath (Join-Path $root 'README.md') -Destination $app.FullName
 $docs = New-Item -ItemType Directory -Path (Join-Path $app.FullName 'docs\screenshots')
 foreach ($name in 'collection.png','picker.png','roles.png') {

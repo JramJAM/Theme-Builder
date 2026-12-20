@@ -30,6 +30,13 @@ public partial class MainWindow : Window
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
     }
 
+    internal void ShowCollection(string? argument)
+    {
+        // Prepare the working file, sidebar selection and preview before the first frame.
+        Start(argument);
+        Show();
+    }
+
     internal void Start(string? argument)
     {
         string? path = null;
