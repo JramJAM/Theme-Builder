@@ -137,13 +137,7 @@ public static class ThemeFile
         Validate(current);
         Validate(incoming);
         var result = current.DeepClone().AsObject();
-        foreach (var (key, value) in incoming)
-        {
-            if (key is "themes" or "collectionVersion" or "schemaVersion") continue;
-            if (!result.TryGetPropertyValue(key, out var old)) result[key] = value?.DeepClone();
-            else if (!JsonNode.DeepEquals(old, value))
-                throw new InvalidDataException("Collection metadata conflicts. Use Open to work on that file separately.");
-        }
+        MergeMetadata(result, incoming);
 
         var themes = result["themes"]!.AsArray();
         var indexes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -160,13 +154,30 @@ public static class ThemeFile
         return result;
     }
 
-    public static byte[] Save(string path, JsonObject document, byte[]? expected)
+    internal static void MergeMetadata(JsonObject result, JsonObject incoming)
+    {
+        foreach (var (key, value) in incoming)
+        {
+            if (key is "themes" or "collectionVersion" or "schemaVersion") continue;
+            if (!result.TryGetPropertyValue(key, out var old)) result[key] = value?.DeepClone();
+            else if (!JsonNode.DeepEquals(old, value))
+                throw new InvalidDataException("Collection metadata conflicts. Use Open to work on that file separately.");
+        }
+    }
+
+    internal static byte[] Serialize(JsonObject document)
     {
         Validate(document);
         var bytes = JsonSerializer.SerializeToUtf8Bytes(document, Format);
         if (bytes.Length > MaxBytes)
             throw new InvalidDataException("The collection exceeds 16 MiB. Export individual themes or reduce its size.");
 
+        return bytes;
+    }
+
+    public static byte[] Save(string path, JsonObject document, byte[]? expected)
+    {
+        var bytes = Serialize(document);
         string target = Path.GetFullPath(path);
         string temp = Path.Combine(Path.GetDirectoryName(target)!, Path.GetRandomFileName());
         bool created = false;

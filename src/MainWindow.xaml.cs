@@ -2,13 +2,10 @@ using Microsoft.Win32;
 using System;
 using System.ComponentModel;
 using System.IO;
-using System.Linq;
-using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using System.Windows.Media;
 
 namespace JAMThemeBuilder;
 
@@ -28,6 +25,7 @@ public partial class MainWindow : Window
         this.recent = recent;
         Session = new CollectionSession(recent);
         InitializeComponent();
+        WatchAppearance();
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
     }
@@ -101,12 +99,8 @@ public partial class MainWindow : Window
             System.Windows.Automation.AutomationProperties.SetName(item, name);
             Themes.Items.Add(item);
         }
-        bool empty = Themes.Items.Count == 0;
-        Empty.Text = "Choose Create or Import to add a theme.";
-        ExportOne.IsEnabled = !empty;
-        Workspace.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
-        Empty.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
-        if (!empty)
+        if (Themes.Items.Count == 0) ShowSelection();
+        else
         {
             Themes.SelectedIndex = Math.Clamp(selection, 0, Themes.Items.Count - 1);
             Themes.ScrollIntoView(Themes.SelectedItem);
@@ -116,11 +110,26 @@ public partial class MainWindow : Window
 
     private void SelectTheme(object sender, SelectionChangedEventArgs e)
     {
-        if (Index >= 0 && !editing) Populate(Session.Themes[Index]!.DeepClone().AsObject());
+        if (!editing) ShowSelection();
+    }
+
+    private void ShowSelection()
+    {
+        int count = Themes.SelectedItems.Count;
+        ExportOne.IsEnabled = count > 0;
+        ExportOne.Header = count > 1 ? $"Selected themes ({count})…" : "Selected theme…";
+        CreateButton.IsEnabled = count <= 1;
+        Workspace.Visibility = count == 1 ? Visibility.Visible : Visibility.Collapsed;
+        MultiSelection.Visibility = count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        Empty.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Empty.Text = Themes.Items.Count == 0 ? "Choose Create or Import to add a theme." : "Select a theme to preview or edit it.";
+        if (count > 1) SelectionTitle.Text = $"{count} themes selected";
+        if (count == 1) Populate(Session.Themes[Index]!.DeepClone().AsObject());
     }
 
     internal void Create(object sender, RoutedEventArgs e)
     {
+        if (!CreateButton.IsEnabled) return;
         creating = true;
         Empty.Visibility = Visibility.Collapsed;
         Workspace.Visibility = Visibility.Visible;
@@ -174,7 +183,16 @@ public partial class MainWindow : Window
         };
     }
 
-    private void CheckClosing(object? sender, CancelEventArgs e) => e.Cancel = !CanLeave();
+    private void CheckClosing(object? sender, CancelEventArgs e)
+    {
+        if (transfer != null)
+        {
+            CancelPendingTransfer();
+            e.Cancel = true;
+            return;
+        }
+        e.Cancel = !CanLeave();
+    }
 
     private string? ChooseInput(string title)
     {
@@ -193,7 +211,9 @@ public partial class MainWindow : Window
         var dialog = new SaveFileDialog
         {
             Title = export ? "Export a copy" : "Save collection as",
-            FileName = selected.HasValue ? "theme.json" : "collection.json",
+            FileName = selected is int i
+                ? ThemeExports.DefaultFileName(Session.Themes[i]!["name"]!.GetValue<string>())
+                : "collection.json",
             DefaultExt = ".json", Filter = Filter, OverwritePrompt = false
         };
         if (dialog.ShowDialog(this) != true) return false;
@@ -229,35 +249,6 @@ public partial class MainWindow : Window
     private void SaveCurrent(object sender, RoutedEventArgs e) => Save(false);
     private void SaveAs(object sender, RoutedEventArgs e) => Save(true);
 
-    private void Import(object sender, RoutedEventArgs e)
-    {
-        if (ChooseInput("Import a theme or collection") is not string path) return;
-        Attempt(() =>
-        {
-            var incoming = ThemeFile.Read(path, out _, allowSingle: true);
-            var ids = Session.Themes.Select(t => t!["id"]!.ToString()).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var themes = incoming["themes"]!.AsArray();
-            var conflicts = themes.Where(t => ids.Contains(t!["id"]!.ToString())).ToList();
-            int added = themes.Count - conflicts.Count;
-            bool replace = false;
-            if (conflicts.Count > 0)
-            {
-                var names = string.Join(", ", conflicts.Take(4).Select(t => t!["id"]!.ToString()));
-                var choice = MessageBox.Show(this,
-                    $"Add {added} new themes. Replace {conflicts.Count} matching IDs, including any unsaved changes to them?\n\n" +
-                    $"{names}{(conflicts.Count > 4 ? "…" : "")}\n\nYes replaces matches. No skips matches. Cancel stops the import.",
-                    "Matching themes", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
-                if (choice == MessageBoxResult.Cancel) return;
-                replace = choice == MessageBoxResult.Yes;
-            }
-            int next = added > 0 ? Session.Themes.Count : Index;
-            Session.Merge(incoming, replace);
-            RefreshList(next);
-            Announce($"Added {added}   ·   {(replace ? "Replaced" : "Skipped")} {conflicts.Count}" +
-                (Session.Dirty ? "   ·   Unsaved changes" : ""));
-        });
-    }
-
     private void ExportMenu(object sender, RoutedEventArgs e)
     {
         var button = (Button)sender;
@@ -266,11 +257,15 @@ public partial class MainWindow : Window
         button.ContextMenu.IsOpen = true;
     }
 
-    private void ExportTheme(object sender, RoutedEventArgs e) => Attempt(() => WriteCopy(Index, true));
     private void ExportCollection(object sender, RoutedEventArgs e) => Attempt(() => WriteCopy(null, true));
 
     private void Shortcut(object sender, KeyEventArgs e)
     {
+        if (transfer != null)
+        {
+            if (e.Key == Key.Escape) CancelPendingTransfer();
+            return;
+        }
         if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.S) Save(true);
         else if (Keyboard.Modifiers == ModifierKeys.Control)
         {

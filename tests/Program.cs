@@ -2,7 +2,9 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -27,6 +29,9 @@ internal static class Program
         {
             string input = Path.Combine(dir.FullName, "Starter.json");
             File.Copy(Path.Combine(AppContext.BaseDirectory, "modern-color-schemes.json"), input);
+            ImportTests.Run(Directory.CreateDirectory(Path.Combine(dir.FullName, "Import")).FullName);
+            ExportTests.Run(Directory.CreateDirectory(Path.Combine(dir.FullName, "Export")).FullName);
+            Console.WriteLine("Batch import and export tests passed");
             TestSession(dir.FullName, input);
             Console.WriteLine("Session tests passed");
 #pragma warning disable WPF0001
@@ -95,6 +100,79 @@ internal static class Program
         png.Save(stream);
     }
 
+    private static void TestAppearance(MainWindow w)
+    {
+#pragma warning disable WPF0001
+        var app = Application.Current;
+        Check(app.ThemeMode == ThemeMode.System, "Did not start in Windows mode");
+        if (SystemParameters.HighContrast)
+        {
+            Check(!w.ModeButton.IsEnabled, "Contrast override allowed");
+            return;
+        }
+        bool startedDark = w.Moon.IsVisible;
+        void Toggle() => w.ModeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Toggle();
+        Capture(w, null, "");
+        Check(app.ThemeMode == (startedDark ? ThemeMode.Light : ThemeMode.Dark) &&
+            w.Sun.IsVisible == startedDark && w.Moon.IsVisible != startedDark, "Wrong current mode icon");
+        Check(AutomationProperties.GetName(w.ModeButton).StartsWith(startedDark ? "Light" : "Dark"),
+            "Toggle accessible name");
+        Toggle();
+        Capture(w, null, "");
+        var choice = app.ThemeMode;
+        Check(w.Moon.IsVisible == startedDark && w.Sun.IsVisible != startedDark, "Second toggle failed");
+        w.RespectContrast(true);
+        Check(!w.ModeButton.IsEnabled && app.ThemeMode == ThemeMode.System, "Windows contrast not prioritized");
+        w.RespectContrast(false);
+        Check(w.ModeButton.IsEnabled && app.ThemeMode == choice && !w.Session.Dirty, "Appearance changed session");
+#pragma warning restore WPF0001
+    }
+
+    private static void RunOnDispatcher(Func<Task> action)
+    {
+        var frame = new DispatcherFrame();
+        var task = Dispatcher.CurrentDispatcher.InvokeAsync(async () =>
+        {
+            try { await action(); }
+            finally { frame.Continue = false; }
+        }).Task.Unwrap();
+        Dispatcher.PushFrame(frame);
+        task.GetAwaiter().GetResult();
+    }
+
+    private static async Task TestTransfers(MainWindow w, string input, string? folder)
+    {
+        string dest = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(input)!, "Copies")).FullName;
+        var original = w.Session.Document.DeepClone();
+        Check(w.Themes.SelectionMode == SelectionMode.Extended, "Single selection only");
+        w.Themes.SelectedItems.Add(w.Themes.Items[2]);
+        Capture(w, folder, "multiple");
+        Check(w.MultiSelection.IsVisible && !w.Workspace.IsVisible && !w.CreateButton.IsEnabled &&
+            w.ExportOne.IsEnabled && w.SelectionTitle.Text == "2 themes selected", "Multiple selection UI");
+        await w.ExportSelected(dest);
+        string[] files = [Path.Combine(dest, "Concrete Sage.json"), Path.Combine(dest, "Nordic Sand.json")];
+        Check(files.All(File.Exists) && !w.Session.Dirty && w.Session.Path == input, "Sidebar export failed");
+        var pending = w.ImportFiles(files, _ => throw new Exception("Cancelled read prompted"));
+        w.CancelTransfer.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await pending;
+        Check(w.Status.Text == "Cancelled" && w.Toolbar.IsEnabled, "Cancel did not restore the toolbar");
+        await w.ImportFiles(files, _ => MessageBoxResult.Cancel);
+        Check(!w.Session.Dirty && w.Themes.SelectedItems.Count == 2 && w.ContentArea.IsEnabled,
+            "Cancelled import changed selection");
+        w.Themes.UnselectAll();
+        Check(!w.ExportOne.IsEnabled && !w.Workspace.IsVisible, "No selection left export or editor enabled");
+        w.Session.Remove(2);
+        w.Session.Remove(0);
+        w.RefreshList(0);
+        await w.ImportFiles(files, _ => throw new Exception("Unexpected matches"));
+        Check(w.Themes.Items.Count == 22 && w.Themes.SelectedIndex == 20 && w.Workspace.IsVisible &&
+            w.Session.Dirty && w.Session.Path == input && w.ThemeName.Text == "Concrete Sage", "Import did not append");
+        Check(JsonNode.DeepEquals(original["themes"]![2], w.Session.Themes[21]), "Round trip mismatch");
+        w.Start(input);
+        Check(JsonNode.DeepEquals(w.Session.Document, original), "Transfers wrote the working file");
+    }
+
     private static void TestWindow(string input, string? folder)
     {
         var recent = new RecentCollection(Path.Combine(Path.GetDirectoryName(input)!, "settings"), input);
@@ -105,6 +183,9 @@ internal static class Program
         Check(w.Status.Text == "Saved   ·   Starter.json", "Unexpected status on first load");
         Check(w.Themes.Items.Count == 22 && w.Palette.Children.Count == 5 && w.Roles.Children.Count == 40, "Fields missing");
         Capture(w, folder, "collection");
+        TestAppearance(w);
+        RunOnDispatcher(() => TestTransfers(w, input, folder));
+        Console.WriteLine("Appearance and sidebar transfer tests passed");
         Check(((Button)((StackPanel)w.Palette.Children[0]).Children[0]).ActualWidth > 80, "Swatch too small");
 #pragma warning disable WPF0001
         Application.Current.ThemeMode = ThemeMode.Light;

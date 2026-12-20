@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Threading;
 using System.Windows;
 using System.Windows.Media;
 
@@ -57,6 +58,16 @@ internal sealed class CollectionSession(RecentCollection? recent = null)
     public void Merge(JsonObject incoming, bool replace)
     {
         var merged = ThemeFile.Merge(Document, incoming, replace);
+        Dirty |= !JsonNode.DeepEquals(Document, merged);
+        Document = merged;
+    }
+
+    public ThemeImport PlanImport(string[] paths, CancellationToken cancellation = default) =>
+        new(Document, paths, cancellation);
+
+    public void ApplyImport(ThemeImport plan, bool replace)
+    {
+        var merged = plan.Finish(Document, replace);
         Dirty |= !JsonNode.DeepEquals(Document, merged);
         Document = merged;
     }
