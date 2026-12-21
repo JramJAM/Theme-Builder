@@ -72,3 +72,19 @@ Keyboard shortcuts include **Ctrl+N** for Create, **Ctrl+O** for Open, **Ctrl+En
 - **A file won't open.** Use a UTF-8 JSON collection with schema version 2, no duplicate keys and a size of at most 16 MiB. For a standalone theme, use Import. Keep a copy of a damaged file before repairing it.
 - **I can't change themes.** Apply or cancel the current edit first. Check that every color has six hex digits after the # and that the ID is unique.
 - **The file changed or saving failed.** Use Save as with a fresh filename in a writable folder to keep your edits. Compare the files before replacing either copy.
+
+## License
+
+Copyright (C) 2026 JramJAM.
+
+JAM Theme Builder is source-available under **MIT + Commons Clause**. The MIT License is subject to the Commons Clause v1.0. Read the [full terms](LICENSE) or open `app/LICENSE` in builds distributed under these terms.
+
+You can use the app personally or internally at work, study and modify the code, and share original or modified copies and forks for free. Include the copyright notice, MIT License and Commons Clause with copies or substantial portions.
+
+The license excludes the right to sell the software as defined in the Commons Clause. This includes offering third parties a product or service for payment or other consideration when its value comes entirely or substantially from the software's functionality.
+
+Earlier copies retain the rights granted under their original licenses.
+
+For the matching source code, open [Releases](https://github.com/JramJAM/Theme-Builder/releases), find the **same release** as your download and choose **Source code (zip)** under **Assets**. The archive includes build instructions in `docs/development.md`.
+
+Third-party components retain their own licenses. See [the .NET host license](licenses/dotnet/LICENSE.TXT) and [third-party notices](licenses/dotnet/THIRD-PARTY-NOTICES.TXT). The program license does not change the terms of themes you open or create.

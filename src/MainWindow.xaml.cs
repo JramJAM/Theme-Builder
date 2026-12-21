@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 JramJAM
+// SPDX-License-Identifier: LicenseRef-MIT-Plus-Commons-Clause-1.0
 using Microsoft.Win32;
 using System;
 using System.ComponentModel;

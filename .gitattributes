@@ -1,2 +1,5 @@
 * text=auto
 *.png binary
+
+LICENSE text eol=lf
+licenses/dotnet/*.TXT -text

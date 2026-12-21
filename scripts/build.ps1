@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 JramJAM
+# SPDX-License-Identifier: LicenseRef-MIT-Plus-Commons-Clause-1.0
 [CmdletBinding()]
 param([string]$Destination)
 
@@ -10,7 +12,7 @@ if (Test-Path -LiteralPath $Destination) {
 $project = Join-Path $root 'src\JAMThemeBuilder.csproj'
 dotnet publish $project -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o $Destination
 if ($LASTEXITCODE) { throw 'Publish failed.' }
-$app = New-Item -ItemType Directory -Path (Join-Path $Destination 'app')
+$app = Get-Item -LiteralPath (Join-Path $Destination 'app')
 Copy-Item -LiteralPath (Join-Path $root 'README.md') -Destination $app.FullName
 $docs = New-Item -ItemType Directory -Path (Join-Path $app.FullName 'docs\screenshots')
 foreach ($name in 'collection.png','picker.png','roles.png') {

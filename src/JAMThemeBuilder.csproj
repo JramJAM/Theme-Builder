@@ -1,5 +1,10 @@
+<!-- SPDX-FileCopyrightText: 2026 JramJAM -->
+<!-- SPDX-License-Identifier: LicenseRef-MIT-Plus-Commons-Clause-1.0 -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <Copyright>Copyright (C) 2026 JramJAM</Copyright>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <RepositoryUrl>https://github.com/JramJAM/Theme-Builder</RepositoryUrl>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
@@ -11,6 +16,11 @@
     <PublishRepositoryUrl>false</PublishRepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="../LICENSE" Link="app/LICENSE" Pack="true" PackagePath="/"
+          CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Include="../licenses/dotnet/LICENSE.TXT;../licenses/dotnet/THIRD-PARTY-NOTICES.TXT"
+          Link="app/licenses/dotnet/%(Filename)%(Extension)"
+          CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <InternalsVisibleTo Include="Tests" />
   </ItemGroup>
 </Project>

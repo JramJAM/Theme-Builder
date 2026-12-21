@@ -15,7 +15,13 @@ The build script publishes a framework-dependent single executable and adds the 
 
 Run the tests in an interactive Windows session. They exercise file operations in temporary folders, drive WPF controls directly and simulate save prompt choices and light and dark appearances. To capture the sample windows, create a disposable directory and pass its path after `--` to the test command. Review captures and metadata before replacing screenshots.
 
-For distribution include the .NET host pack's LICENSE.TXT and THIRD-PARTY-NOTICES.TXT under `app/licenses/dotnet/`. Use the matching Microsoft.NETCore.App.Host.win-x64 NuGet package and verify the host template matches the installed SDK pack. The .NET Desktop Runtime is installed separately.
+### Distribution and source code
+
+Publish the entire fresh output folder. Check that the ZIP contains `app/LICENSE` and both files from `licenses/dotnet/` under `app/licenses/dotnet/`, byte for byte. The notices come from Microsoft.NETCore.App.Host.win-x64 10.0.16 ([host source](https://github.com/dotnet/dotnet/tree/70751fcf866e05a69b085a8d9e233b5da81aef80)). When changing SDKs, verify the published host template against the matching NuGet pack and refresh both notices and the source link as needed. The .NET Desktop Runtime is installed separately.
+
+JAM Theme Builder is source-available under **MIT + Commons Clause**. The source headers use `LicenseRef-MIT-Plus-Commons-Clause-1.0` for the combined terms in [LICENSE](../LICENSE). Keep both parts together in all distributions. For project releases, verify that the source archive matches the build commit.
+
+### Testing and upgrades
 
 If the current profile has no saved path, the application checks the previous Themes Builder profile. With neither selection, it starts with an empty in-memory collection. Verify that Create and Import work before the first save and that Open still accepts older collections. Test migration with an isolated profile. The previous setting and collection must remain untouched.
 
