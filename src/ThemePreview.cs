@@ -174,11 +174,11 @@ public class ThemePreview : Border
         foreach (var (role, brush) in brushes)
         {
             // Retain the last valid color while a hex value is being typed.
-            var key = theme["roles"]?[role]?.ToString();
-            var hex = key is null ? null : theme["swatches"]?[key]?.ToString();
-            if (hex is { Length: 7 } && hex[0] == '#' &&
-                uint.TryParse(hex.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var rgb))
+            if (ThemeFields.RoleHex(theme, role) is string hex)
+            {
+                var rgb = uint.Parse(hex.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
                 brush.Color = Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+            }
         }
     }
 }

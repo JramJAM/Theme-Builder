@@ -5,12 +5,10 @@ using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
-using System.Windows;
-using System.Windows.Media;
 
 namespace JAMThemeBuilder;
 
-internal sealed class CollectionSession(RecentCollection? recent = null)
+internal sealed partial class CollectionSession(RecentCollection? recent = null)
 {
     public JsonObject Document { get; private set; } = new()
     {
@@ -32,7 +30,7 @@ internal sealed class CollectionSession(RecentCollection? recent = null)
         recent?.Remember(path);
     }
 
-    public bool IsCurrent(string path) => string.Equals(path, Path, StringComparison.OrdinalIgnoreCase);
+    public bool IsCurrent(string path) => Path != null && FileAccessPolicy.SamePath(path, Path);
 
     public void Save(string path, byte[]? expected = null)
     {
@@ -109,7 +107,7 @@ internal sealed class CollectionSession(RecentCollection? recent = null)
     // Only called on explicit Create in an empty collection. No stored palette is required.
     private static JsonObject FromSystemColors()
     {
-        static string Hex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+        var palette = SystemPalette();
         var roles = new JsonObject();
         foreach (var role in ThemeFile.Roles)
             roles[role] = role switch
@@ -125,12 +123,12 @@ internal sealed class CollectionSession(RecentCollection? recent = null)
         return new JsonObject
         {
             ["schemaVersion"] = 2,
-            ["appearance"] = SystemColors.WindowColor.R < 128 ? "dark" : "light",
+            ["appearance"] = palette.Dark ? "dark" : "light",
             ["swatches"] = new JsonObject
             {
-                ["s1"] = Hex(SystemColors.WindowTextColor), ["s2"] = Hex(SystemColors.WindowColor),
-                ["s3"] = Hex(SystemColors.HighlightColor), ["s4"] = Hex(SystemColors.HighlightTextColor),
-                ["s5"] = Hex(SystemColors.ControlColor)
+                ["s1"] = palette.Text, ["s2"] = palette.Background,
+                ["s3"] = palette.Accent, ["s4"] = palette.AccentText,
+                ["s5"] = palette.Control
             },
             ["roles"] = roles,
             ["treatments"] = new JsonObject

@@ -46,8 +46,31 @@ internal static class StorageTests
             saved = ThemeFile.Save(path, starter, original);
             Check(JsonNode.DeepEquals(starter, ThemeFile.Read(path, out _)), "Edits lost.");
             Reject<IOException>(() => ThemeFile.Save(path, opened, original));
-            using (File.OpenRead(path))
-                Reject<IOException>(() => ThemeFile.Save(path, opened, saved));
+            if (OperatingSystem.IsWindows())
+            {
+                using (File.OpenRead(path))
+                    Reject<IOException>(() => ThemeFile.Save(path, opened, saved));
+            }
+            else
+            {
+                // Unix allows replacement while readers hold the old inode.
+                using var reader = File.OpenRead(path);
+                var next = ThemeFile.Save(path, opened, saved);
+                var bytes = new byte[saved.Length];
+                reader.ReadExactly(bytes);
+                Check(bytes.SequenceEqual(saved), "Replacement changed an open reader.");
+                saved = ThemeFile.Save(path, starter, next);
+                Check(File.GetUnixFileMode(path) == FileAccessPolicy.PrivateFile, "Collection is not private.");
+                File.SetUnixFileMode(path, UnixFileMode.UserRead);
+                try { Reject<UnauthorizedAccessException>(() => ThemeFile.Save(path, opened, saved)); }
+                finally { File.SetUnixFileMode(path, FileAccessPolicy.PrivateFile); }
+                var link = Path.Combine(dir.FullName, "Linked.json");
+                File.CreateSymbolicLink(link, path);
+                Reject<IOException>(() => ThemeFile.Save(link, opened, saved));
+                Reject<IOException>(() => ThemeFile.Read(link, out _));
+                Check(new FileInfo(link).LinkTarget == path, "A save replaced a symbolic link.");
+                File.Delete(link);
+            }
 
             void Invalid(Action<JsonObject> change)
             {

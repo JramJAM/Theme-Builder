@@ -64,6 +64,7 @@ internal static class ExportTests
             Check(ThemeExports.DefaultFileName(name) == "theme.json", "Unsafe default name.");
             Reject(name);
         }
+        if (!OperatingSystem.IsWindows()) Reject(new string('é', 126));
         Reject("SAMPLE THEME");
         Reject("Working");
         Reject("Taken");

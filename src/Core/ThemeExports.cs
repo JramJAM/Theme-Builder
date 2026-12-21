@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 
@@ -14,7 +15,8 @@ internal static class ThemeExports
     private static bool CanUseName(string name)
     {
         if (string.IsNullOrWhiteSpace(name) || name.Length > 250 ||
-            name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return false;
+            name.Any(c => c < ' ' || "<>:\"/\\|?*".Contains(c))) return false;
+        if (!OperatingSystem.IsWindows() && Encoding.UTF8.GetByteCount(name) > 250) return false;
 
         // Windows also reserves device names followed by an extension.
         string stem = name.Split('.', 2)[0].TrimEnd(' ').ToUpperInvariant();
@@ -38,13 +40,14 @@ internal static class ThemeExports
                 throw new InvalidDataException("Select the themes again before exporting.");
             string name = session.Themes[index]!["name"]!.GetValue<string>();
             if (!CanUseName(name))
-                throw new InvalidDataException($"Theme {index + 1} needs a valid Windows file name. Rename it or export it individually.");
+                throw new InvalidDataException($"Theme {index + 1} needs a valid file name. Rename it or export it individually.");
             string filename = name + ".json";
             string target = Path.Combine(folder, filename);
             if (!names.Add(filename))
                 throw new IOException($"Multiple themes would create {filename}. Rename one or export them individually.");
             if (session.IsCurrent(target))
                 throw new IOException($"{filename} is your working collection. Choose a different folder.");
+            FileAccessPolicy.RejectLink(target);
             if (Path.Exists(target))
                 throw new IOException($"{filename} already exists. Choose a different folder.");
             files.Add((index, target, Path.Combine(folder, Path.GetRandomFileName())));

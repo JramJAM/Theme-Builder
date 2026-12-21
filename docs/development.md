@@ -1,4 +1,8 @@
-# Windows development
+# JAM Theme Builder development
+
+Both targets compile the same C# sources from `src/Core/`. These handle the document schema, validation, editing, color conversions, merging, file protection, imports, exports and remembered paths. The WPF and GTK front ends supply desktop colors, widgets and dialogs. The storage, session and transfer tests run against both builds using synthetic themes.
+
+## Windows
 
 Use Windows 11 x64 with PowerShell and the x64 .NET 10 SDK, including the WPF targeting pack. The tested SDK is 10.0.405. The application uses only .NET and WPF. No service, account, separate library or live collection is required.
 
@@ -28,3 +32,27 @@ If the current profile has no saved path, the application checks the previous Th
 For a portable check, copy the entire built folder to another location. Set LOCALAPPDATA for the test process only to an isolated temporary profile. Run the executable alone, then pass the full path to a separate test collection as its first argument. Restart without arguments and verify it reopens that file. Check missing and invalid inputs, close each clean window and confirm the input bytes are unchanged. Package only a freshly built folder without working data.
 
 An empty collection contains `{"collectionVersion":"2.0.0","schemaVersion":2,"themes":[]}`. Schema version 2 is fixed at both collection and theme levels. Unknown metadata is kept as JSON values. The single theme export uses the collection envelope and includes collection metadata. The previous path is private to the Windows profile in `%LOCALAPPDATA%\JAM Theme Builder\last-collection.txt`. Keep it and any recovery copies out of Git and distributions. No themes are compiled into the executable.
+
+## Linux
+
+Use Linux with GTK 4.10 or later and a Wayland or X11 desktop. The build needs the .NET 10 SDK, a POSIX shell, GNU coreutils and access to NuGet for the initial restore. The launcher needs the .NET 10 runtime and GTK. Once those are installed the built app works offline. Development checks used Ubuntu 26.04 x64 under WSL 2 with WSLg, GTK 4.22 and SDK 10.0.116.
+
+On Ubuntu 26.04 the development packages are `dotnet-sdk-10.0`, `libgtk-4-1` and `adwaita-icon-theme`. For running only, substitute `dotnet-runtime-10.0` for the SDK. Run the following commands in a clean checkout on a Linux filesystem.
+
+```sh
+dotnet restore tests/linux --locked-mode
+dotnet run --project tests/linux -c Release --no-restore
+./scripts/build-linux.sh
+'./dist/linux/JAM Theme Builder/JAM Theme Builder'
+```
+
+The build script accepts a fresh destination as its first argument. It refuses to replace an existing directory. Move the entire output together and keep the launcher's executable bit. To make a local test archive from a fresh build, set `archive` to a new absolute file path outside the checkout and run `tar -C dist/linux -czf "$archive" 'JAM Theme Builder'`. Extract it on a Linux filesystem before testing. Check for one launcher and one lowercase `app/` folder. Include `app/LICENSE`, `app/licenses/gircore/LICENSE.txt`, the manual and its images, the application DLL, .NET runtime configuration, dependency manifest and all managed bindings. The bundled manual describes the published Windows version until a Linux release. Keep working collections and settings outside packages.
+
+The GTK bindings are [GirCore 0.8.1](https://github.com/gircore/gir.core/tree/abde56fad65ccc7f4a7fa40c480abd95f67d69c4). The two NuGet lock files record the exact packages and content hashes. Keep the MIT notice in `licenses/gircore/` with these assemblies. GTK and the .NET runtime are supplied by the system.
+
+### Linux verification
+
+- Run the GTK tests with a display. They create a temporary profile, exercise the editor and color picker, check the appearance toggle and contrast behavior, and test transfers, save decisions and reopening. To inspect the test windows, pass a disposable output directory after `--`. For a software-rendered run set `GSK_RENDERER=cairo` for that command. Test high scaling with `GDK_SCALE=2`.
+- Launch from a different working directory with a temporary `XDG_CONFIG_HOME`. Check empty startup, then pass a test JSON path as the first argument. Reopen without arguments. Check malformed files and a deleted collection. Verify that the last good selection survives in `$XDG_CONFIG_HOME/jam-theme-builder/last-collection.txt` or `~/.config/jam-theme-builder/last-collection.txt` when the variable is unset or relative.
+- Use separate test files when exchanging collections with Windows. The Linux build compares paths case-sensitively and creates private files. Choose the real file when a file path is a symbolic link. Batch exports use names that work on both systems. After a round trip check all five swatches, forty roles, treatments and any extra metadata.
+- Check that Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+N and Ctrl+Enter work and that Escape cancels an active transfer. Verify the desktop appearance and contrast with a clean profile. The appearance button changes this application's current session only. It leaves theme data and desktop preferences alone.

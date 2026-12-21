@@ -8,6 +8,7 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
+    <DefaultItemExcludes>$(DefaultItemExcludes);linux/**</DefaultItemExcludes>
     <Nullable>enable</Nullable>
     <AssemblyName>JAM Theme Builder</AssemblyName>
     <RootNamespace>JAMThemeBuilder</RootNamespace>

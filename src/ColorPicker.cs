@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 JramJAM
 // SPDX-License-Identifier: LicenseRef-MIT-Plus-Commons-Clause-1.0
 using System;
-using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -30,33 +29,16 @@ public partial class ColorPicker : Window
 
     private void SetSliders(Color color)
     {
-        double r = color.R, g = color.G, b = color.B;
-        double max = Math.Max(r, Math.Max(g, b));
-        double delta = max - Math.Min(r, Math.Min(g, b));
-        Brightness.Value = 100 * max / 255;
-        Saturation.Value = max == 0 ? 0 : 100 * delta / max;
-        if (delta == 0) return; // Keep the current hue when typing gray.
-        double sector = max == r ? (g - b) / delta
-                      : max == g ? (b - r) / delta + 2 : (r - g) / delta + 4;
-        Hue.Value = (sector * 60 + 360) % 360;
+        var hsv = new RgbColor(color.R, color.G, color.B).ToHsv(Hue.Value);
+        Brightness.Value = hsv.Brightness * 100;
+        Saturation.Value = hsv.Saturation * 100;
+        Hue.Value = hsv.Hue;
     }
 
     private Color FromSliders(double saturation, double value)
     {
-        double sector = Hue.Value / 60;
-        double chroma = value * saturation;
-        double x = chroma * (1 - Math.Abs(sector % 2 - 1));
-        var (r, g, b) = sector switch
-        {
-            < 1 => (chroma, x, 0d),
-            < 2 => (x, chroma, 0d),
-            < 3 => (0d, chroma, x),
-            < 4 => (0d, x, chroma),
-            < 5 => (x, 0d, chroma),
-            _ => (chroma, 0d, x)
-        };
-        byte Channel(double amount) => (byte)Math.Round(255 * (value - chroma + amount));
-        return Color.FromRgb(Channel(r), Channel(g), Channel(b));
+        var rgb = RgbColor.FromHsv(Hue.Value, saturation, value);
+        return Color.FromRgb(rgb.R, rgb.G, rgb.B);
     }
 
     private void Display(Color color, bool typing = false)
@@ -79,16 +61,13 @@ public partial class ColorPicker : Window
     private void EnterHex(object sender, TextChangedEventArgs e)
     {
         if (updating) return;
-        string digits = HexInput.Text.Trim();
-        if (digits.StartsWith('#')) digits = digits[1..];
-        if (digits.Length != 6 || !int.TryParse(digits, NumberStyles.AllowHexSpecifier,
-                CultureInfo.InvariantCulture, out int rgb))
+        if (!RgbColor.TryParse(HexInput.Text, out var rgb))
         {
             Accept.IsEnabled = false;
             Hint.Visibility = Visibility.Visible;
             return;
         }
-        var color = Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+        var color = Color.FromRgb(rgb.R, rgb.G, rgb.B);
         updating = true;
         SetSliders(color);
         Display(color, typing: true);

@@ -8,3 +8,5 @@ dist/
 *.log
 last-collection.txt*
 *.json
+!src/linux/packages.lock.json
+!tests/linux/packages.lock.json

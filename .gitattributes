@@ -3,3 +3,6 @@
 
 LICENSE text eol=lf
 licenses/dotnet/*.TXT -text
+licenses/gircore/*.txt -text
+*.sh text eol=lf
+**/packages.lock.json text eol=lf

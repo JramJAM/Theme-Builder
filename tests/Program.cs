@@ -34,7 +34,7 @@ internal static class Program
             ImportTests.Run(Directory.CreateDirectory(Path.Combine(dir.FullName, "Import")).FullName);
             ExportTests.Run(Directory.CreateDirectory(Path.Combine(dir.FullName, "Export")).FullName);
             Console.WriteLine("Batch import and export tests passed");
-            TestSession(dir.FullName, input);
+            SessionTests.Run(dir.FullName, input);
             Console.WriteLine("Session tests passed");
 #pragma warning disable WPF0001
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown, ThemeMode = ThemeMode.System };
@@ -47,41 +47,6 @@ internal static class Program
         }
         finally { dir.Delete(true); }
         Check(!Directory.Exists(dir.FullName), "Temporary directory remains");
-    }
-
-    private static void TestSession(string dir, string input)
-    {
-        var session = new CollectionSession();
-        Check(session.Themes.Count == 0, "Unexpected built-in themes");
-        session.Open(input);
-        var draft = session.Create(0);
-        Check(!session.Dirty && session.Themes.Count == 22, "Draft leaked");
-        draft["id"] = session.Themes[0]!["id"]!.GetValue<string>();
-        try { session.Apply(22, draft, "3"); throw new Exception("Duplicate ID allowed"); }
-        catch (InvalidDataException) { }
-        Check(!session.Dirty && session.Themes.Count == 22, "Failed edit leaked");
-        draft["id"] = "sample";
-        session.Apply(22, draft, "2.0.1");
-        var one = Path.Combine(dir, "Selected.json");
-        var all = Path.Combine(dir, "All.json");
-        session.Export(one, 22, null);
-        session.Export(all, null, null);
-        try { session.Export(input, 22, null); throw new Exception("Overwrote active collection"); }
-        catch (IOException) { }
-        Check(session.Dirty && session.Path == input, "Export switched files");
-        session.Remove(22);
-        session.Merge(ThemeFile.Read(one, out _), false);
-        Check(JsonNode.DeepEquals(session.Document, ThemeFile.Read(all, out _)), "Export/import mismatch");
-        session.Save(input);
-        session.Open(input);
-        Check(session.Themes.Count == 23 && !session.Dirty, "Save/reopen failed");
-        while (session.Themes.Count > 0) session.Remove(0);
-        session.Apply(0, session.Create(-1), "2.0.0");
-        Check(session.Themes.Count == 1, "Create in empty collection failed");
-        File.WriteAllText(input, TestCollection.Create().ToJsonString());
-        try { session.Save(input); throw new Exception("External change lost"); }
-        catch (IOException) { }
-        Check(session.Dirty, "Failed save lost edits");
     }
 
     private static void Capture(Window window, string? folder, string name)

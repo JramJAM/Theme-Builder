@@ -37,6 +37,7 @@ public static class ThemeFile
 
     public static JsonObject Read(string path, out byte[] original, bool allowSingle = false)
     {
+        FileAccessPolicy.RejectLink(path);
         using var file = File.OpenRead(path);
         original = ReadBytes(file);
         ReadOnlySpan<byte> json = original;
@@ -117,7 +118,7 @@ public static class ThemeFile
         foreach (string key in Swatches)
         {
             var hex = Text(colors, key, label);
-            if (hex.Length != 7 || hex[0] != '#' || hex.AsSpan(1).ContainsAnyExcept("0123456789abcdefABCDEF"))
+            if (!ThemeFields.IsHex(hex))
                 throw new InvalidDataException($"{label} needs a #RRGGBB color for {key}.");
         }
         foreach (string key in Roles)
@@ -125,7 +126,7 @@ public static class ThemeFile
             if (Text(roles, key, label) is not ("s1" or "s2" or "s3" or "s4" or "s5"))
                 throw new InvalidDataException($"{label} needs a swatch from s1 to s5 for {key}.");
         }
-        foreach (string key in new[] { "hover", "pressed", "selected", "focus", "disabled" })
+        foreach (string key in ThemeFields.Treatments)
             Text(treatments, key, label);
         if (treatments["scrimOpacity"] is not JsonValue v ||
             !(v.TryGetValue<double>(out var d) && d is >= 0 and <= 1 ||
@@ -181,11 +182,12 @@ public static class ThemeFile
     {
         var bytes = Serialize(document);
         string target = Path.GetFullPath(path);
+        FileAccessPolicy.RejectLink(target);
         string temp = Path.Combine(Path.GetDirectoryName(target)!, Path.GetRandomFileName());
         bool created = false;
         try
         {
-            using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (var output = FileAccessPolicy.CreateTemporary(temp))
             {
                 created = true;
                 output.Write(bytes);
@@ -195,7 +197,11 @@ public static class ThemeFile
                 File.Move(temp, target);
             else
             {
-                // Check at the last possible moment. Allow the rename while blocking in-place writes.
+                // Windows enforces the sharing flags. Unix permits renames of open files,
+                // so check the snapshot as close to the replacement as possible.
+                FileAccessPolicy.RejectLink(target);
+                if (!OperatingSystem.IsWindows() && (File.GetAttributes(target) & FileAttributes.ReadOnly) != 0)
+                    throw new UnauthorizedAccessException("This file is read-only. Save As a different file.");
                 using var existing = File.Open(target, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
                 if (!expected.AsSpan().SequenceEqual(ReadBytes(existing)))
                     throw new IOException("This file has changed on disk. Save As a different file to keep your edits.");

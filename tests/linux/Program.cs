@@ -1,0 +1,183 @@
+// SPDX-FileCopyrightText: 2026 JramJAM
+// SPDX-License-Identifier: LicenseRef-MIT-Plus-Commons-Clause-1.0
+using System.Text.Json.Nodes;
+using JAMThemeBuilder;
+
+internal static class Program
+{
+    private static void Check(bool ok, string message)
+    {
+        if (!ok) throw new Exception(message);
+    }
+
+    private static int Main(string[] args)
+    {
+        var root = Directory.CreateTempSubdirectory("JAM Theme Builder é ");
+        try
+        {
+            var dir = root.FullName;
+            Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", Path.Combine(dir, "config"));
+            Environment.SetEnvironmentVariable("GSETTINGS_BACKEND", "memory");
+            Gtk.Module.Initialize();
+            GLib.Functions.Setenv("GSETTINGS_BACKEND", "memory", true);
+            using var app = Gtk.Application.New("io.github.JramJAM.ThemeBuilder.Tests", Gio.ApplicationFlags.NonUnique);
+            Exception? error = null;
+            app.OnActivate += async (_, _) =>
+            {
+                app.Hold();
+                try
+                {
+                    StorageTests.Run();
+                    var input = Path.Combine(dir, "Collection é.json");
+                    ThemeFile.Save(input, TestCollection.Create(), null);
+                    ImportTests.Run(Directory.CreateDirectory(Path.Combine(dir, "import")).FullName);
+                    ExportTests.Run(Directory.CreateDirectory(Path.Combine(dir, "export")).FullName);
+                    SessionTests.Run(dir, input);
+                    Console.WriteLine("Shared storage, batch import/export and session checks passed.");
+                    await TestWindow(app, dir, input, args.FirstOrDefault());
+                }
+                catch (Exception ex) { error = ex; }
+                finally { app.Release(); app.Quit(); }
+            };
+            int result = app.RunWithSynchronizationContext([]);
+            if (error != null) throw new Exception("Linux test failed.", error);
+            return result;
+        }
+        finally { root.Delete(true); }
+    }
+
+    private static async Task Inspect(Gtk.Window window, string? folder, string name)
+    {
+        await Task.Delay(180);
+        Check(window.GetMapped() && window.GetWidth() > 0, "Window did not map.");
+        if (folder == null) return;
+        using var paint = Gtk.WidgetPaintable.New(window);
+        using var snapshot = Gtk.Snapshot.New();
+        paint.Snapshot(snapshot, window.GetWidth(), window.GetHeight());
+        var node = snapshot.ToNode() ?? throw new Exception("No rendered content.");
+        using var texture = window.GetRenderer()!.RenderTexture(node, null);
+        Check(texture.SaveToPng(Path.Combine(folder, name + ".png")), "Capture failed.");
+    }
+
+    private static async Task TestWindow(Gtk.Application app, string dir, string input, string? captures)
+    {
+        var recent = RecentCollection.ForCurrentUser();
+        var w = new MainWindow(app, recent);
+        w.Start(null);
+        w.Window.Present();
+        await Inspect(w.Window, captures, "empty");
+        Console.WriteLine($"GTK {Gtk.Functions.GetMajorVersion()}.{Gtk.Functions.GetMinorVersion()} on {w.Window.GetDisplay().GetName()}");
+        using var files = Gio.ListStore.New(Gio.FileHelper.GetGType());
+        files.Append((GObject.Object)Gio.FileHelper.NewForPath(input));
+        Check(MainWindow.ImportPaths(files).Single() == input, "Wrong path from native multi-file selection.");
+        using var chooser = MainWindow.FilePicker("Open test");
+        Check(chooser.Filters?.GetNItems() == 1, "Missing native file filter.");
+        Check(w.Session.Themes.Count == 0 && !w.Session.Dirty && !w.Preview.Widget.GetMapped() &&
+            recent.StartupPath(null) == null, "Expected empty startup.");
+        w.Shortcut(Gdk.Constants.KEY_n, Gdk.ModifierType.ControlMask);
+        Check(w.Tabs.Page == 1 && w.Choices.Count == 41 && w.Tabs.GetNPages() == 4, "Editor incomplete.");
+        w.Fields["name"].SetText("Fjord");
+        w.Fields["s1"].SetText("#22");
+        try { w.Apply(); throw new Exception("Accepted invalid hex."); }
+        catch (InvalidDataException) { }
+        Check(!await w.CanLeave(() => Task.FromResult(0)), "Cancelled close discarded edits.");
+        w.Fields["s1"].SetText("#1F2940");
+        w.Fields["s2"].SetText("#EDF4FC");
+        w.Fields["s3"].SetText("#236BB5");
+        w.Fields["s4"].SetText("#FFFFFF");
+        w.Fields["s5"].SetText("#A6CDF3");
+        w.Fields["collectionVersion"].SetText("2.0.8");
+        w.Fields["sourceOrder"].SetText("42");
+        w.Description.Buffer!.Text = "Morning light";
+        w.Fields["scrimOpacity"].SetText("0.64");
+        w.Choices["appBackground"].Selected = 4;
+        w.Shortcut(Gdk.Constants.KEY_Return, Gdk.ModifierType.ControlMask);
+        var theme = w.Session.Themes[0]!;
+        Check(w.Session.Dirty && theme["sourceOrder"]!.GetValue<int>() == 42 &&
+            theme["name"]!.ToString() == "Fjord" && theme["swatches"]!["s1"]!.ToString() == "#1F2940" &&
+            theme["roles"]!["appBackground"]!.ToString() == "s5" &&
+            theme["treatments"]!["scrimOpacity"]!.GetValue<double>() == .64 &&
+            w.Session.Document["collectionVersion"]!.ToString() == "2.0.8", "Lost field edits.");
+        var save = Path.Combine(dir, "Saved.json");
+        w.Session.Save(save);
+        Check(File.ReadAllText(Path.Combine(dir, "config", "jam-theme-builder", "last-collection.txt")) == save,
+            "XDG preference missing.");
+        w.Start(null);
+        Check(w.Session.Path == save && w.Selection().SequenceEqual([0]), "Remembered selection missing.");
+        w.Create();
+        Check(w.Fields["s1"].GetText() == "#1F2940", "Create did not copy selected palette.");
+        w.CancelEdit();
+        Check(!w.Session.Dirty && w.Session.Themes.Count == 1, "Cancelled edit changed session.");
+        await Inspect(w.Window, captures, "collection");
+        w.Tabs.Page = 2;
+        await Inspect(w.Window, captures, "roles");
+        bool dark = CollectionSession.DesktopIsDark;
+        w.Appearance.Toggle.Activate();
+        await Task.Delay(450);
+        Check(dark != CollectionSession.DesktopIsDark && !w.Session.Dirty, "Appearance toggle failed.");
+        var settings = Gtk.Settings.GetDefault()!;
+        string? originalTheme = settings.GtkThemeName;
+        settings.GtkThemeName = "HighContrast";
+        Check(!w.Appearance.Toggle.Sensitive, "High contrast override allowed.");
+        settings.GtkThemeName = originalTheme;
+        Check(w.Appearance.Toggle.Sensitive && dark != CollectionSession.DesktopIsDark,
+            "Appearance choice lost when contrast ended.");
+        w.Tabs.Page = 1;
+        await Inspect(w.Window, captures, "details");
+        string? callback = null;
+        var picker = new ColorPicker(w.Window, "#C97C5D", hex => callback = hex);
+        var result = picker.ShowAsync();
+        picker.HexInput.SetText("bad");
+        Check(!picker.Accept.Sensitive, "Invalid picker input accepted.");
+        picker.HexInput.SetText("3366cc");
+        Check(picker.Accept.Sensitive && callback == "#3366CC", "No live picker update.");
+        await Inspect(picker.Window, captures, "picker");
+        picker.Accept.Activate();
+        Check(await result == "#3366CC", "Picker failed.");
+        var cancel = new ColorPicker(w.Window, "#123456", _ => { });
+        var cancelled = cancel.ShowAsync();
+        cancel.Window.Close();
+        Check(await cancelled == null, "Picker cancel failed.");
+        await w.RunAsync(() => w.ImportFiles([input], _ => throw new Exception("Unexpected conflicts.")));
+        Check(w.Session.Themes.Count == 23 && w.Selection().SequenceEqual([1]), "Batch import failed.");
+        var snapshot = w.Session.Document.DeepClone();
+        await w.RunAsync(() => w.ImportFiles([input], _ => Task.FromResult(0)));
+        Check(JsonNode.DeepEquals(w.Session.Document, snapshot), "Cancelled import changed data.");
+        var pending = w.RunAsync(() => w.ImportFiles([input], _ => throw new Exception("Cancellation missed.")));
+        w.CancelTransfer();
+        await pending;
+        Check(w.Status.GetText() == "Cancelled", "Missing cancellation status.");
+        w.Themes.SelectRow(w.Themes.GetRowAtIndex(0)!);
+        var output = Directory.CreateDirectory(Path.Combine(dir, "copies")).FullName;
+        await w.RunAsync(() => w.ExportFiles(output, w.Selection()));
+        Check(Directory.GetFiles(output).Length == 2 && w.Session.Path == save, "Selection export failed.");
+        await Inspect(w.Window, captures, "multiple");
+        Check(await w.CanLeave(() => Task.FromResult(2)), "Close and save failed.");
+        w.Window.Close();
+        var reopened = new MainWindow(app, RecentCollection.ForCurrentUser());
+        reopened.Start(null);
+        reopened.Window.Present();
+        Check(JsonNode.DeepEquals(reopened.Session.Document, snapshot) && !reopened.Session.Dirty,
+            "Restart lost unsaved changes.");
+        reopened.Window.SetDefaultSize(700, 490);
+        await Inspect(reopened.Window, captures, "small");
+        reopened.Window.Close();
+        var missing = new MainWindow(app, RecentCollection.ForCurrentUser());
+        missing.Start(Path.Combine(dir, "missing.json"));
+        Check(missing.Status.GetText().Contains("Could not open") && recent.StartupPath(null) == save,
+            "Bad startup path replaced last valid choice.");
+        missing.Window.Destroy();
+        var preference = Path.Combine(dir, "config", "jam-theme-builder", "last-collection.txt");
+        File.WriteAllText(preference, "relative.json");
+        var damaged = new MainWindow(app, RecentCollection.ForCurrentUser());
+        damaged.Start(null);
+        Check(damaged.Session.Path == null && damaged.Status.GetText().Contains("Could not open"),
+            "Damaged preference was used.");
+        damaged.Start(save);
+        Check(recent.StartupPath(null) == save &&
+            Directory.EnumerateFiles(Path.GetDirectoryName(preference)!, "*.bak").Any(
+                file => File.ReadAllText(file) == "relative.json"), "Damaged preference was not preserved.");
+        damaged.Window.Destroy();
+        Console.WriteLine("GTK editor, preview, picker, transfers, save prompts and reopen checks passed.");
+    }
+}

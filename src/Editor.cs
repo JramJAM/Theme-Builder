@@ -2,9 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-MIT-Plus-Commons-Clause-1.0
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -38,23 +36,19 @@ public partial class MainWindow
         description.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         Choice(Metadata, "Appearance", ["light", "dark"], draft["appearance"]!.ToString(), text => draft["appearance"] = text);
         Field(Metadata, "Source order", draft["sourceOrder"]!, text =>
-            draft["sourceOrder"] = int.TryParse(text, out var order) ? JsonValue.Create(order) : JsonValue.Create(text));
+            draft["sourceOrder"] = ThemeFields.SourceOrder(text));
         Field(Metadata, "Collection version", version, text => version = text);
 
         var roles = draft["roles"]!.AsObject();
         foreach (string key in ThemeFile.Roles)
-            Choice(Roles, Words(key), ThemeFile.Swatches, roles[key]!.ToString(), text => roles[key] = text);
+            Choice(Roles, ThemeFields.Words(key), ThemeFile.Swatches, roles[key]!.ToString(), text => roles[key] = text);
         var treatments = draft["treatments"]!.AsObject();
-        foreach (string key in new[] { "hover", "pressed", "selected", "focus", "disabled" })
-            Field(Treatments, Words(key), treatments[key]!, text => treatments[key] = text);
+        foreach (string key in ThemeFields.Treatments)
+            Field(Treatments, ThemeFields.Words(key), treatments[key]!, text => treatments[key] = text);
         Field(Treatments, "Scrim opacity (0–1)", treatments["scrimOpacity"]!, text =>
-            treatments["scrimOpacity"] = double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var opacity)
-                ? JsonValue.Create(opacity) : JsonValue.Create(text));
+            treatments["scrimOpacity"] = ThemeFields.Opacity(text));
         UpdateSample();
     }
-
-    private static string Words(string key) =>
-        char.ToUpperInvariant(key[0]) + Regex.Replace(key[1..], "[A-Z]", m => " " + m.Value.ToLowerInvariant());
 
     private void UpdateSample()
     {
@@ -135,7 +129,7 @@ public partial class MainWindow
         box.TextChanged += (_, _) =>
         {
             swatches[key] = box.Text;
-            bool valid = Regex.IsMatch(box.Text, @"\A#[0-9a-fA-F]{6}\z");
+            bool valid = ThemeFields.IsHex(box.Text);
             if (valid) brush.Color = BrushFor(box.Text).Color;
             Changed();
             if (!valid) Announce($"Enter a six-digit hex color for {key}, such as #2266CC.");

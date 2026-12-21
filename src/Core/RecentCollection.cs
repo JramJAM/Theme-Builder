@@ -12,6 +12,14 @@ internal sealed class RecentCollection(string settingsDirectory, string? legacyS
 
     public static RecentCollection ForCurrentUser()
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            var config = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+            if (!Path.IsPathFullyQualified(config ?? ""))
+                config = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config");
+            return new RecentCollection(Path.Combine(config!, "jam-theme-builder"));
+        }
+
         var local = Environment.GetEnvironmentVariable("LOCALAPPDATA");
         if (!Path.IsPathFullyQualified(local ?? ""))
             local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -27,6 +35,8 @@ internal sealed class RecentCollection(string settingsDirectory, string? legacyS
     {
         try
         {
+            FileAccessPolicy.RejectLink(Path.GetDirectoryName(file)!);
+            FileAccessPolicy.RejectLink(file);
             using var stream = File.OpenRead(file);
             if (stream.Length > 128 * 1024) throw new InvalidDataException("Invalid saved collection path.");
             using var reader = new StreamReader(stream, new UTF8Encoding(false, true));
@@ -61,14 +71,15 @@ internal sealed class RecentCollection(string settingsDirectory, string? legacyS
             }
 
             string target = Setting;
-            if (string.Equals(target, path, StringComparison.OrdinalIgnoreCase))
+            if (FileAccessPolicy.SamePath(target, path))
                 throw new IOException("The settings file cannot also be the collection.");
-            Directory.CreateDirectory(settingsDirectory);
+            if (OperatingSystem.IsWindows()) Directory.CreateDirectory(settingsDirectory);
+            else Directory.CreateDirectory(settingsDirectory, FileAccessPolicy.PrivateFile | UnixFileMode.UserExecute);
             string temp = Path.Combine(settingsDirectory, Path.GetRandomFileName());
             bool created = false;
             try
             {
-                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                using (var stream = FileAccessPolicy.CreateTemporary(temp))
                 {
                     created = true;
                     stream.Write(Encoding.UTF8.GetBytes(path));
