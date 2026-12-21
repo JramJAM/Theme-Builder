@@ -52,11 +52,21 @@ internal static class Program
         Check(window.GetMapped() && window.GetWidth() > 0, "Window did not map.");
         if (folder == null) return;
         using var paint = Gtk.WidgetPaintable.New(window);
-        using var snapshot = Gtk.Snapshot.New();
-        paint.Snapshot(snapshot, window.GetWidth(), window.GetHeight());
-        var node = snapshot.ToNode() ?? throw new Exception("No rendered content.");
-        using var texture = window.GetRenderer()!.RenderTexture(node, null);
-        Check(texture.SaveToPng(Path.Combine(folder, name + ".png")), "Capture failed.");
+        // A mapped window may still be waiting for its next frame after layout changes.
+        for (int attempt = 0; attempt < 30; attempt++)
+        {
+            using var snapshot = Gtk.Snapshot.New();
+            paint.Snapshot(snapshot, window.GetWidth(), window.GetHeight());
+            if (snapshot.ToNode() is { } node)
+            {
+                using var texture = window.GetRenderer()!.RenderTexture(node, null);
+                Check(texture.SaveToPng(Path.Combine(folder, name + ".png")), "Capture failed.");
+                return;
+            }
+            window.QueueDraw();
+            await Task.Delay(100);
+        }
+        throw new Exception($"No rendered content for {name}.");
     }
 
     private static async Task TestWindow(Gtk.Application app, string dir, string input, string? captures)

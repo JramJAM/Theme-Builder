@@ -17,7 +17,7 @@ chmod 644 "$dest/app/"*.dll
 install -Dm644 "$root/LICENSE" "$dest/app/LICENSE"
 install -Dm644 "$root/licenses/gircore/LICENSE.txt" "$dest/app/licenses/gircore/LICENSE.txt"
 install -Dm644 "$root/README.md" "$dest/app/README.md"
-for image in collection picker roles; do
+for image in collection details picker roles multiple; do
     install -Dm644 "$root/docs/screenshots/$image.png" "$dest/app/docs/screenshots/$image.png"
 done
 install -m755 "$root/scripts/launch-linux.sh" "$dest/JAM Theme Builder"
