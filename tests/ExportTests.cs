@@ -17,7 +17,9 @@ internal static class ExportTests
 
         directory = Directory.CreateDirectory(Path.Combine(directory, "Batch")).FullName;
         var session = new CollectionSession();
-        session.Open(Path.Combine(AppContext.BaseDirectory, "modern-color-schemes.json"));
+        var input = Path.Combine(directory, "Example.json");
+        ThemeFile.Save(input, TestCollection.Create(), null);
+        session.Open(input);
         var copies = Directory.CreateDirectory(Path.Combine(directory, "All")).FullName;
         var indices = Enumerable.Range(0, session.Themes.Count).ToArray();
         ThemeExports.ExportMany(session, copies, indices);
@@ -30,7 +32,7 @@ internal static class ExportTests
         directory = Directory.CreateDirectory(Path.Combine(directory, "Conflicts")).FullName;
         session.Document["custom"] = new JsonArray(3, "Café");
         session.Themes[0]!["extra"] = true;
-        session.Themes[0]!["name"] = "Concrete Sage";
+        session.Themes[0]!["name"] = "Sample Theme";
         string working = Path.Combine(directory, "Working.json");
         session.Save(working);
         byte[] original = File.ReadAllBytes(working);
@@ -52,7 +54,7 @@ internal static class ExportTests
             throw new Exception("Unsafe export accepted.");
         }
 
-        foreach (string name in new[] { "Concrete Sage", "Été 2.0", "COM10", "Sky.json", new string('a', 250) })
+        foreach (string name in new[] { "Sample Theme", "Été 2.0", "COM10", "Sky.json", new string('a', 250) })
             Check(ThemeExports.DefaultFileName(name) == name + ".json", "Valid name changed.");
         foreach (string name in new[] { " ", @"..\Escape", "x/y", "A:B", "x?", "nul", "CON.txt",
             "cOm1", "LPT²", "PRN .txt", new string('a', 251) })
@@ -60,7 +62,7 @@ internal static class ExportTests
             Check(ThemeExports.DefaultFileName(name) == "theme.json", "Unsafe default name.");
             Reject(name);
         }
-        Reject("CONCRETE SAGE");
+        Reject("SAMPLE THEME");
         Reject("Working");
         Reject("Taken");
         string blocked = Directory.CreateDirectory(Path.Combine(directory, "Blocked.json")).FullName;
@@ -86,7 +88,7 @@ internal static class ExportTests
         ThemeExports.ExportMany(session, directory, [1, 0]);
         foreach (int index in new[] { 0, 1 })
         {
-            string filename = index == 0 ? "Concrete Sage.json" : "Été 2.0.json";
+            string filename = index == 0 ? "Sample Theme.json" : "Été 2.0.json";
             var output = ThemeFile.Read(Path.Combine(directory, filename), out _);
             var expected = snapshot.DeepClone();
             expected["themes"] = new JsonArray(session.Themes[index]!.DeepClone());

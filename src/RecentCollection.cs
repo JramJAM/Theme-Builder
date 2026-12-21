@@ -4,7 +4,7 @@ using System.Text;
 
 namespace JAMThemeBuilder;
 
-internal sealed class RecentCollection(string settingsDirectory, string defaultPath, string? legacySetting = null)
+internal sealed class RecentCollection(string settingsDirectory, string? legacySetting = null)
 {
     public string? Warning { get; private set; }
 
@@ -14,7 +14,6 @@ internal sealed class RecentCollection(string settingsDirectory, string defaultP
         if (!Path.IsPathFullyQualified(local ?? ""))
             local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         return new RecentCollection(Path.Combine(local!, "JAM Theme Builder"),
-            Path.Combine(AppContext.BaseDirectory, "app", "modern-color-schemes.json"),
             Path.Combine(local!, "Themes Builder", "last-collection.txt"));
     }
 
@@ -40,8 +39,8 @@ internal sealed class RecentCollection(string settingsDirectory, string defaultP
     }
 
     // Only a successful open records the old selection under the new name.
-    public string StartupPath(string? argument) =>
-        argument ?? Read(Setting) ?? (legacySetting == null ? null : Read(legacySetting)) ?? defaultPath;
+    public string? StartupPath(string? argument) =>
+        argument ?? Read(Setting) ?? (legacySetting == null ? null : Read(legacySetting));
 
     // A preference failure must never undo a successful Open or Save as.
     public void Remember(string path)

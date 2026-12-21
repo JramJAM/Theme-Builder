@@ -43,7 +43,7 @@ public partial class MainWindow : Window
         try
         {
             path = recent.StartupPath(argument);
-            Session.Open(path);
+            if (path != null) Session.Open(path);
         }
         catch (Exception ex) when (IsFileError(ex))
         {

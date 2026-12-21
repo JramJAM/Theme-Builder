@@ -27,8 +27,8 @@ internal static class Program
         var dir = Directory.CreateTempSubdirectory("JAM Theme Builder é ");
         try
         {
-            string input = Path.Combine(dir.FullName, "Starter.json");
-            File.Copy(Path.Combine(AppContext.BaseDirectory, "modern-color-schemes.json"), input);
+            string input = Path.Combine(dir.FullName, "Example.json");
+            ThemeFile.Save(input, TestCollection.Create(), null);
             ImportTests.Run(Directory.CreateDirectory(Path.Combine(dir.FullName, "Import")).FullName);
             ExportTests.Run(Directory.CreateDirectory(Path.Combine(dir.FullName, "Export")).FullName);
             Console.WriteLine("Batch import and export tests passed");
@@ -54,7 +54,7 @@ internal static class Program
         session.Open(input);
         var draft = session.Create(0);
         Check(!session.Dirty && session.Themes.Count == 22, "Draft leaked");
-        draft["id"] = "concrete-sage";
+        draft["id"] = session.Themes[0]!["id"]!.GetValue<string>();
         try { session.Apply(22, draft, "3"); throw new Exception("Duplicate ID allowed"); }
         catch (InvalidDataException) { }
         Check(!session.Dirty && session.Themes.Count == 22, "Failed edit leaked");
@@ -76,7 +76,7 @@ internal static class Program
         while (session.Themes.Count > 0) session.Remove(0);
         session.Apply(0, session.Create(-1), "2.0.0");
         Check(session.Themes.Count == 1, "Create in empty collection failed");
-        File.Copy(Path.Combine(AppContext.BaseDirectory, "modern-color-schemes.json"), input, true);
+        File.WriteAllText(input, TestCollection.Create().ToJsonString());
         try { session.Save(input); throw new Exception("External change lost"); }
         catch (IOException) { }
         Check(session.Dirty, "Failed save lost edits");
@@ -151,7 +151,7 @@ internal static class Program
         Check(w.MultiSelection.IsVisible && !w.Workspace.IsVisible && !w.CreateButton.IsEnabled &&
             w.ExportOne.IsEnabled && w.SelectionTitle.Text == "2 themes selected", "Multiple selection UI");
         await w.ExportSelected(dest);
-        string[] files = [Path.Combine(dest, "Concrete Sage.json"), Path.Combine(dest, "Nordic Sand.json")];
+        string[] files = [Path.Combine(dest, "Test Theme 1.json"), Path.Combine(dest, "Test Theme 3.json")];
         Check(files.All(File.Exists) && !w.Session.Dirty && w.Session.Path == input, "Sidebar export failed");
         var pending = w.ImportFiles(files, _ => throw new Exception("Cancelled read prompted"));
         w.CancelTransfer.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -167,7 +167,7 @@ internal static class Program
         w.RefreshList(0);
         await w.ImportFiles(files, _ => throw new Exception("Unexpected matches"));
         Check(w.Themes.Items.Count == 22 && w.Themes.SelectedIndex == 20 && w.Workspace.IsVisible &&
-            w.Session.Dirty && w.Session.Path == input && w.ThemeName.Text == "Concrete Sage", "Import did not append");
+            w.Session.Dirty && w.Session.Path == input && w.ThemeName.Text == "Test Theme 1", "Import did not append");
         Check(JsonNode.DeepEquals(original["themes"]![2], w.Session.Themes[21]), "Round trip mismatch");
         w.Start(input);
         Check(JsonNode.DeepEquals(w.Session.Document, original), "Transfers wrote the working file");
@@ -175,12 +175,16 @@ internal static class Program
 
     private static void TestWindow(string input, string? folder)
     {
-        var recent = new RecentCollection(Path.Combine(Path.GetDirectoryName(input)!, "settings"), input);
+        var recent = new RecentCollection(Path.Combine(Path.GetDirectoryName(input)!, "settings"));
         var w = new MainWindow(recent) { ShowInTaskbar = false, ShowActivated = false,
             WindowStartupLocation = WindowStartupLocation.Manual, Left = -8000, Top = 0 };
-        w.Show();
+        w.ShowCollection(null);
+        Capture(w, folder, "empty");
+        RunOnDispatcher(async () => await w.ImportFiles([input], _ => throw new Exception("Unexpected matches")));
+        Check(w.Session.Path == null && w.Session.Dirty && w.Themes.Items.Count == 22 && w.Workspace.IsVisible,
+            "Import into an unsaved collection failed");
         w.Start(input);
-        Check(w.Status.Text == "Saved   ·   Starter.json", "Unexpected status on first load");
+        Check(w.Status.Text == "Saved   ·   Example.json", "Unexpected status on first load");
         Check(w.Themes.Items.Count == 22 && w.Palette.Children.Count == 5 && w.Roles.Children.Count == 40, "Fields missing");
         Capture(w, folder, "collection");
         TestAppearance(w);
@@ -224,7 +228,7 @@ internal static class Program
         w.Start(input);
         Check(w.Themes.Items.Count == 23, "UI reopen failed");
         Check(w.Session.Document["collectionVersion"]!.ToString() == "3.4.5"
-            && w.Status.Text == "Saved   ·   Starter.json", "Version editing or status changed");
+            && w.Status.Text == "Saved   ·   Example.json", "Version editing or status changed");
         string? callback = null;
         var picker = new ColorPicker("#C97C5D", hex => callback = hex)
         {

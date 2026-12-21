@@ -15,10 +15,9 @@ internal static class ImportTests
 
     internal static void Run(string directory)
     {
-        var template = ThemeFile.Read(Path.Combine(AppContext.BaseDirectory, "modern-color-schemes.json"), out _);
-        JsonObject Theme(string id, string name)
+        static JsonObject Theme(string id, string name)
         {
-            var theme = template["themes"]![0]!.DeepClone().AsObject();
+            var theme = new CollectionSession().Create(-1);
             theme["id"] = id;
             theme["name"] = name;
             theme["extra"] = name;

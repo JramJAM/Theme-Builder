@@ -13,10 +13,4 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Tests" />
   </ItemGroup>
-  <!-- Keep the editable starter external to the single-file executable, even for a direct publish. -->
-  <Target Name="PublishStarterCollection" AfterTargets="Publish">
-    <Copy SourceFiles="$(MSBuildProjectDirectory)\..\assets\modern-color-schemes.json"
-          DestinationFolder="$(PublishDir)app"
-          Condition="!Exists('$(PublishDir)app\modern-color-schemes.json')" />
-  </Target>
 </Project>

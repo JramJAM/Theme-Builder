@@ -53,7 +53,7 @@
    <Border x:Name="Sidebar" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
     <DockPanel Margin="12,16,12,12">
      <DockPanel DockPanel.Dock="Top" Margin="4,0,0,12">
-      <Button x:Name="CreateButton" DockPanel.Dock="Right" Content="+  Create" Click="Create" ToolTip="Start with a copy of the selected theme (Ctrl+N)"/>
+      <Button x:Name="CreateButton" DockPanel.Dock="Right" Content="+  Create" Click="Create" ToolTip="Create a theme using the selected theme or Windows colors (Ctrl+N)"/>
       <TextBlock Style="{StaticResource Heading}" x:Name="Count"/>
      </DockPanel>
      <UniformGrid DockPanel.Dock="Bottom" Rows="1" Margin="0,12,0,0">

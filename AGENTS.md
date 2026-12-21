@@ -8,5 +8,5 @@ See docs/development.md for build and verification. The project launcher is
 `dist/windows/JAM Theme Builder/JAM Theme Builder.exe`. Preserve the user's collection
 in its app folder during upgrades. Use isolated data for all tests.
 
-The asset in assets/ is the original starter collection. Never edit it as working
-data. Do not commit working JSON files, local paths, generated builds or logs.
+New builds start empty. Do not bundle preset themes or commit working JSON
+files, local paths, generated builds or logs.

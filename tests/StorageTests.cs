@@ -25,9 +25,9 @@ internal static class StorageTests
         var dir = Directory.CreateTempSubdirectory("JAMThemeBuilder-");
         try
         {
-            var starter = ThemeFile.Read(Path.Combine(AppContext.BaseDirectory, "modern-color-schemes.json"), out _);
+            var starter = TestCollection.Create();
             var themes = starter["themes"]!.AsArray();
-            Check(themes.Count == 22 && ThemeFile.Roles.Count == 40, "Unexpected starter data.");
+            Check(themes.Count == 22 && ThemeFile.Roles.Count == 40, "Unexpected test collection.");
             var first = themes[0]!.AsObject();
             starter["future"] = new JsonObject { ["edition"] = 8 };
             first["extra"] = new JsonArray(1, "Café");
