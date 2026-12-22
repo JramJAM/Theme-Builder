@@ -14,9 +14,11 @@ The editor reopens your last collection. To work with a different file, choose *
 
 1. Open **JAM Theme Builder.exe** on Windows or run `./"JAM Theme Builder"` in the extracted folder on Linux.
 2. Choose **Create**. In an empty collection, your first theme starts with desktop colors.
-3. On **Details**, give your theme a name such as `Night harbor`. You can keep the **Unique ID** the editor suggests.
+3. On **Details**, give your theme a name such as `Glacier`. You can keep the **Unique ID** the editor suggests.
 4. Open **Colors** and select the third rectangle, **s3**. Pick a new accent color, choose **Use color** and check the **Save** button in the gallery preview.
 5. Choose **Apply** to add the theme to your collection. Then choose **Save as** at the top of the window and save the file as `Seasons.json` in Documents or another folder you’ll keep.
+
+![Glacier selected in Seasons.json on Windows with the gallery preview above the five colors](docs/screenshots/collection.png)
 
 **Apply** lets you switch themes while you work. **Save** in the top toolbar writes the entire collection to disk, including the current edit. The **Save** button inside the gallery is only a preview.
 
@@ -79,7 +81,9 @@ After importing, review the list and choose **Save**. The collection keeps its c
 - **Several themes** — Hold **Ctrl** while selecting individual themes or use **Shift** to select a range. Choose **Export selected themes** and pick an empty folder.
 - **All themes in one file** — Choose **Export → Whole collection**.
 
-For example, exporting **Night harbor** and **Heather** together creates `Night harbor.json` and `Heather.json`. Exports include extra information stored in the collection, so check the files before sharing.
+![Glacier and Orchard selected on Windows with the Export selected themes button](docs/screenshots/multiple.png)
+
+The selection above creates two files, `Glacier.json` and `Orchard.json`. Exports include extra information stored in the collection, so check the files before sharing.
 
 **Export** leaves your working file and any unsaved changes alone. **Save as** switches to the new file. Hover over the filename at the top to check where it’s stored.
 
