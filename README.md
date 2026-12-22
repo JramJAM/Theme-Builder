@@ -2,110 +2,169 @@
 
 ## Overview
 
-Create color themes for compatible apps and see how they look in a sample photo gallery. You can edit a whole collection in one JSON file, share individual themes and move your collection between Windows and Linux. Once installed, the editor works offline.
+JAM Theme Builder lets you design a color theme for a compatible app. Pick five colors and try them on the text, buttons and backgrounds of a sample photo gallery. Press the sample Save button to check that its label stays easy to read.
 
-## System Requirements
+A **collection** is one JSON file that holds your themes. You can work offline, open the same file on Windows and Linux, or export just the themes you want to share.
 
-- **Windows** — Windows 11 x64 and the [Microsoft .NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0).
-- **Linux** — A graphical desktop with Wayland or X11, GTK 4.10 or later, and the .NET 10 runtime. On Ubuntu 26.04 the packages are `libgtk-4-1`, `adwaita-icon-theme` and `dotnet-runtime-10.0`.
-- **Both** — A folder where you can save your collection.
-
-## Installation
-
-**Upgrading from Windows?** Save your edits first. If your collection is in the old application folder, use **Save as** to copy it to Documents or another folder you plan to keep. Older copies may contain your work in `app/modern-color-schemes.json`. Keep the old folder until you have checked the new copy.
-
-1. Open the [latest JAM Theme Builder release](https://github.com/JramJAM/Theme-Builder/releases/latest).
-2. Under **Assets**, choose the **JAM Theme Builder Windows ZIP** or the **JAM Theme Builder Linux tar.gz**. The source code archives are for developers.
-3. Extract the entire archive to a new folder. On Windows, right-click the ZIP and choose **Extract All**. On Linux, use your archive manager and extract to a Linux filesystem such as your home folder.
-4. Open the extracted **JAM Theme Builder** folder. Keep the **app** folder beside the launcher.
-   - **Windows** — Double-click **JAM Theme Builder.exe**.
-   - **Linux** — Run **JAM Theme Builder**. If your file manager opens it as text, open a terminal in that folder and run `./"JAM Theme Builder"`.
-
-You can read this manual offline in `app/README.md`.
+New here? [Check the requirements](#system-requirements) and [install Theme Builder](#installation) first. The screenshots use sample themes. A new collection starts empty.
 
 ## Getting Started
 
-1. The editor reopens your last collection. With no previous selection, the list starts empty. The themes shown in these examples are sample data.
-2. Choose **Open** for an existing collection, **Import** to add one or more themes, or **Create** to start with desktop colors.
-3. Choose **Save as** to give your collection a name ending in `.json`. Hover over the filename at the top to check its location. **Save** updates that file.
-4. To move to another computer, copy the JSON file and choose **Open** there. Each user profile remembers its own choice. **Import** and **Export** leave the working file selection alone.
+The editor reopens your last collection. To work with a different file, choose **Open**. To make your first theme, follow these steps.
 
-![Windows editor showing a sample collection, gallery preview and five colors](docs/screenshots/collection.png)
+1. Open **JAM Theme Builder.exe** on Windows or run `./"JAM Theme Builder"` in the extracted folder on Linux.
+2. Choose **Create**. In an empty collection, your first theme starts with desktop colors.
+3. On **Details**, give your theme a name such as `Night harbor`. You can keep the **Unique ID** the editor suggests.
+4. Open **Colors** and select the third rectangle, **s3**. Pick a new accent color, choose **Use color** and check the **Save** button in the gallery preview.
+5. Choose **Apply** to add the theme to your collection. Then choose **Save as** at the top of the window and save the file as `Seasons.json` in Documents or another folder you’ll keep.
+
+**Apply** lets you switch themes while you work. **Save** in the top toolbar writes the entire collection to disk, including the current edit. The **Save** button inside the gallery is only a preview.
 
 ## How to Use
 
-### Create, edit or remove a theme
+### Make a variation or edit the original
 
-1. Select a theme and choose **Create** to copy its colors and settings into a new theme. Choose **Edit** to change the selected theme itself.
-2. In **Details**, enter a name and a unique ID. You can also change the description, light or dark appearance, and source order. Source order is a positive whole number stored in the file. The sidebar follows file order. **Collection version** applies to the entire file.
-3. Choose **Apply** to keep the edit in the collection and unlock the list, or **Cancel** to drop the current edit.
-4. Choose **Save** to apply your current edit and write all changes to disk. An asterisk in the title marks unsaved work.
+Select one theme in the list. Choose **Create** to start a new theme with the same colors and settings, or **Edit** to change the selected theme. Give each variation a distinct name so you can tell them apart when you export them.
 
-Choose **Remove** and confirm to take a theme out of the collection. Save to make the removal permanent.
+![The Linux Details tab shows the name Fjord, its unique ID and the light appearance setting](docs/screenshots/details.png)
 
-![Linux editor showing the Details tab for a sample theme](docs/screenshots/details.png)
+- **Unique ID** tells Theme Builder which themes match during import. Renaming a theme leaves its ID unchanged.
+- **Appearance** marks the theme as light or dark. Use **Colors** to change the actual shades.
+- **Source order** is a positive whole number saved with the theme. The list follows the order in the file. **Collection version** applies to the entire file. You can leave both as they are.
 
-The sun or moon button beside the app name switches the editor between light and dark for this session. It leaves your collection and desktop preferences unchanged. A desktop contrast theme can disable this button.
+Choose **Apply** to keep the edit or **Cancel** to discard it. To delete a theme, select it, choose **Remove** and confirm. Save the collection to make the removal permanent.
 
-### Choose colors
+To change the editor itself, select the **sun or moon** beside the app name. The change lasts for this session and leaves your desktop and theme colors alone. A desktop contrast theme can disable this control.
 
-On **Colors**, type a value such as `#3366CC` or select a color rectangle. Drag in the color field or adjust hue, saturation and brightness. Compare the original and new colors, then choose **Use color** or **Cancel**.
+### Pick a color
 
-![Linux color picker showing the original color, new color, sliders and hex entry](docs/screenshots/picker.png)
+On **Colors**, type a six-digit color code such as `#3366CC` below a rectangle, or select the rectangle to open the picker.
 
-### Assign colors to controls
+![The Linux color picker compares the original orange with the new blue, #3366CC](docs/screenshots/picker.png)
 
-Each color has a label from **s1** through **s5**. In **Color roles**, choose a label for each of the 40 uses, such as text, buttons and backgrounds. Changing one color updates every role that uses it.
+1. Move **Hue** to pick a color family. Drag in the large color field or adjust **Saturation** and **Brightness** to refine it.
+2. Compare **Original** with **New color**. For the exact blue shown above, enter `3366CC` in **Hex**.
+3. Choose **Use color** to keep the new shade or **Cancel** to return to the original.
 
-The gallery previews a selection of roles. Hover over or press the sample **Save** button to see how its colors change. To save the collection, use **Save** in the top toolbar.
+### Decide where each color appears
 
-![Windows editor in dark mode with color assignments for the sample gallery](docs/screenshots/roles.png)
+The five colors are labeled **s1** through **s5**. Each of the 40 **Color roles** assigns one of those colors to part of the interface. Changing a color affects every role that uses it.
 
-**Treatments** stores effect names for hover, pressed, selected, focus and disabled states. Keep the existing names unless your other app supports different ones. **Scrim opacity** controls how much a dialog overlay dims the background. Enter a number from 0 to 1, such as `0.48`.
+![Windows Color roles for Night harbor with App background set to s5 and Primary text set to s1](docs/screenshots/roles.png)
 
-### Import themes
+In the **Night harbor** example, **App background** and **Alternate surface** both use **s5**. To change just the background, open **Color roles** and pick a different label beside **App background**. Check that the text is still easy to read.
 
-1. Choose **Import** and select one or more JSON files. Each can contain a single theme or a collection.
-2. If IDs match, the app asks how to handle all matches. Capitalization does not affect matching.
-   - **Replace** on Linux or **Yes** on Windows uses the last imported copy, including for themes with unsaved edits.
-   - **Keep** on Linux or **No** on Windows keeps the existing or first copy and adds new themes.
-   - **Cancel** stops the entire import.
-3. Review the result and choose **Save**. The collection keeps its current version. If other collection details conflict, open the incoming file separately.
+The gallery previews some of the roles. Hover over the sample **Save** button, then press and hold it to check the hover and pressed colors.
 
-### Export copies
+**Treatments** holds the names of effects for hover, press, selection, keyboard focus and disabled controls. Keep the existing names unless your app supports others. **Scrim opacity** sets how much a dialog overlay dims the background. Enter a number from 0 to 1, such as `0.48`.
 
-- **One theme** — Select it and choose **Export** → **Selected theme**. The result is a collection containing just that theme.
-- **Several themes** — Hold **Ctrl** to select individual themes or **Shift** to select a range. Choose **Export selected themes** and pick a folder. Each theme gets a separate JSON file named after the theme.
-- **Everything** — Choose **Export** → **Whole collection**.
+### Add themes from other files
 
-Exports include extra metadata. Check it before sharing. Exporting leaves the current file and its unsaved changes alone.
+**Open** switches to another collection. **Import** adds themes to the collection you’re working on.
 
-![Two themes selected for export to separate files on Windows](docs/screenshots/multiple.png)
+1. Save any changes you want to keep. Select **Import** and choose one or more JSON files. Each file can hold a single theme or a collection.
+2. If any IDs match, choose how to handle all matches. For example, `harbor` and `Harbor` count as the same ID.
+
+| What you want to do | Windows | Linux |
+| --- | --- | --- |
+| Keep the existing or first copy and add new themes | **No** | **Keep** |
+| Use the last imported copy, replacing even unsaved edits to matching themes | **Yes** | **Replace** |
+| Stop the entire import | **Cancel** | **Cancel** |
+
+After importing, review the list and choose **Save**. The collection keeps its current version.
+
+### Share themes or move a collection
+
+- **One theme** — Select it and choose **Export → Selected theme**. You’ll get a collection file containing just that theme.
+- **Several themes** — Hold **Ctrl** while selecting individual themes or use **Shift** to select a range. Choose **Export selected themes** and pick an empty folder.
+- **All themes in one file** — Choose **Export → Whole collection**.
+
+For example, exporting **Night harbor** and **Heather** together creates `Night harbor.json` and `Heather.json`. Exports include extra information stored in the collection, so check the files before sharing.
+
+**Export** leaves your working file and any unsaved changes alone. **Save as** switches to the new file. Hover over the filename at the top to check where it’s stored.
+
+To move your work to another computer, save the collection, copy the JSON file and choose **Open** there. Each computer remembers the last collection you opened or saved.
 
 ### Keyboard shortcuts
 
 | Action | Shortcut |
 | --- | --- |
-| Create | Ctrl+N |
-| Open | Ctrl+O |
-| Apply | Ctrl+Enter |
-| Save | Ctrl+S |
-| Save as | Ctrl+Shift+S |
-| Cancel an active transfer while cancellation is available | Escape |
+| Create a theme | Ctrl+N |
+| Open a collection | Ctrl+O |
+| Apply an edit | Ctrl+Enter |
+| Save the collection | Ctrl+S |
+| Save as a new working file | Ctrl+Shift+S |
+| Cancel a transfer while cancellation is available | Esc |
+
+## System Requirements
+
+- **Windows** — 64-bit Windows 11 and the [.NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0).
+- **Linux** — A Wayland or X11 desktop, GTK 4.10 or later and the .NET 10 runtime.
+
+On either system, choose a folder where you have permission to save files.
+
+## Installation
+
+Open the [latest JAM Theme Builder release](https://github.com/JramJAM/Theme-Builder/releases/latest). Under **Assets**, choose the download for your system. Skip the source code archives.
+
+**Upgrading?** [Save a copy of your collection](#upgrade-safely) before replacing an older download.
+
+### Windows
+
+1. Install the Desktop Runtime listed under [System Requirements](#system-requirements) if it’s missing.
+2. Download the **JAM Theme Builder Windows ZIP**.
+3. Right-click the ZIP, choose **Extract All** and select a new folder.
+4. Open the extracted **JAM Theme Builder** folder and double-click **JAM Theme Builder.exe**.
+
+### Linux
+
+1. Download the **JAM Theme Builder Linux TAR.GZ**.
+2. Install any missing requirements. On Ubuntu 26.04, run the following command in a terminal.
+
+   ```sh
+   sudo apt install libgtk-4-1 adwaita-icon-theme dotnet-runtime-10.0
+   ```
+
+3. Extract the entire archive into your home folder. Open a terminal in the extracted **JAM Theme Builder** folder and run the launcher.
+
+   ```sh
+   ./"JAM Theme Builder"
+   ```
+
+On either system, keep the **app** folder beside the launcher. You can read the included manual offline at `app/README.md`. Once the editor opens, follow [Getting Started](#getting-started).
+
+### Upgrade safely
+
+1. In the old editor, use **Save as** to put a copy of your collection outside the application folder. On older Windows copies, check `app/modern-color-schemes.json` for your work.
+2. Close the old editor and extract the new download into a fresh folder.
+3. Launch the new copy. Check the filename and your themes. If needed, choose **Open** and select the copy you saved. Keep the old folder until you’ve verified your work.
 
 ## Troubleshooting
 
-- **The app won't start.** Check the requirements above and extract the entire archive again. On Linux, check that the launcher is allowed to run as a program. From its folder, use `chmod +x "JAM Theme Builder"` if needed.
-- **My list is empty.** New installations include no preset themes. Choose **Open** to locate your previous collection or a backup. A missing or damaged file is never recreated automatically.
-- **A file won't open.** Use a UTF-8 JSON collection with schema version 2, no duplicate keys and a size of at most 16 MiB. Use **Import** for a standalone theme. On Linux, choose the actual file if the selected file is a symbolic link.
-- **I can't switch themes.** Apply or cancel the current edit first. Check that each color has six hex digits after the # and the ID is unique.
-- **Export stopped.** Choose an empty folder and check that the theme names are unique and valid filenames. For a single theme you can choose a different filename. Check any files already exported before retrying.
-- **The file changed or saving failed.** Use **Save as** with a fresh filename in a writable folder. Compare the copies before replacing either one.
+### The editor won’t start
 
-## Third-party notices
+Check the [requirements](#system-requirements) and extract the whole archive again. On Linux, open a terminal in the launcher’s folder. If you see “Permission denied,” run `chmod +x "JAM Theme Builder"` and try `./"JAM Theme Builder"` again.
 
-The Windows package includes the .NET host license and notices under `app/licenses/dotnet/`. The Linux package includes the GirCore license under `app/licenses/gircore/`. The program license does not change the terms of themes you open or create.
+### My themes are missing or a file won’t open
 
-## License
+A fresh installation has no starter themes. Use **Open** to locate a saved collection or backup. For a standalone theme, use **Import**. On Linux, select the actual file if you’ve chosen a symbolic link.
 
-This software is source-available under the [MIT License with Commons Clause v1.0](LICENSE).
+If the file still won’t open, keep the original. Check that it’s a UTF-8 JSON file in Theme Builder’s schema version 2 format, with no duplicate keys and a size of at most 16 MiB. If two collections have conflicting extra details, open each separately.
+
+### I can’t switch themes or apply an edit
+
+Choose **Apply** or **Cancel** to unlock the list. If the editor rejects a change, check that the name and ID are filled in, the ID is unique with no spaces at either end, and each color starts with `#` followed by six hex digits. If several themes are selected, select just one to edit it.
+
+### My file changed or won’t save
+
+Choose **Save as** and use a fresh filename in a folder you can write to. Compare both copies before replacing either one. An asterisk in the title means you’re editing or have unsaved changes.
+
+### Export stopped
+
+Check which files were already written. For a batch export, use an empty folder and make sure each theme has a distinct name that works as a filename. You can also export one theme at a time and choose each filename yourself.
+
+---
+
+The Windows package includes .NET host notices in `app/licenses/dotnet/`. The Linux package includes the GirCore license in `app/licenses/gircore/`.
+
+This software is source-available under the [MIT License with Commons Clause v1.0](LICENSE). The license doesn’t change the terms of your themes.
