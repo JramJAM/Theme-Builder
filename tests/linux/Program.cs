@@ -74,8 +74,8 @@ internal static class Program
     {
         var client = (Gtk.ScrolledWindow)w.Window.Child!;
         var layout = ((Gtk.Viewport)client.Child!).Child!;
-        foreach (double x in new[] { 2d, 9.99 })
-        foreach (double y in new[] { 2d, 9.99 })
+        foreach (double x in new[] { 0d, 7.99 })
+        foreach (double y in new[] { 0d, 7.99 })
             Check(client.Pick(x, y, Gtk.PickFlags.Default) == layout, "Corner overlaps a widget.");
     }
 

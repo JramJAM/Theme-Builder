@@ -18,8 +18,8 @@ internal static class CornerClickTests
         var click = new CornerClick(4, 5);
         Check(click.Press(6, 6, true) && click.Release(6.5, 6, true));
         Check(!click.Release(6, 6, true));
-        Check(CornerClick.Contains(2, 2) && CornerClick.Contains(9.99, 9.99));
-        foreach (var (x, y) in new[] { (1.99, 6d), (6, 1.99), (10, 6), (6, 10) })
+        Check(CornerClick.Contains(0, 0) && CornerClick.Contains(7.99, 7.99));
+        foreach (var (x, y) in new[] { (-0.01, 6d), (6, -0.01), (8, 6), (6, 8) })
         {
             Check(!click.Press(x, y, true) && !click.Release(6, 6, true));
             Check(click.Press(6, 6, true) && !click.Release(x, y, true));

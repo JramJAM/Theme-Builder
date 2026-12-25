@@ -10,7 +10,7 @@ internal sealed partial class MainWindow
 {
     internal Gtk.Window? LicenseWindow { get; private set; }
 
-    private void WatchCorner(ScrolledWindow client, Box layout)
+    private void WatchCorner(ScrolledWindow client)
     {
         var threshold = client.GetSettings().GtkDndDragThreshold;
         var click = new CornerClick(threshold, threshold);
@@ -19,10 +19,8 @@ internal sealed partial class MainWindow
         mouse.PropagationPhase = PropagationPhase.Capture;
 
         // Coordinates stay relative to the viewport, even when the content scrolls.
-        // Only accept unused layout space. Never claim a sequence from a control.
-        bool Eligible(double x, double y)
+        bool Eligible()
         {
-            if (!CornerClick.Contains(x, y) || client.Pick(x, y, PickFlags.Default) != layout) return false;
             var input = mouse.GetCurrentEvent();
             // Exclude desktop lock states and private backend bits (e.g. X11 Num Lock).
             const Gdk.ModifierType relevant = (Gdk.ModifierType)Gdk.Constants.MODIFIER_MASK & ~(Button1Mask | LockMask);
@@ -31,28 +29,39 @@ internal sealed partial class MainWindow
                 (input.GetModifierState() & relevant) == ShiftMask;
         }
 
-        mouse.OnPressed += (_, e) => click.Press(e.X, e.Y, Eligible(e.X, e.Y));
+        mouse.OnPressed += (_, e) =>
+        {
+            if (click.Press(e.X, e.Y, Eligible())) mouse.SetState(EventSequenceState.Claimed);
+        };
         mouse.OnUpdate += (_, _) =>
         {
             if (!click.Pending) return;
-            if (mouse.GetPoint(null, out double x, out double y)) click.Move(x, y, Eligible(x, y));
+            if (mouse.GetPoint(null, out double x, out double y)) click.Move(x, y, Eligible());
             else click.Cancel();
         };
         mouse.OnReleased += (_, e) =>
         {
-            if (click.Release(e.X, e.Y, Eligible(e.X, e.Y))) ShowLicense();
+            if (click.Release(e.X, e.Y, Eligible())) ShowLicense();
         };
         mouse.OnCancel += (_, _) => click.Cancel();
         mouse.OnUnpairedRelease += (_, _) => click.Cancel();
         client.AddController(mouse);
 
         // Observe intervening input before shortcuts or child widgets consume it.
+        var keys = EventControllerKey.New();
+        keys.PropagationPhase = PropagationPhase.Capture;
+        keys.OnKeyPressed += (_, e) =>
+        {
+            if (e.Keyval is not (Gdk.Constants.KEY_Shift_L or Gdk.Constants.KEY_Shift_R)) click.Cancel();
+            return false;
+        };
+        Window.AddController(keys);
         var events = EventControllerLegacy.New();
         events.PropagationPhase = PropagationPhase.Capture;
         events.OnEvent += (_, _) =>
         {
             if (click.Pending && events.GetCurrentEvent()?.GetEventType() is not
-                (Gdk.EventType.MotionNotify or Gdk.EventType.ButtonRelease))
+                (Gdk.EventType.MotionNotify or Gdk.EventType.ButtonRelease or Gdk.EventType.KeyPress))
                 click.Cancel();
             return false;
         };

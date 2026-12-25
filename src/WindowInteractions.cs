@@ -18,19 +18,16 @@ public partial class MainWindow
         PreviewMouseMove += CornerMove;
         PreviewMouseUp += CornerUp;
         PreviewMouseWheel += CancelCorner;
-        PreviewKeyDown += CancelCorner;
+        PreviewKeyDown += (sender, e) =>
+        {
+            if (e.Key is not (Key.LeftShift or Key.RightShift)) CancelCorner(sender, e);
+        };
         PreviewKeyUp += CancelCorner;
         LostKeyboardFocus += CancelCorner;
         LostMouseCapture += CancelCorner;
         MouseLeave += CancelCorner;
         Deactivated += CancelCorner;
-        CanvasScroll.ScrollChanged += CancelCorner;
     }
-
-    // Hit-test the original content, even during capture. A small window may have
-    // scrolled a control into what would otherwise be blank toolbar padding.
-    internal bool IsBlankCorner(Point p) => CornerClick.Contains(p.X, p.Y)
-        && CanvasScroll.InputHitTest(p) == CanvasScroll.Content;
 
     private static bool ShiftOnly(MouseEventArgs e) => e.StylusDevice == null
         && Keyboard.Modifiers == ModifierKeys.Shift
@@ -48,7 +45,7 @@ public partial class MainWindow
         if (license != null || e.ChangedButton != MouseButton.Left || Mouse.Captured != null || !ShiftOnly(e))
             return;
         var p = e.GetPosition(CanvasScroll);
-        if (!corner.Press(p.X, p.Y, IsBlankCorner(p))) return;
+        if (!corner.Press(p.X, p.Y, true)) return;
         if (!CaptureMouse()) corner.Cancel();
         e.Handled = corner.Pending;
     }
@@ -57,7 +54,7 @@ public partial class MainWindow
     {
         if (!corner.Pending) return;
         var p = e.GetPosition(CanvasScroll);
-        corner.Move(p.X, p.Y, IsMouseCaptured && ShiftOnly(e) && e.LeftButton == MouseButtonState.Pressed);
+        corner.Move(p.X, p.Y, IsMouseCaptured && ShiftOnly(e));
         if (!corner.Pending && IsMouseCaptured) ReleaseMouseCapture();
     }
 
@@ -66,7 +63,7 @@ public partial class MainWindow
         if (!corner.Pending) return;
         var p = e.GetPosition(CanvasScroll);
         bool open = corner.Release(p.X, p.Y, IsMouseCaptured && e.ChangedButton == MouseButton.Left
-            && ShiftOnly(e) && IsBlankCorner(p));
+            && ShiftOnly(e));
         if (IsMouseCaptured) ReleaseMouseCapture();
         e.Handled = true;
         if (open) ShowLicense();

@@ -34,7 +34,7 @@ internal sealed partial class MainWindow
         layout.SetSizeRequest(850, 560);
         var client = Scroll(layout);
         Window.SetChild(client);
-        WatchCorner(client, layout);
+        WatchCorner(client);
         layout.Append(toolbar.Inset(12));
         toolbar.Append(Text("JAM Theme Builder", "title-3"));
         toolbar.Append(Appearance.Toggle);

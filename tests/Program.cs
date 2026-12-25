@@ -220,7 +220,7 @@ internal static class Program
         w.Height = 490;
         Capture(w, null, "scaled");
         Check(w.CanvasScroll.ScrollableWidth > 0 && w.CanvasScroll.ScrollableHeight > 0, "Small screen inaccessible");
-        Check(w.IsBlankCorner(new Point(6, 6)), "Corner is unavailable at small window sizes");
+        Check(InCorner(w, 6, 6), "Corner is unavailable at small window sizes");
         w.Width = w.MinWidth;
         Capture(w, null, "");
         var button = w.ModeButton.TranslatePoint(new Point(w.ModeButton.ActualWidth / 2,
@@ -228,8 +228,14 @@ internal static class Program
         w.CanvasScroll.ScrollToHorizontalOffset(button.X - 6);
         w.CanvasScroll.ScrollToVerticalOffset(button.Y - 6);
         Capture(w, null, "scrolled");
-        Check(!w.IsBlankCorner(new Point(6, 6)), "Scrolled toolbar control became a target");
+        Check(InCorner(w, 6, 6), "Corner moved with the toolbar");
         w.Close();
+    }
+
+    private static bool InCorner(MainWindow w, double x, double y)
+    {
+        var p = w.TranslatePoint(new Point(x, y), w.CanvasScroll);
+        return CornerClick.Contains(p.X, p.Y);
     }
 
     private static void TestCorner(MainWindow w)
@@ -238,8 +244,8 @@ internal static class Program
         {
             w.CanvasScroll.LayoutTransform = new ScaleTransform(scale, scale);
             Capture(w, null, "");
-            Check(w.IsBlankCorner(new Point(2, 2)) && w.IsBlankCorner(new Point(9.99, 9.99))
-                && !w.IsBlankCorner(new Point(1, 6)) && !w.IsBlankCorner(new Point(6, 10)),
+            Check(InCorner(w, 0, 0) && InCorner(w, 7.99 * scale, 7.99 * scale)
+                && !InCorner(w, -1, 6) && !InCorner(w, 6, 8 * scale),
                 "Corner bounds changed with layout scale");
         }
         w.CanvasScroll.ClearValue(FrameworkElement.LayoutTransformProperty);
