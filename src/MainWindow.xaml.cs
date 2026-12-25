@@ -27,6 +27,7 @@ public partial class MainWindow : Window
         this.recent = recent;
         Session = new CollectionSession(recent);
         InitializeComponent();
+        WatchCorner();
         WatchAppearance();
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);

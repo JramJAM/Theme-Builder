@@ -24,6 +24,7 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        CornerClickTests.Run();
         StorageTests.Run();
         Console.WriteLine("Storage tests passed");
         var dir = Directory.CreateTempSubdirectory("JAM Theme Builder é ");
@@ -147,6 +148,7 @@ internal static class Program
             WindowStartupLocation = WindowStartupLocation.Manual, Left = -8000, Top = 0 };
         w.ShowCollection(null);
         Capture(w, folder, "empty");
+        TestCorner(w);
         RunOnDispatcher(async () => await w.ImportFiles([input], _ => throw new Exception("Unexpected matches")));
         Check(w.Session.Path == null && w.Session.Dirty && w.Themes.Items.Count == 22 && w.Workspace.IsVisible,
             "Import into an unsaved collection failed");
@@ -218,6 +220,64 @@ internal static class Program
         w.Height = 490;
         Capture(w, null, "scaled");
         Check(w.CanvasScroll.ScrollableWidth > 0 && w.CanvasScroll.ScrollableHeight > 0, "Small screen inaccessible");
+        Check(w.IsBlankCorner(new Point(6, 6)), "Corner is unavailable at small window sizes");
+        w.Width = w.MinWidth;
+        Capture(w, null, "");
+        var button = w.ModeButton.TranslatePoint(new Point(w.ModeButton.ActualWidth / 2,
+            w.ModeButton.ActualHeight / 2), w.CanvasScroll);
+        w.CanvasScroll.ScrollToHorizontalOffset(button.X - 6);
+        w.CanvasScroll.ScrollToVerticalOffset(button.Y - 6);
+        Capture(w, null, "scrolled");
+        Check(!w.IsBlankCorner(new Point(6, 6)), "Scrolled toolbar control became a target");
         w.Close();
+    }
+
+    private static void TestCorner(MainWindow w)
+    {
+        foreach (double scale in new[] { 1, 1.25, 1.5, 2 })
+        {
+            w.CanvasScroll.LayoutTransform = new ScaleTransform(scale, scale);
+            Capture(w, null, "");
+            Check(w.IsBlankCorner(new Point(2, 2)) && w.IsBlankCorner(new Point(9.99, 9.99))
+                && !w.IsBlankCorner(new Point(1, 6)) && !w.IsBlankCorner(new Point(6, 10)),
+                "Corner bounds changed with layout scale");
+        }
+        w.CanvasScroll.ClearValue(FrameworkElement.LayoutTransformProperty);
+        Capture(w, null, "");
+        foreach (bool closeButton in new[] { true, false })
+        {
+            var inspect = w.Dispatcher.InvokeAsync(() =>
+            {
+                var dialog = w.OwnedWindows.OfType<LicenseWindow>().Single();
+                try
+                {
+                    w.ShowLicense();
+                    Check(w.OwnedWindows.Count == 1 && dialog.IsVisible && dialog.Owner == w
+                        && dialog.WindowStartupLocation == WindowStartupLocation.CenterOwner
+                        && dialog.ResizeMode == ResizeMode.CanResize && dialog.Dismiss.IsCancel,
+                        "Expected one owned, resizable dialog with Escape dismissal");
+                    var text = dialog.Document;
+                    Check(text.IsReadOnly && text.TextWrapping == TextWrapping.Wrap && text.VerticalOffset == 0
+                        && text.Text.ReplaceLineEndings("\n") == LicenseDocument.Text.ReplaceLineEndings("\n"),
+                        "Incorrect document or starting position");
+                    dialog.Width = dialog.MinWidth;
+                    dialog.Height = dialog.MinHeight;
+                    dialog.UpdateLayout();
+                    text.SelectAll();
+                    Check(text.SelectionLength == text.Text.Length && text.ExtentHeight > text.ViewportHeight,
+                        "License cannot be selected or scrolled");
+                    if (closeButton)
+                    {
+                        var peer = new System.Windows.Automation.Peers.ButtonAutomationPeer(dialog.Dismiss);
+                        ((System.Windows.Automation.Provider.IInvokeProvider)peer).Invoke();
+                    }
+                    else dialog.Close();
+                }
+                catch { dialog.Close(); throw; }
+            }, DispatcherPriority.ApplicationIdle);
+            w.ShowLicense();
+            inspect.Task.GetAwaiter().GetResult();
+            Check(w.OwnedWindows.Count == 0 && !w.Session.Dirty, "Dialog did not close cleanly");
+        }
     }
 }

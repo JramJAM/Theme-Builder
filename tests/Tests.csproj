@@ -9,6 +9,7 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="../LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../src/JAMThemeBuilder.csproj" />
   </ItemGroup>
 </Project>

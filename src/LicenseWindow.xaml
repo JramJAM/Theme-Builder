@@ -1,0 +1,19 @@
+<!-- SPDX-FileCopyrightText: 2026 JramJAM -->
+<!-- SPDX-License-Identifier: LicenseRef-MIT-Plus-Commons-Clause-1.0 -->
+<Window x:Class="JAMThemeBuilder.LicenseWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="JAM Theme Builder — License" Width="646" Height="520" MinWidth="380" MinHeight="300"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner" ResizeMode="CanResize"
+        Background="{DynamicResource ApplicationBackgroundBrush}" FontSize="14">
+    <DockPanel Margin="20">
+        <TextBlock DockPanel.Dock="Top" Text="License" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,12"/>
+        <Button DockPanel.Dock="Bottom" x:Name="Dismiss" Content="Close" IsCancel="True"
+                HorizontalAlignment="Right" MinWidth="96" Padding="14,6" Margin="0,12,0,0"/>
+        <TextBlock DockPanel.Dock="Bottom" Margin="0,10,0,0" TextWrapping="Wrap" FontSize="12"
+                   Text=".NET host notices are included in app/licenses/dotnet/LICENSE.TXT and app/licenses/dotnet/THIRD-PARTY-NOTICES.TXT."/>
+        <TextBox x:Name="Document" AutomationProperties.Name="License text" IsReadOnly="True"
+                 TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                 Padding="10" VerticalContentAlignment="Top"/>
+    </DockPanel>
+</Window>

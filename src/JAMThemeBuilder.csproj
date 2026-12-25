@@ -17,6 +17,7 @@
     <PublishRepositoryUrl>false</PublishRepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../LICENSE" LogicalName="LICENSE" />
     <None Include="../LICENSE" Link="app/LICENSE" Pack="true" PackagePath="/"
           CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <None Include="../licenses/dotnet/LICENSE.TXT;../licenses/dotnet/THIRD-PARTY-NOTICES.TXT"

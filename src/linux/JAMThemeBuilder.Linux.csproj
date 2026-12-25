@@ -13,6 +13,7 @@
     <DebugType>none</DebugType>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../../LICENSE" LogicalName="LICENSE" />
     <Compile Include="../Core/*.cs" />
     <PackageReference Include="GirCore.Gtk-4.0" Version="0.8.1" />
     <InternalsVisibleTo Include="LinuxTests" />

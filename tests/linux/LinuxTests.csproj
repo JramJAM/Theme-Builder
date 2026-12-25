@@ -9,6 +9,8 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="../../LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../CornerClickTests.cs" />
     <Compile Include="../StorageTests.cs;../TestCollection.cs;../SessionTests.cs;../ImportTests.cs;../ExportTests.cs" />
     <ProjectReference Include="../../src/linux/JAMThemeBuilder.Linux.csproj" />
   </ItemGroup>

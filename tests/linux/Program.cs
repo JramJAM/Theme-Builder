@@ -27,6 +27,7 @@ internal static class Program
                 app.Hold();
                 try
                 {
+                    CornerClickTests.Run();
                     StorageTests.Run();
                     var input = Path.Combine(dir, "Collection é.json");
                     ThemeFile.Save(input, TestCollection.Create(), null);
@@ -69,6 +70,43 @@ internal static class Program
         throw new Exception($"No rendered content for {name}.");
     }
 
+    private static void CheckCorner(MainWindow w)
+    {
+        var client = (Gtk.ScrolledWindow)w.Window.Child!;
+        var layout = ((Gtk.Viewport)client.Child!).Child!;
+        foreach (double x in new[] { 2d, 9.99 })
+        foreach (double y in new[] { 2d, 9.99 })
+            Check(client.Pick(x, y, Gtk.PickFlags.Default) == layout, "Corner overlaps a widget.");
+    }
+
+    private static async Task TestLicense(MainWindow w)
+    {
+        CheckCorner(w);
+        var before = w.Window.GetFocus();
+        w.ShowLicense();
+        var dialog = w.LicenseWindow!;
+        w.ShowLicense();
+        await Inspect(dialog, null, "");
+        Check(w.LicenseWindow == dialog && dialog.Modal && dialog.Resizable && dialog.DestroyWithParent &&
+            dialog.TransientFor == w.Window && dialog.Title == "JAM Theme Builder — License" &&
+            dialog.WidthRequest == 380 && dialog.HeightRequest == 300, "Incorrect license window.");
+        var heading = (Gtk.Label)dialog.Child!.GetFirstChild()!;
+        var scroll = (Gtk.ScrolledWindow)heading.GetNextSibling()!;
+        var document = (Gtk.TextView)scroll.Child!;
+        Check(heading.GetText() == "License" && !document.Editable && document.Focusable &&
+            document.WrapMode == Gtk.WrapMode.WordChar && document.Buffer!.Text == LicenseDocument.Text &&
+            scroll.Vadjustment!.Value == 0 && scroll.Vadjustment.Upper > scroll.Vadjustment.PageSize,
+            "License must match the repository and open at the top.");
+        Check(((Gtk.Label)scroll.GetNextSibling()!).GetText().Contains("app/licenses/gircore/LICENSE.txt"),
+            "Missing GirCore notice location.");
+        ((Gtk.Button)dialog.Child.GetLastChild()!).Activate();
+        await Task.Delay(400);
+        Check(w.LicenseWindow == null && w.Window.GetFocus() == before, "Close did not return to the owner.");
+        w.ShowLicense();
+        w.LicenseWindow!.Close();
+        Check(w.LicenseWindow == null && !w.Session.Dirty, "Normal dismissal failed.");
+    }
+
     private static async Task TestWindow(Gtk.Application app, string dir, string input, string? captures)
     {
         var recent = RecentCollection.ForCurrentUser();
@@ -76,6 +114,7 @@ internal static class Program
         w.Start(null);
         w.Window.Present();
         await Inspect(w.Window, captures, "empty");
+        await TestLicense(w);
         Console.WriteLine($"GTK {Gtk.Functions.GetMajorVersion()}.{Gtk.Functions.GetMinorVersion()} on {w.Window.GetDisplay().GetName()}");
         using var files = Gio.ListStore.New(Gio.FileHelper.GetGType());
         files.Append((GObject.Object)Gio.FileHelper.NewForPath(input));
@@ -171,6 +210,12 @@ internal static class Program
             "Restart lost unsaved changes.");
         reopened.Window.SetDefaultSize(700, 490);
         await Inspect(reopened.Window, captures, "small");
+        CheckCorner(reopened);
+        var client = (Gtk.ScrolledWindow)reopened.Window.Child!;
+        client.Hadjustment!.Value = client.Vadjustment!.Value = 20;
+        await Task.Delay(150);
+        Check(client.Pick(6, 6, Gtk.PickFlags.Default) != ((Gtk.Viewport)client.Child!).Child,
+            "Expected scrolled toolbar content under the pointer.");
         reopened.Window.Close();
         var missing = new MainWindow(app, RecentCollection.ForCurrentUser());
         missing.Start(Path.Combine(dir, "missing.json"));
