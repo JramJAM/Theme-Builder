@@ -42,11 +42,13 @@ To change the editor itself, select the **sun or moon** beside the app name. The
 
 On **Colors**, type a six-digit color code such as `#3366CC` below a rectangle, or select the rectangle to open the picker.
 
+While you type, the preview keeps the last complete color for that rectangle. For example, if you’re changing **s3** and have only typed `#33`, a button assigned to **s3** still shows its previous shade. Finish all six digits to see the new color.
+
 ![The Linux color picker compares the original orange with the new blue, #3366CC](docs/screenshots/picker.png)
 
 1. Move **Hue** to pick a color family. Drag in the large color field or adjust **Saturation** and **Brightness** to refine it.
 2. Compare **Original** with **New color**. For the exact blue shown above, enter `3366CC` in **Hex**.
-3. Choose **Use color** to keep the new shade or **Cancel** to return to the original.
+3. Choose **Use color** to keep the new shade. **Cancel** restores the previous preview and leaves whatever you typed in **Colors** intact.
 
 ### Decide where each color appears
 
@@ -157,7 +159,9 @@ If the file still won’t open, keep the original. Check that it’s a UTF-8 JSO
 
 ### I can’t switch themes or apply an edit
 
-Choose **Apply** or **Cancel** to unlock the list. If the editor rejects a change, check that the name and ID are filled in, the ID is unique with no spaces at either end, and each color starts with `#` followed by six hex digits. If several themes are selected, select just one to edit it.
+Choose **Apply** or **Cancel** to unlock the list. If the message at the bottom names a color such as **s3**, open **Colors** and finish its code or use the picker. Each code needs `#` followed by six digits or letters from A to F, such as `#3366CC`.
+
+If the editor still rejects a change, check that the name and ID are filled in and that the ID is unique with no spaces at either end. If several themes are selected, select just one to edit it.
 
 ### My file changed or won’t save
 
