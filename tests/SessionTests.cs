@@ -46,19 +46,32 @@ internal static class SessionTests
             ThemeFields.SourceOrder("").GetValue<string>() == "" &&
             ThemeFields.Opacity("0.25").GetValue<double>() == 0.25 &&
             ThemeFields.Opacity("1e").GetValue<string>() == "1e", "Editor conversion failed");
-        var role = draft["roles"]!["surface"]!.ToString();
-        var color = draft["swatches"]![role]!.ToString();
-        Check(ThemeFields.RoleHex(draft, "surface") == color, "Preview color mismatch");
-        draft["swatches"]![role] = "#1234";
-        Check(ThemeFields.RoleHex(draft, "surface") == null, "Incomplete color accepted");
-        draft["swatches"]![role] = color;
+        var editor = new ThemeDraft(session, draft);
+        foreach (string role in ThemeFile.Roles)
+            Check(editor.RoleHex(role) == draft["swatches"]![editor[role]]!.ToString(), "Preview color mismatch");
+        editor["s5"] = "#AA1122";
+        editor["s5"] = "#1234";
+        editor["surface"] = "s5";
+        Check(editor.RoleHex("surface") == "#AA1122" && editor.ColorWarning?.Contains("s5") == true,
+            "Reassigned role lost the swatch's last valid color");
+        editor.PreviewColor("s5", "#335577");
+        Check(editor.RoleHex("surface") == "#335577" && editor["s5"] == "#1234", "Picker changed draft");
+        editor.PreviewColor("s5", "#AA1122");
+        try { editor.Apply(session, 22); throw new Exception("Incomplete color accepted"); }
+        catch (InvalidDataException) { }
+        editor["s5"] = "#123456";
+        editor["hover"] = "none";
+        editor["pressed"] = "none";
+        Check(editor.ColorWarning == null && !editor.UnderlineHover && !editor.OutlinePressed,
+            "Preview ignored corrected color or treatments");
         Check(!session.Dirty && session.Themes.Count == 22, "Draft leaked");
         draft["id"] = session.Themes[0]!["id"]!.GetValue<string>();
         try { session.Apply(22, draft, "3"); throw new Exception("Duplicate ID allowed"); }
         catch (InvalidDataException) { }
         Check(!session.Dirty && session.Themes.Count == 22, "Failed edit leaked");
         draft["id"] = "sample";
-        session.Apply(22, draft, "2.0.1");
+        editor["collectionVersion"] = "2.0.1";
+        editor.Apply(session, 22);
         var one = Path.Combine(dir, "Selected.json");
         var all = Path.Combine(dir, "All.json");
         session.Export(one, 22, null);

@@ -47,10 +47,21 @@ internal static class Program
         finally { root.Delete(true); }
     }
 
+    private static async Task WaitUntil(Func<bool> ready, string message)
+    {
+        for (int attempt = 0; attempt < 100; attempt++)
+        {
+            await Task.Delay(50);
+            if (ready()) return;
+        }
+        throw new Exception(message);
+    }
+
     private static async Task Inspect(Gtk.Window window, string? folder, string name)
     {
-        await Task.Delay(180);
-        Check(window.GetMapped() && window.GetWidth() > 0, "Window did not map.");
+        // A Wayland surface must receive its initial configure before GTK can draw it.
+        await WaitUntil(() => window.GetMapped() && window.GetWidth() > 0 && window.GetHeight() > 0,
+            $"Window did not map: {window.Title}");
         if (folder == null) return;
         using var paint = Gtk.WidgetPaintable.New(window);
         // A mapped window may still be waiting for its next frame after layout changes.
@@ -100,8 +111,8 @@ internal static class Program
         Check(((Gtk.Label)scroll.GetNextSibling()!).GetText().Contains("app/licenses/gircore/LICENSE.txt"),
             "Missing GirCore notice location.");
         ((Gtk.Button)dialog.Child.GetLastChild()!).Activate();
-        await Task.Delay(400);
-        Check(w.LicenseWindow == null && w.Window.GetFocus() == before, "Close did not return to the owner.");
+        await WaitUntil(() => w.LicenseWindow == null && w.Window.GetFocus() == before,
+            "Close did not return to the owner.");
         w.ShowLicense();
         w.LicenseWindow!.Close();
         Check(w.LicenseWindow == null && !w.Session.Dirty, "Normal dismissal failed.");
@@ -162,7 +173,7 @@ internal static class Program
         await Inspect(w.Window, captures, "roles");
         bool dark = CollectionSession.DesktopIsDark;
         w.Appearance.Toggle.Activate();
-        await Task.Delay(450);
+        await WaitUntil(() => dark != CollectionSession.DesktopIsDark, "Appearance toggle timed out.");
         Check(dark != CollectionSession.DesktopIsDark && !w.Session.Dirty, "Appearance toggle failed.");
         var settings = Gtk.Settings.GetDefault()!;
         string? originalTheme = settings.GtkThemeName;
@@ -213,8 +224,7 @@ internal static class Program
         CheckCorner(reopened);
         var client = (Gtk.ScrolledWindow)reopened.Window.Child!;
         client.Hadjustment!.Value = client.Vadjustment!.Value = 20;
-        await Task.Delay(150);
-        Check(client.Pick(6, 6, Gtk.PickFlags.Default) != ((Gtk.Viewport)client.Child!).Child,
+        await WaitUntil(() => client.Pick(6, 6, Gtk.PickFlags.Default) != ((Gtk.Viewport)client.Child!).Child,
             "Expected scrolled toolbar content under the pointer.");
         reopened.Window.Close();
         var missing = new MainWindow(app, RecentCollection.ForCurrentUser());

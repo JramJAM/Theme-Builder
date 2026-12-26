@@ -1,6 +1,6 @@
 # JAM Theme Builder development
 
-Both targets compile the same C# sources from `src/Core/`. These handle the document schema, validation, editing, color conversions, merging, file protection, imports, exports and remembered paths. The WPF and GTK front ends supply desktop colors, widgets and dialogs. The storage, session and transfer tests run against both builds using synthetic themes.
+Both targets compile the same C# sources from `src/Core/`. These handle the document schema, validation, editing, color conversions, merging, file protection, imports, exports and remembered paths. Both editors bind to `ThemeDraft` for field values, role colors and preview treatments. The WPF and GTK front ends supply desktop colors, widgets and dialogs. The storage, session and transfer tests run against both builds using synthetic themes.
 
 ## Windows
 
@@ -51,6 +51,15 @@ The build script accepts a fresh destination as its first argument. It refuses t
 The GTK bindings are [GirCore 0.8.1](https://github.com/gircore/gir.core/tree/abde56fad65ccc7f4a7fa40c480abd95f67d69c4). The two NuGet lock files record the exact packages and content hashes. Keep the MIT notice in `licenses/gircore/` with these assemblies. GTK and the .NET runtime are supplied by the system.
 
 ### Linux verification
+
+GTK chooses the display backend at launch. To check native Wayland on a desktop or WSLg with a working Wayland socket, run the tests with X11 unavailable to the process. Check for the Wayland display name in the output. Run the X11 check separately on a desktop with an X server or under Xvfb.
+
+```sh
+env -u DISPLAY GDK_BACKEND=wayland dotnet run --project tests/linux -c Release --no-restore
+GDK_BACKEND=x11 dotnet run --project tests/linux -c Release --no-restore
+```
+
+The editor uses GTK widget coordinates for pointer input and lets the compositor place dialogs. The automated tests check mapped windows, scrolling, modal ownership and focus. Also check the picker drag and native file dialogs interactively on the target desktop.
 
 - Run the GTK tests with a display. They create a temporary profile, exercise the editor and color picker, check the appearance toggle and contrast behavior, and test transfers, save decisions and reopening. To inspect the test windows, pass a disposable output directory after `--`. For a software-rendered run set `GSK_RENDERER=cairo` for that command. Test high scaling with `GDK_SCALE=2`.
 - Launch from a different working directory with a temporary `XDG_CONFIG_HOME`. Check empty startup, then pass a test JSON path as the first argument. Reopen without arguments. Check malformed files and a deleted collection. Verify that the last good selection survives in `$XDG_CONFIG_HOME/jam-theme-builder/last-collection.txt` or `~/.config/jam-theme-builder/last-collection.txt` when the variable is unset or relative.

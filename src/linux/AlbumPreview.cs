@@ -1,6 +1,5 @@
 // SPDX-FileCopyrightText: 2026 JramJAM
 // SPDX-License-Identifier: LicenseRef-MIT-Plus-Commons-Clause-1.0
-using System.Text.Json.Nodes;
 using Gtk;
 
 namespace JAMThemeBuilder;
@@ -11,7 +10,7 @@ internal sealed class AlbumPreview
     private readonly DrawingArea cover = DrawingArea.New();
     private readonly CssProvider css = CssProvider.New();
     private readonly string scope = $"album-{Guid.NewGuid():N}";
-    private readonly Dictionary<string, string> colors = new();
+    private ThemeDraft? draft;
     internal Widget Widget { get; }
 
     internal AlbumPreview()
@@ -82,20 +81,12 @@ internal sealed class AlbumPreview
         return label;
     }
 
-    internal void Update(JsonObject theme)
+    internal void Update(ThemeDraft theme)
     {
-        // Preserve the previous value while the user edits an incomplete hex code.
-        string Color(string role)
-        {
-            if (ThemeFields.RoleHex(theme, role) is string hex)
-                colors[role] = hex;
-            return colors.GetValueOrDefault(role, "transparent");
-        }
-
-        Color("alternateSurface");
-        Color("graphicAccent");
-        var hover = theme["treatments"]?["hover"]?.ToString() == "underline" ? "underline" : "none";
-        var outline = theme["treatments"]?["pressed"]?.ToString() == "inset-outline";
+        draft = theme;
+        string Color(string role) => theme.RoleHex(role);
+        var hover = theme.UnderlineHover ? "underline" : "none";
+        var outline = theme.OutlinePressed;
         var root = "#" + scope;
         var styles = $$"""
             {{root}} { background: {{Color("appBackground")}}; color: {{Color("primaryText")}};
@@ -136,7 +127,7 @@ internal sealed class AlbumPreview
     {
         void Fill(string role, double opacity = 1)
         {
-            if (colors.TryGetValue(role, out var hex))
+            if (draft?.RoleHex(role) is string hex)
             {
                 var rgb = Convert.ToInt32(hex[1..], 16);
                 cr.SetSourceRgba((rgb >> 16) / 255d, (rgb >> 8 & 255) / 255d, (rgb & 255) / 255d, opacity);

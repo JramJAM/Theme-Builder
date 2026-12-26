@@ -1,6 +1,5 @@
 // SPDX-FileCopyrightText: 2026 JramJAM
 // SPDX-License-Identifier: LicenseRef-MIT-Plus-Commons-Clause-1.0
-using System;
 using System.Collections.Generic;
 using System.Text.Json.Nodes;
 using System.Windows;
@@ -12,57 +11,47 @@ namespace JAMThemeBuilder;
 
 public partial class MainWindow
 {
-    private JsonObject draft = null!;
-    private string version = "";
+    private ThemeDraft draft = null!;
     private TextBox nameField = null!;
     private readonly Dictionary<string, SolidColorBrush> colors = new();
     private static SolidColorBrush BrushFor(string hex) => new((Color)ColorConverter.ConvertFromString(hex));
 
     private void Populate(JsonObject theme)
     {
-        draft = theme;
-        version = Session.Document["collectionVersion"]!.ToString();
+        draft = new ThemeDraft(Session, theme);
         Tabs.SelectedIndex = 0;
         foreach (Panel panel in new Panel[] { Palette, Identity, DescriptionPanel, Metadata, Roles, Treatments })
             panel.Children.Clear();
         colors.Clear();
         foreach (string key in ThemeFile.Swatches) AddSwatch(key);
 
-        nameField = Field(Identity, "Name", draft["name"]!, text => draft["name"] = text);
-        Field(Identity, "Unique ID", draft["id"]!, text => draft["id"] = text);
-        var description = Field(DescriptionPanel, "Description", draft["description"]!, text => draft["description"] = text);
+        nameField = Field(Identity, "name");
+        Field(Identity, "id");
+        var description = Field(DescriptionPanel, "description");
         description.TextWrapping = TextWrapping.Wrap;
         description.MaxLines = 3;
         description.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
-        Choice(Metadata, "Appearance", ["light", "dark"], draft["appearance"]!.ToString(), text => draft["appearance"] = text);
-        Field(Metadata, "Source order", draft["sourceOrder"]!, text =>
-            draft["sourceOrder"] = ThemeFields.SourceOrder(text));
-        Field(Metadata, "Collection version", version, text => version = text);
-
-        var roles = draft["roles"]!.AsObject();
-        foreach (string key in ThemeFile.Roles)
-            Choice(Roles, ThemeFields.Words(key), ThemeFile.Swatches, roles[key]!.ToString(), text => roles[key] = text);
-        var treatments = draft["treatments"]!.AsObject();
-        foreach (string key in ThemeFields.Treatments)
-            Field(Treatments, ThemeFields.Words(key), treatments[key]!, text => treatments[key] = text);
-        Field(Treatments, "Scrim opacity (0–1)", treatments["scrimOpacity"]!, text =>
-            treatments["scrimOpacity"] = ThemeFields.Opacity(text));
+        Choice(Metadata, "appearance");
+        Field(Metadata, "sourceOrder");
+        Field(Metadata, "collectionVersion");
+        foreach (string key in ThemeFile.Roles) Choice(Roles, key);
+        foreach (string key in ThemeFields.TreatmentFields) Field(Treatments, key);
         UpdateSample();
     }
 
     private void UpdateSample()
     {
-        ThemeName.Text = draft["name"]!.ToString();
-        Summary.Text = draft["description"]!.ToString();
+        ThemeName.Text = draft["name"];
+        Summary.Text = draft["description"];
         Summary.ToolTip = Summary.Text;
-        Appearance.Text = draft["appearance"]!.ToString() == "light" ? "Light theme" : "Dark theme";
+        Appearance.Text = draft.Appearance;
         Preview.Update(draft);
     }
 
     private void Changed()
     {
         editing = true;
-        Announce();
+        Announce(draft.ColorWarning);
         UpdateSample();
     }
 
@@ -75,18 +64,18 @@ public partial class MainWindow
         parent.Children.Add(group);
     }
 
-    private TextBox Field(Panel parent, string label, JsonNode value, Action<string> set)
+    private TextBox Field(Panel parent, string key)
     {
-        var box = new TextBox { Text = value.ToString(), MinHeight = 32 };
-        Labeled(parent, label, box);
-        box.TextChanged += (_, _) => { set(box.Text); Changed(); };
+        var box = new TextBox { Text = draft[key], MinHeight = 32 };
+        Labeled(parent, ThemeFields.Words(key), box);
+        box.TextChanged += (_, _) => { draft[key] = box.Text; Changed(); };
         return box;
     }
 
-    private void Choice(Panel parent, string label, IReadOnlyList<string> options, string current, Action<string> set)
+    private void Choice(Panel parent, string key)
     {
         var combo = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 32 };
-        foreach (var option in options)
+        foreach (var option in ThemeFields.Choices(key))
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             if (colors.TryGetValue(option, out var brush))
@@ -96,12 +85,12 @@ public partial class MainWindow
             var item = new ComboBoxItem { Content = row, Tag = option };
             AutomationProperties.SetName(item, option);
             combo.Items.Add(item);
-            if (option == current) combo.SelectedItem = item;
+            if (option == draft[key]) combo.SelectedItem = item;
         }
-        Labeled(parent, label, combo);
+        Labeled(parent, ThemeFields.Words(key), combo);
         combo.SelectionChanged += (_, _) =>
         {
-            if (combo.SelectedItem is ComboBoxItem item) { set((string)item.Tag); Changed(); }
+            if (combo.SelectedItem is ComboBoxItem item) { draft[key] = (string)item.Tag; Changed(); }
         };
     }
 
@@ -109,8 +98,7 @@ public partial class MainWindow
     {
         var group = new StackPanel { Margin = new Thickness(5, 0, 5, 0) };
         Palette.Children.Add(group);
-        var swatches = draft["swatches"]!.AsObject();
-        var hex = swatches[key]!.ToString();
+        var hex = draft[key];
         var brush = colors[key] = BrushFor(hex);
         var sample = new Border { Height = 84, CornerRadius = new CornerRadius(5), Background = brush };
         var button = new Button
@@ -128,26 +116,22 @@ public partial class MainWindow
 
         box.TextChanged += (_, _) =>
         {
-            swatches[key] = box.Text;
-            bool valid = ThemeFields.IsHex(box.Text);
-            if (valid) brush.Color = BrushFor(box.Text).Color;
+            draft[key] = box.Text;
+            brush.Color = BrushFor(draft.Color(key)).Color;
             Changed();
-            if (!valid) Announce($"Enter a six-digit hex color for {key}, such as #2266CC.");
         };
         button.Click += (_, _) =>
         {
-            var original = box.Text;
-            var oldColor = brush.Color;
-            var picker = new ColorPicker($"#{oldColor.R:X2}{oldColor.G:X2}{oldColor.B:X2}", value =>
+            var old = draft.Color(key);
+            void PreviewColor(string value)
             {
-                swatches[key] = value;
+                draft.PreviewColor(key, value);
                 brush.Color = BrushFor(value).Color;
                 UpdateSample();
-            }) { Owner = this };
+            }
+            var picker = new ColorPicker(old, PreviewColor) { Owner = this };
             bool accepted = picker.ShowDialog() == true;
-            swatches[key] = original;
-            brush.Color = oldColor;
-            UpdateSample();
+            PreviewColor(old);
             if (accepted) box.Text = picker.Hex;
         };
     }

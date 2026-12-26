@@ -162,7 +162,7 @@ public partial class MainWindow : Window
     {
         if (!editing) return true;
         int next = creating ? Themes.Items.Count : Index;
-        if (!Attempt(() => Session.Apply(next, draft, version))) return false;
+        if (!Attempt(() => draft.Apply(Session, next))) return false;
         RefreshList(next);
         return true;
     }

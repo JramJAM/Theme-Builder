@@ -199,7 +199,7 @@ internal sealed partial class MainWindow
     {
         if (!editing) return;
         int next = creating ? Session.Themes.Count : index;
-        Session.Apply(next, draft, Fields["collectionVersion"].GetText());
+        draft.Apply(Session, next);
         Refresh(next);
     }
 

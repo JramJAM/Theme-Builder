@@ -3,7 +3,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -166,19 +165,16 @@ public class ThemePreview : Border
         return brush;
     }
 
-    public void Update(JsonObject theme)
+    internal void Update(ThemeDraft theme)
     {
-        underlineHover = theme["treatments"]?["hover"]?.ToString() == "underline";
-        outlinePressed = theme["treatments"]?["pressed"]?.ToString() == "inset-outline";
+        underlineHover = theme.UnderlineHover;
+        outlinePressed = theme.OutlinePressed;
         ShowAction();
         foreach (var (role, brush) in brushes)
         {
-            // Retain the last valid color while a hex value is being typed.
-            if (ThemeFields.RoleHex(theme, role) is string hex)
-            {
-                var rgb = uint.Parse(hex.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
-                brush.Color = Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
-            }
+            var hex = theme.RoleHex(role);
+            var rgb = uint.Parse(hex.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
+            brush.Color = Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
         }
     }
 }

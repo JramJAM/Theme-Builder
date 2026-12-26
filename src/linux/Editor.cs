@@ -8,7 +8,7 @@ namespace JAMThemeBuilder;
 
 internal sealed partial class MainWindow
 {
-    private JsonObject draft = null!;
+    private ThemeDraft draft = null!;
     private readonly Label title = Text("", "title-1", true), summary = Text("", "dim-label", true);
     private readonly Label appearanceLabel = Text("");
     internal readonly Notebook Tabs = Notebook.New();
@@ -16,7 +16,6 @@ internal sealed partial class MainWindow
     internal readonly Dictionary<string, Entry> Fields = new();
     internal readonly Dictionary<string, DropDown> Choices = new();
     internal readonly TextView Description = TextView.New();
-    private readonly Dictionary<string, string> colors = new();
     private readonly Dictionary<string, DrawingArea> samples = new();
     private bool loading;
 
@@ -52,14 +51,10 @@ internal sealed partial class MainWindow
             var group = Column(6);
             var button = Button.New();
             button.TooltipText = $"Choose color for {key}";
-            button.Child = samples[key] = Chip(() => colors[key], 78);
+            button.Child = samples[key] = Chip(() => draft.Color(key), 78);
             button.OnClicked += (_, _) => ChooseColor(key);
             group.Append(button);
-            group.Append(Field(key, key, value =>
-            {
-                draft["swatches"]![key] = value;
-                if (ThemeFields.IsHex(value)) ShowColor(key, value);
-            }));
+            group.Append(Field(key));
             Fields[key].AddCssClass("monospace");
             Fields[key].TooltipText = $"{key} hex color (#RRGGBB)";
             swatches.Append(group);
@@ -69,33 +64,27 @@ internal sealed partial class MainWindow
         Page("Colors", palette);
 
         var details = Form();
-        details.Attach(Field("name", "Name", value => draft["name"] = value), 0, 0, 3, 1);
-        details.Attach(Field("id", "Unique ID", value => draft["id"] = value), 3, 0, 3, 1);
+        details.Attach(Field("name"), 0, 0, 3, 1);
+        details.Attach(Field("id"), 3, 0, 3, 1);
         Description.WrapMode = WrapMode.WordChar;
-        Description.Buffer!.OnChanged += (_, _) => Change(() => draft["description"] = Description.Buffer.Text);
+        Description.Buffer!.OnChanged += (_, _) => Change("description", Description.Buffer.Text ?? "");
         var description = Scroll(Description);
         description.HasFrame = true;
         description.MinContentHeight = 48;
         details.Attach(Labeled("Description", Description, description), 0, 1, 6, 1);
-        details.Attach(Choice("appearance", "Appearance", ["light", "dark"],
-            value => draft["appearance"] = value), 0, 2, 2, 1);
-        details.Attach(Field("sourceOrder", "Source order",
-            value => draft["sourceOrder"] = ThemeFields.SourceOrder(value)), 2, 2, 2, 1);
-        details.Attach(Field("collectionVersion", "Collection version", _ => { }), 4, 2, 2, 1);
+        details.Attach(Choice("appearance"), 0, 2, 2, 1);
+        details.Attach(Field("sourceOrder"), 2, 2, 2, 1);
+        details.Attach(Field("collectionVersion"), 4, 2, 2, 1);
         details.Attach(Text("Theme and collection use schema version 2.", "dim-label"), 0, 3, 6, 1);
         Page("Details", details);
 
         var roles = Form();
         foreach (var (i, key) in ThemeFile.Roles.Index())
-            roles.Attach(Choice(key, ThemeFields.Words(key), ThemeFile.Swatches.ToArray(),
-                value => draft["roles"]![key] = value), i % 2, i / 2, 1, 1);
+            roles.Attach(Choice(key), i % 2, i / 2, 1, 1);
         Page("Color roles", roles);
         var treatments = Form();
-        foreach (var (i, key) in ThemeFields.Treatments.Index())
-            treatments.Attach(Field(key, ThemeFields.Words(key), value => draft["treatments"]![key] = value),
-                i % 3, i / 3, 1, 1);
-        treatments.Attach(Field("scrimOpacity", "Scrim opacity (0–1)",
-            value => draft["treatments"]!["scrimOpacity"] = ThemeFields.Opacity(value)), 2, 1, 1, 1);
+        foreach (var (i, key) in ThemeFields.TreatmentFields.Index())
+            treatments.Attach(Field(key), i % 3, i / 3, 1, 1);
         Page("Treatments", treatments);
     }
 
@@ -124,17 +113,18 @@ internal sealed partial class MainWindow
         return group;
     }
 
-    private Box Field(string key, string label, Action<string> set)
+    private Box Field(string key)
     {
         var entry = Fields[key] = Entry.New();
         entry.SetWidthChars(8);
         entry.Hexpand = true;
-        entry.OnChanged += (_, _) => Change(() => set(entry.GetText()));
-        return Labeled(label, entry);
+        entry.OnChanged += (_, _) => Change(key, entry.GetText());
+        return Labeled(ThemeFields.Words(key), entry);
     }
 
-    private Box Choice(string key, string name, string[] options, Action<string> set)
+    private Box Choice(string key)
     {
+        var options = ThemeFields.Choices(key);
         var choice = Choices[key] = DropDown.NewFromStrings(options);
         if (key != "appearance")
         {
@@ -144,7 +134,7 @@ internal sealed partial class MainWindow
                 var item = (ListItem)args.Object;
                 var value = options[item.GetPosition()];
                 var row = Row(10);
-                var chip = Chip(() => colors[value], 16);
+                var chip = Chip(() => draft.Color(value), 16);
                 chip.Hexpand = false;
                 chip.WidthRequest = 32;
                 row.Append(chip);
@@ -156,73 +146,57 @@ internal sealed partial class MainWindow
         choice.OnNotify += (_, args) =>
         {
             if (args.Pspec.GetName() == "selected" && choice.Selected < options.Length)
-                Change(() => set(options[choice.Selected]));
+                Change(key, options[choice.Selected]);
         };
-        return Labeled(name, choice);
+        return Labeled(ThemeFields.Words(key), choice);
     }
 
-    private void Change(Action change)
+    private void Change(string key, string value)
     {
         if (loading || draft == null) return;
-        change();
+        draft[key] = value;
+        if (samples.TryGetValue(key, out var sample)) sample.QueueDraw();
         editing = true;
         UpdateSample();
-        string? bad = ThemeFile.Swatches.FirstOrDefault(key => !ThemeFields.IsHex(Fields[key].GetText()));
-        Announce(bad == null ? null : $"Enter a six-digit hex color for {bad}, such as #2266CC.");
+        Announce(draft.ColorWarning);
     }
 
     private void Populate(JsonObject theme)
     {
         loading = true;
-        draft = theme;
-        foreach (var key in ThemeFile.Swatches)
-        {
-            var hex = theme["swatches"]![key]!.ToString();
-            Fields[key].SetText(hex);
-            ShowColor(key, hex);
-        }
-        foreach (var key in new[] { "name", "id", "sourceOrder" }) Fields[key].SetText(theme[key]!.ToString());
-        Description.Buffer!.Text = theme["description"]!.ToString();
-        Fields["collectionVersion"].SetText(Session.Document["collectionVersion"]!.ToString());
-        Choices["appearance"].Selected = theme["appearance"]!.ToString() == "dark" ? 1u : 0u;
-        foreach (var key in ThemeFile.Roles)
-            Choices[key].Selected = (uint)(theme["roles"]![key]!.ToString()[1] - '1');
-        foreach (var key in ThemeFields.Treatments.Append("scrimOpacity"))
-            Fields[key].SetText(theme["treatments"]![key]!.ToString());
+        draft = new ThemeDraft(Session, theme);
+        foreach (var (key, field) in Fields) field.SetText(draft[key]);
+        foreach (var sample in samples.Values) sample.QueueDraw();
+        Description.Buffer!.Text = draft["description"];
+        foreach (var (key, choice) in Choices)
+            choice.Selected = (uint)Array.IndexOf(ThemeFields.Choices(key), draft[key]);
         Tabs.Page = 0;
         loading = false;
         UpdateSample();
     }
 
-    private void ShowColor(string key, string hex)
-    {
-        colors[key] = hex;
-        samples[key].QueueDraw();
-    }
-
     private async void ChooseColor(string key)
     {
-        var old = colors[key];
+        var old = draft.Color(key);
         var original = Fields[key].GetText();
         void PreviewColor(string value)
         {
-            draft["swatches"]![key] = value;
-            ShowColor(key, value);
+            draft.PreviewColor(key, value);
+            samples[key].QueueDraw();
             UpdateSample();
         }
         var picker = new ColorPicker(Window, old, PreviewColor);
         string? accepted = await picker.ShowAsync();
         PreviewColor(old);
-        draft["swatches"]![key] = original;
         if (accepted != null && accepted != original) Fields[key].SetText(accepted);
     }
 
     private void UpdateSample()
     {
-        title.SetText(draft["name"]!.ToString());
-        summary.SetText(draft["description"]!.ToString().ReplaceLineEndings(" "));
-        summary.TooltipText = draft["description"]!.ToString();
-        appearanceLabel.SetText(draft["appearance"]!.ToString() == "light" ? "Light theme" : "Dark theme");
+        title.SetText(draft["name"]);
+        summary.SetText(draft["description"].ReplaceLineEndings(" "));
+        summary.TooltipText = draft["description"];
+        appearanceLabel.SetText(draft.Appearance);
         Preview.Update(draft);
     }
 }
