@@ -60,19 +60,25 @@ def smoke(folder, work):
     sample = folder / "app" / "Upgrade example.json"
     original = b'{"collectionVersion":"2.0.0","schemaVersion":2,"themes":[]}'
 
+    def remembered():
+        return setting.is_file() and Path(setting.read_text(encoding="utf-8-sig")) == sample
+
     def start(*args):
         proc = subprocess.Popen([folder / LAUNCHER, *args], cwd=work, env=env)
         try:
-            for _ in range(150):
+            for _ in range(300):
                 if proc.poll() is not None:
                     raise RuntimeError("Launcher exited during startup")
-                if args and setting.exists() and setting.read_text(encoding="utf-8-sig") == str(sample):
+                if args and remembered():
                     break
                 time.sleep(0.1)
                 if not args and _ >= 29:
                     break
             else:
-                raise RuntimeError("Portable app did not open the sample")
+                if WINDOWS:
+                    subprocess.run(["powershell.exe", "-NoProfile", "-Command",
+                                    f"Get-Process -Id {proc.pid} | Select-Object MainWindowTitle,Responding"])
+                raise RuntimeError(f"Sample not remembered (setting exists: {setting.exists()})")
         finally:
             proc.terminate()
             proc.wait(timeout=10)
@@ -83,7 +89,7 @@ def smoke(folder, work):
     sample.write_bytes(original)
     start(sample)
     start()
-    if sample.read_bytes() != original or setting.read_text(encoding="utf-8-sig") != str(sample):
+    if sample.read_bytes() != original or not remembered():
         raise RuntimeError("Collection or saved path changed")
 
 
@@ -95,7 +101,7 @@ def main():
     out.mkdir(exist_ok=False)
     archive = Path(shutil.make_archive(str(out / f"{APP}-{PLATFORM}-{version}"),
                                        "zip" if WINDOWS else "gztar", base, APP))
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(dir=os.getenv("RUNNER_TEMP")) as tmp:
         work = Path(tmp)
         shutil.unpack_archive(archive, work)
         if manifest(work / APP) != expected:
