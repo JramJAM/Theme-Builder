@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 JramJAM
 # SPDX-License-Identifier: LicenseRef-MIT-Plus-Commons-Clause-1.0
 set -eu
-root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 dest=${1:-"$root/dist/linux/JAM Theme Builder"}
 if [ -e "$dest" ] || [ -L "$dest" ]; then
     echo 'Choose a fresh destination to protect existing collections.' >&2

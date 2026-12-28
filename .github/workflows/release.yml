@@ -1,0 +1,73 @@
+name: Publish dated release
+on:
+  push:
+    tags: ['[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]']
+
+permissions:
+  contents: read
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.event.repository.visibility == 'public' && github.repository == 'JramJAM/Theme-Builder' && github.event.created && !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      draft: ${{ steps.prepare.outputs.draft }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: prepare
+        run: python3 scripts/release.py prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  package:
+    if: github.event.repository.visibility == 'public'
+    needs: prepare
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    outputs:
+      Windows: ${{ steps.upload.outputs.Windows }}
+      Linux: ${{ steps.upload.outputs.Linux }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/native
+      - id: upload
+        shell: bash
+        run: python scripts/release.py upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT: ${{ needs.prepare.outputs.draft }}
+
+  publish:
+    if: github.event.repository.visibility == 'public'
+    needs: [prepare, package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 scripts/release.py publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT: ${{ needs.prepare.outputs.draft }}
+          WINDOWS_SHA: ${{ needs.package.outputs.Windows }}
+          LINUX_SHA: ${{ needs.package.outputs.Linux }}

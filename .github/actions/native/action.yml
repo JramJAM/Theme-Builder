@@ -1,0 +1,43 @@
+name: Test and package
+description: Run the native editor tests and verify a clean portable installation
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: '10.0.405'
+        cache: false
+    - shell: bash
+      run: dotnet new globaljson --sdk-version 10.0.405 --roll-forward disable
+    - if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'theme-profile'
+        dotnet build tests -c Release -warnaserror
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        dotnet run --project tests -c Release --no-build
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        ./scripts/build.ps1
+        python scripts/package.py
+    - if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        set -euo pipefail
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends libgtk-4-1 adwaita-icon-theme xvfb xauth weston
+        export GSK_RENDERER=cairo GSETTINGS_BACKEND=memory
+        dotnet restore tests/linux --locked-mode -p:NuGetAuditMode=all -warnaserror
+        dotnet build tests/linux -c Release --no-restore -warnaserror
+        ./scripts/build-linux.sh
+        export GDK_BACKEND=x11
+        xvfb-run -a dotnet run --project tests/linux -c Release --no-build
+        xvfb-run -a python3 scripts/package.py
+        export XDG_RUNTIME_DIR="$(mktemp -d)"
+        weston --backend=headless-backend.so --socket=theme-test --idle-time=0 --width=1920 --height=1080 &
+        compositor=$!
+        trap 'kill "$compositor" || true' EXIT
+        for i in {1..100}; do
+          if [[ -S "$XDG_RUNTIME_DIR/theme-test" ]]; then break; fi
+          sleep 0.1
+        done
+        env -u DISPLAY WAYLAND_DISPLAY=theme-test GDK_BACKEND=wayland dotnet run --project tests/linux -c Release --no-build
