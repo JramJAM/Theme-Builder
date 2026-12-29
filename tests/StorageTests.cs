@@ -22,6 +22,71 @@ internal static class StorageTests
         throw new Exception($"Expected {typeof(T).Name}.");
     }
 
+    internal static void CheckCurrentFile(string path, JsonNode expected)
+    {
+        // Inspect the actual JSON before the compatibility reader can normalize it.
+        var root = JsonNode.Parse(File.ReadAllBytes(path))!.AsObject();
+        static bool NoVersions(JsonObject obj) => !obj.ContainsKey("schemaVersion") && !obj.ContainsKey("collectionVersion");
+        Check(NoVersions(root) && root["themes"]!.AsArray().All(t => NoVersions(t!.AsObject())),
+            "Saved legacy version fields.");
+        Check(JsonNode.DeepEquals(root, expected), "Saved themes or metadata changed.");
+    }
+
+    private static void CheckLegacyFiles(string directory)
+    {
+        var path = Path.Combine(directory, "Legacy.json");
+        var single = Path.Combine(directory, "Standalone.json");
+        var output = Path.Combine(directory, "Converted.json");
+        var expected = new CollectionSession();
+        expected.Themes.Add(expected.Create(-1));
+        expected.Document["author"] = "Example";
+        expected.Themes[0]!["extra"] = new JsonObject { ["schemaVersion"] = 7, ["collectionVersion"] = "keep" };
+        var legacy = expected.Document.DeepClone().AsObject();
+        legacy["collectionVersion"] = "2.0.0";
+        legacy["schemaVersion"] = 2;
+        var theme = legacy["themes"]![0]!.AsObject();
+        theme["schemaVersion"] = 2;
+        var original = legacy.ToJsonString();
+        File.WriteAllText(path, original);
+        File.WriteAllText(single, theme.ToJsonString());
+
+        var session = new CollectionSession();
+        session.Open(path);
+        Check(!session.Dirty && JsonNode.DeepEquals(session.Document, expected.Document), "Legacy open changed data.");
+        session.Export(output, 0, null);
+        CheckCurrentFile(output, expected.Document);
+        Check(File.ReadAllText(path) == original && !session.Dirty, "Open or export rewrote a legacy collection.");
+        session.Save(path);
+        CheckCurrentFile(path, expected.Document);
+        ThemeFile.Save(output, legacy, File.ReadAllBytes(output));
+        CheckCurrentFile(output, expected.Document);
+        Check(legacy.ToJsonString() == original, "Save mutated the source document.");
+
+        File.WriteAllText(path, original);
+        var imported = new CollectionSession();
+        imported.ApplyImport(imported.PlanImport([path]), false);
+        Check(JsonNode.DeepEquals(imported.Document, expected.Document), "Legacy collection import failed.");
+        imported.Remove(0);
+        imported.ApplyImport(imported.PlanImport([single]), false);
+        Check(JsonNode.DeepEquals(imported.Document, expected.Document), "Legacy single import failed.");
+        Check(File.ReadAllText(path) == original && File.ReadAllText(single) == theme.ToJsonString(),
+            "Import rewrote a legacy file.");
+
+        foreach (var invalid in new JsonNode?[] { 1, 3, "2", null })
+        {
+            legacy["schemaVersion"] = invalid;
+            File.WriteAllText(path, legacy.ToJsonString());
+            Reject<InvalidDataException>(() => session.Open(path));
+            Reject<InvalidDataException>(() => ThemeFile.Serialize(legacy));
+            legacy.Remove("schemaVersion");
+            theme["schemaVersion"] = invalid;
+            File.WriteAllText(single, theme.ToJsonString());
+            Reject<InvalidDataException>(() => session.PlanImport([single]));
+            Reject<InvalidDataException>(() => ThemeFile.Serialize(legacy));
+            theme["schemaVersion"] = 2;
+        }
+    }
+
     public static void Run()
     {
         var dir = Directory.CreateTempSubdirectory("JAMThemeBuilder-");
@@ -95,7 +160,7 @@ internal static class StorageTests
             Reject<InvalidDataException>(() => ThemeFile.Read(input, out _));
             File.WriteAllText(input, starter.ToJsonString().Insert(1, "\"note\":\"\\uD800\","));
             Reject<InvalidDataException>(() => ThemeFile.Read(input, out _));
-            File.WriteAllText(input, starter.ToJsonString().Insert(1, "\"schemaVersion\":2,"));
+            File.WriteAllText(input, starter.ToJsonString().Insert(1, "\"themes\":[],"));
             Reject<InvalidDataException>(() => ThemeFile.Read(input, out _));
             File.WriteAllText(input, first.ToJsonString(), Encoding.UTF8);
             Reject<InvalidDataException>(() => ThemeFile.Read(input, out _));
@@ -120,6 +185,8 @@ internal static class StorageTests
             themes.Clear();
             ThemeFile.Save(path, starter, saved);
             Check(JsonNode.DeepEquals(starter, ThemeFile.Read(path, out _)), "Empty collection failed.");
+            CheckCurrentFile(path, starter);
+            CheckLegacyFiles(dir.FullName);
         }
         finally
         {

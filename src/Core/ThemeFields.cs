@@ -44,12 +44,10 @@ internal sealed class ThemeDraft
 {
     private readonly JsonObject theme;
     private readonly Dictionary<string, string> colors;
-    private string version;
 
-    internal ThemeDraft(CollectionSession session, JsonObject detachedTheme)
+    internal ThemeDraft(JsonObject detachedTheme)
     {
         theme = detachedTheme;
-        version = session.Document["collectionVersion"]!.ToString();
         colors = ThemeFile.Swatches.ToDictionary(key => key, key => theme["swatches"]![key]!.ToString());
     }
 
@@ -63,10 +61,9 @@ internal sealed class ThemeDraft
 
     internal string this[string key]
     {
-        get => key == "collectionVersion" ? version : Section(key)[key]!.ToString();
+        get => Section(key)[key]!.ToString();
         set
         {
-            if (key == "collectionVersion") { version = value; return; }
             Section(key)[key] = key switch
             {
                 "sourceOrder" => ThemeFields.SourceOrder(value),
@@ -77,7 +74,7 @@ internal sealed class ThemeDraft
         }
     }
 
-    internal void Apply(CollectionSession session, int index) => session.Apply(index, theme, version);
+    internal void Apply(CollectionSession session, int index) => session.Apply(index, theme);
 
     internal string? ColorWarning => ThemeFile.Swatches.FirstOrDefault(key => !ThemeFields.IsHex(this[key]))
         is string bad ? $"Enter a six-digit hex color for {bad}, such as #2266CC." : null;

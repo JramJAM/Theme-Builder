@@ -2,6 +2,25 @@
 
 Both targets compile the same C# sources from `src/Core/`. These handle the document schema, validation, editing, color conversions, merging, file protection, imports, exports and remembered paths. Both editors bind to `ThemeDraft` for field values, role colors and preview treatments. The WPF and GTK front ends supply desktop colors, widgets and dialogs. The storage, session and transfer tests run against both builds using synthetic themes.
 
+## Theme JSON for app integration
+
+Save, Save As and Export write a UTF-8 JSON object with a `themes` array. An empty collection is `{"themes":[]}`. Each single-theme export, including each file in a batch, uses the same object with one array entry and the collection metadata. Open expects a collection. Import also accepts a standalone theme object with `swatches` and no `themes` key.
+
+Readers should validate the contents even when there are no version fields. Use [ThemeFile.Validate](../src/Core/ThemeFile.cs) as the reference for required fields and the complete list of role names. Field names are case-sensitive. Reject duplicate properties and files larger than 16 MiB.
+
+| Theme field | Required value |
+|---|---|
+| `id` | Nonblank string without surrounding whitespace, unique within the collection ignoring case |
+| `name`, `description` | Strings with a nonblank name. The description can be empty. |
+| `sourceOrder`, `appearance` | Positive 32-bit integer and either `light` or `dark` |
+| `swatches` | Object containing `s1` through `s5`, each a `#RRGGBB` string |
+| `roles` | Object mapping all 40 roles to swatch keys. For example, resolve `roles.primaryText` through `swatches` to get its color. |
+| `treatments` | Nonblank strings for `hover`, `pressed`, `selected`, `focus` and `disabled`, plus numeric `scrimOpacity` from 0 to 1 inclusive |
+
+For older files, accept an optional integer `schemaVersion` of 2 independently on the collection and each theme. Reject any other explicit value, including null or a string. A legacy `collectionVersion` on the collection must be a nonblank string when present. Neither key is written on the collection or individual themes. Preserve other metadata, including identically named keys inside unrelated nested objects.
+
+Opening or importing a legacy file leaves its bytes untouched. Saving over it replaces it with the current format. Use Save As to keep the original for older readers that require version fields. When integrating an older app, update its reader before switching its writer and test both formats with the same theme data.
+
 ## Windows
 
 Use Windows 11 x64 with PowerShell and the x64 .NET 10 SDK, including the WPF targeting pack. The tested SDK is 10.0.405. The application uses only .NET and WPF. No service, account, separate library or live collection is required.
@@ -31,7 +50,7 @@ If the current profile has no saved path, the application checks the previous Th
 
 For a portable check, copy the entire built folder to another location. Set LOCALAPPDATA for the test process only to an isolated temporary profile. Run the executable alone, then pass the full path to a separate test collection as its first argument. Restart without arguments and verify it reopens that file. Check missing and invalid inputs, close each clean window and confirm the input bytes are unchanged. Package only a freshly built folder without working data.
 
-An empty collection contains `{"collectionVersion":"2.0.0","schemaVersion":2,"themes":[]}`. Schema version 2 is fixed at both collection and theme levels. Unknown metadata is kept as JSON values. The single theme export uses the collection envelope and includes collection metadata. The previous path is private to the Windows profile in `%LOCALAPPDATA%\JAM Theme Builder\last-collection.txt`. Keep it and any recovery copies out of Git and distributions. No themes are compiled into the executable.
+The previous path is private to the Windows profile in `%LOCALAPPDATA%\JAM Theme Builder\last-collection.txt`. Keep it and any recovery copies out of Git and distributions. No themes are compiled into the executable.
 
 ## Linux
 

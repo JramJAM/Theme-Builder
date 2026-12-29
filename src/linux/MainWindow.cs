@@ -14,7 +14,7 @@ internal sealed partial class MainWindow
     private readonly Box toolbar = Row(), body = Row(0), sidebar = Column(8).Inset(10);
     private readonly Box transfers = Row(4);
     internal readonly Entry ThemeSearch = Search("Find a theme");
-    private readonly Label noThemes = Text("No matching themes", "dim-label"), version = Text("");
+    private readonly Label noThemes = Text("No matching themes", "dim-label");
     private readonly Box workspace = Column(8).Inset(12), actions = Row(), draftActions = Row();
     private readonly Label count = Text("", "heading", true), file = Text("", null, true);
     internal readonly Label Status = Text("", null, true);
@@ -114,8 +114,6 @@ internal sealed partial class MainWindow
         cancel.Visible = false;
         footer.Append(cancel);
         footer.Append(Appearance.Status);
-        footer.Append(version);
-        footer.Append(Text("Schema 2"));
         footer.Append(Command("Shortcuts", Shortcuts));
         layout.Append(footer);
         var keys = EventControllerKey.New();
@@ -275,7 +273,6 @@ internal sealed partial class MainWindow
         string name = Path.GetFileName(Session.Path) ?? "No collection open";
         Window.Title = $"{(editing || Session.Dirty ? "*" : "")}{name} — JAM Theme Builder";
         file.SetText(name);
-        version.SetText($"Collection {Session.Document["collectionVersion"]}");
         file.TooltipText = Session.Path ?? "Choose Save as to create a working file.";
         string message = note ?? (editing ? "Editing  ·  Apply to keep changes in the collection or Save to write them to disk."
             : Session.Dirty ? "Unsaved changes  ·  Save to update the collection file."

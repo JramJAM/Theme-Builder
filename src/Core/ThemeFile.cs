@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -53,16 +54,8 @@ public static class ThemeFile
             if (JsonNode.Parse(json, documentOptions: options) is not JsonObject root)
                 throw new InvalidDataException("Expected a JSON object.");
             if (allowSingle && !root.ContainsKey("themes") && root.ContainsKey("swatches"))
-            {
-                root = new JsonObject
-                {
-                    ["collectionVersion"] = "2.0.0",
-                    ["schemaVersion"] = 2,
-                    ["themes"] = new JsonArray(root)
-                };
-            }
-            Validate(root);
-            return root;
+                root = new JsonObject { ["themes"] = new JsonArray(root) };
+            return CurrentFormat(root);
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
@@ -84,11 +77,16 @@ public static class ThemeFile
         throw new InvalidDataException($"{context} needs a positive whole number for {key}.");
     }
 
+    private static void CheckSchema(JsonObject obj, string context)
+    {
+        if (obj.ContainsKey("schemaVersion") && Number(obj, "schemaVersion", context) != 2)
+            throw new InvalidDataException($"{context} has an unsupported schemaVersion. Only 2 is supported when specified.");
+    }
+
     public static void Validate(JsonObject collection)
     {
-        if (Number(collection, "schemaVersion", "Collection") != 2)
-            throw new InvalidDataException("Open a collection with schemaVersion 2.");
-        Text(collection, "collectionVersion", "Collection");
+        CheckSchema(collection, "Collection");
+        if (collection.ContainsKey("collectionVersion")) Text(collection, "collectionVersion", "Collection");
         if (collection["themes"] is not JsonArray themes)
             throw new InvalidDataException("Expected a themes array. Use Import for a single theme.");
 
@@ -96,8 +94,9 @@ public static class ThemeFile
         for (int i = 0; i < themes.Count; i++)
         {
             var label = $"Theme {i + 1}";
-            if (themes[i] is not JsonObject theme || Number(theme, "schemaVersion", label) != 2)
-                throw new InvalidDataException($"{label} must be an object with schemaVersion 2.");
+            if (themes[i] is not JsonObject theme)
+                throw new InvalidDataException($"{label} must be an object.");
+            CheckSchema(theme, label);
             var id = Text(theme, "id", label);
             if (id.Trim() != id || !ids.Add(id))
                 throw new InvalidDataException($"{label} needs a unique ID without leading or trailing spaces.");
@@ -168,10 +167,30 @@ public static class ThemeFile
         }
     }
 
-    internal static byte[] Serialize(JsonObject document)
+    // Validate before removing legacy fields. Keep the original file bytes for conflict
+    // detection and leave caller-owned documents and nested metadata untouched.
+    private static JsonObject CurrentFormat(JsonObject document)
     {
         Validate(document);
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(document, Format);
+        static bool HasVersion(JsonObject obj) => obj.ContainsKey("schemaVersion") || obj.ContainsKey("collectionVersion");
+        static void RemoveVersions(JsonObject obj)
+        {
+            obj.Remove("schemaVersion");
+            obj.Remove("collectionVersion");
+        }
+
+        if (!HasVersion(document) && !document["themes"]!.AsArray().Any(t => HasVersion(t!.AsObject())))
+            return document;
+
+        var copy = document.DeepClone().AsObject();
+        RemoveVersions(copy);
+        foreach (var theme in copy["themes"]!.AsArray()) RemoveVersions(theme!.AsObject());
+        return copy;
+    }
+
+    internal static byte[] Serialize(JsonObject document)
+    {
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(CurrentFormat(document), Format);
         if (bytes.Length > MaxBytes)
             throw new InvalidDataException("The collection exceeds 16 MiB. Export individual themes or reduce its size.");
 

@@ -147,7 +147,9 @@ internal static class Program
         w.Fields["s3"].SetText("#236BB5");
         w.Fields["s4"].SetText("#FFFFFF");
         w.Fields["s5"].SetText("#A6CDF3");
-        w.Fields["collectionVersion"].SetText("2.0.8");
+        Check(!w.Fields.ContainsKey("collectionVersion"), "Unexpected collection version field.");
+        Check(w.Appearance.Status.GetNextSibling() is Gtk.Button { Label: "Shortcuts" },
+            "Unexpected version indicators in the status bar.");
         w.Fields["sourceOrder"].SetText("42");
         w.Description.Buffer!.Text = "Morning light";
         w.Fields["scrimOpacity"].SetText("0.64");
@@ -159,10 +161,10 @@ internal static class Program
         Check(w.Session.Dirty && theme["sourceOrder"]!.GetValue<int>() == 42 &&
             theme["name"]!.ToString() == "Fjord" && theme["swatches"]!["s1"]!.ToString() == "#1F2940" &&
             theme["roles"]!["appBackground"]!.ToString() == "s5" &&
-            theme["treatments"]!["scrimOpacity"]!.GetValue<double>() == .64 &&
-            w.Session.Document["collectionVersion"]!.ToString() == "2.0.8", "Lost field edits.");
+            theme["treatments"]!["scrimOpacity"]!.GetValue<double>() == .64, "Lost field edits.");
         var save = Path.Combine(dir, "Saved.json");
         w.Session.Save(save);
+        StorageTests.CheckCurrentFile(save, w.Session.Document);
         Check(File.ReadAllText(Path.Combine(dir, "config", "jam-theme-builder", "last-collection.txt")) == save,
             "XDG preference missing.");
         w.Start(null);

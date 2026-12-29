@@ -89,7 +89,6 @@ public partial class MainWindow : Window
         Status.ToolTip = Session.Path ?? Status.Text;
         Sidebar.IsEnabled = !editing;
         Transfers.IsEnabled = !editing;
-        VersionText.Text = "Collection " + (editing ? draft["collectionVersion"] : Session.Document["collectionVersion"]!.ToString());
         Actions.Visibility = editing ? Visibility.Collapsed : Visibility.Visible;
         DraftActions.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
     }

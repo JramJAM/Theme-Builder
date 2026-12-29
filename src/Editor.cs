@@ -27,7 +27,7 @@ public partial class MainWindow
 
     private void Populate(JsonObject theme)
     {
-        draft = new ThemeDraft(Session, theme);
+        draft = new ThemeDraft(theme);
         Palette.Children.Clear();
         Identity.Children.Clear();
         Treatments.Children.Clear();
@@ -50,7 +50,6 @@ public partial class MainWindow
             if (appearance.SelectedItem is string value) { draft["appearance"] = value.ToLowerInvariant(); Changed(); }
         };
         Field(Identity, "sourceOrder");
-        Field(Identity, "collectionVersion");
         foreach (string key in ThemeFields.TreatmentFields) Field(Treatments, key);
         SelectColor("s3");
         SelectTab(0);

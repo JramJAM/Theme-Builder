@@ -162,7 +162,10 @@ internal static class Program
         Check(!w.Session.Dirty && w.Themes.Items.Count == 22, "Cancel leaked");
         w.Create(w, new RoutedEventArgs());
         w.Inputs["name"].Text = "Sample";
-        w.Inputs["collectionVersion"].Text = "3.4.5";
+        Check(!w.Inputs.ContainsKey("collectionVersion"), "Unexpected collection version field");
+        var footer = (DockPanel)w.Status.Parent;
+        Check(footer.Children.OfType<TextBlock>().All(t => t == w.Status || t == w.SystemMode),
+            "Unexpected version indicators in the status bar");
         w.Inputs["s1"].Text = "#AACC00";
         w.Cells[("appBackground","s5")].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         w.Inputs["scrimOpacity"].Text = "0.61";
@@ -175,8 +178,8 @@ internal static class Program
         Check(w.CanLeave() && !w.Session.Dirty, "Save prompt failed");
         w.Start(input);
         Check(w.Themes.Items.Count == 23, "UI reopen failed");
-        Check(w.Session.Document["collectionVersion"]!.ToString() == "3.4.5"
-            && w.Status.Text == "Saved   ·   Example.json", "Version editing or status changed");
+        Check(w.Status.Text == "Saved   ·   Example.json", "Unexpected status after save");
+        StorageTests.CheckCurrentFile(input, w.Session.Document);
         w.Picker.Hue.Value = 200;
         w.Picker.Saturation.Value = 77;
         w.Picker.Brightness.Value = 64;

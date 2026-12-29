@@ -31,7 +31,6 @@ internal static class ImportTests
             string path = Path.Combine(directory, file);
             ThemeFile.Save(path, new JsonObject
             {
-                ["schemaVersion"] = 2, ["collectionVersion"] = file,
                 ["author"] = author, ["themes"] = new JsonArray(themes)
             }, null);
             return path;
@@ -52,8 +51,8 @@ internal static class ImportTests
                 "Incorrect import preview");
             Check(!session.Dirty && session.Themes.Count == 1, "Preview changed session");
             session.ApplyImport(plan, replace);
-            Check(session.Dirty && session.Path == working && session.Document["collectionVersion"]!.ToString()
-                == "working-import.json", "Import switched files or changed the collection version");
+            Check(session.Dirty && session.Path == working && session.Document["author"]!.ToString() == "Example",
+                "Import switched files or lost collection metadata");
             Check(session.Themes.Select(t => t!["name"]!.ToString()).SequenceEqual(new[]
                 { replace ? "Updated" : "Original", replace ? "Last" : "First", "Z", "A" }),
                 "Incorrect import order or conflict resolution");

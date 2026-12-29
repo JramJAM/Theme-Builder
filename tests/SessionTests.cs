@@ -46,7 +46,7 @@ internal static class SessionTests
             ThemeFields.SourceOrder("").GetValue<string>() == "" &&
             ThemeFields.Opacity("0.25").GetValue<double>() == 0.25 &&
             ThemeFields.Opacity("1e").GetValue<string>() == "1e", "Editor conversion failed");
-        var editor = new ThemeDraft(session, draft);
+        var editor = new ThemeDraft(draft);
         foreach (string role in ThemeFile.Roles)
             Check(editor.RoleHex(role) == draft["swatches"]![editor[role]]!.ToString(), "Preview color mismatch");
         editor["s5"] = "#AA1122";
@@ -66,16 +66,16 @@ internal static class SessionTests
             "Preview ignored corrected color or treatments");
         Check(!session.Dirty && session.Themes.Count == 22, "Draft leaked");
         draft["id"] = session.Themes[0]!["id"]!.GetValue<string>();
-        try { session.Apply(22, draft, "3"); throw new Exception("Duplicate ID allowed"); }
+        try { session.Apply(22, draft); throw new Exception("Duplicate ID allowed"); }
         catch (InvalidDataException) { }
         Check(!session.Dirty && session.Themes.Count == 22, "Failed edit leaked");
         draft["id"] = "sample";
-        editor["collectionVersion"] = "2.0.1";
         editor.Apply(session, 22);
         var one = Path.Combine(dir, "Selected.json");
         var all = Path.Combine(dir, "All.json");
         session.Export(one, 22, null);
         session.Export(all, null, null);
+        StorageTests.CheckCurrentFile(all, session.Document);
         try { session.Export(input, 22, null); throw new Exception("Overwrote active collection"); }
         catch (IOException) { }
         Check(session.Dirty && session.Path == input, "Export switched files");
@@ -86,7 +86,7 @@ internal static class SessionTests
         session.Open(input);
         Check(session.Themes.Count == 23 && !session.Dirty, "Save/reopen failed");
         while (session.Themes.Count > 0) session.Remove(0);
-        session.Apply(0, session.Create(-1), "2.0.0");
+        session.Apply(0, session.Create(-1));
         Check(session.Themes.Count == 1, "Create in empty collection failed");
         File.WriteAllText(input, TestCollection.Create().ToJsonString());
         try { session.Save(input); throw new Exception("External change lost"); }

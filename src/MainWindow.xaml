@@ -227,8 +227,6 @@
     <DockPanel>
      <Button x:Name="CancelTransfer" DockPanel.Dock="Right" Content="Cancel" Visibility="Collapsed" Click="StopTransfer"/>
      <Button DockPanel.Dock="Right" Content="Shortcuts" Click="ShowKeys" Padding="6,0" MinHeight="22" FontSize="12"/>
-     <TextBlock DockPanel.Dock="Right" Text="Schema 2" FontSize="12" Margin="10,0" VerticalAlignment="Center"/>
-     <TextBlock DockPanel.Dock="Right" x:Name="VersionText" MaxWidth="195" TextTrimming="CharacterEllipsis" FontSize="12" VerticalAlignment="Center"/>
      <TextBlock DockPanel.Dock="Right" x:Name="SystemMode" FontSize="12" Margin="0,0,16,0" VerticalAlignment="Center"/>
      <TextBlock x:Name="Status" VerticalAlignment="Center" FontSize="12" AutomationProperties.LiveSetting="Polite" TextTrimming="CharacterEllipsis"/>
     </DockPanel>

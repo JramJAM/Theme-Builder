@@ -12,7 +12,7 @@ internal sealed partial class CollectionSession(RecentCollection? recent = null)
 {
     public JsonObject Document { get; private set; } = new()
     {
-        ["collectionVersion"] = "2.0.0", ["schemaVersion"] = 2, ["themes"] = new JsonArray()
+        ["themes"] = new JsonArray()
     };
     public JsonArray Themes => Document["themes"]!.AsArray();
     public string? Path { get; private set; }
@@ -92,13 +92,12 @@ internal sealed partial class CollectionSession(RecentCollection? recent = null)
         return draft;
     }
 
-    public void Apply(int index, JsonObject draft, string version)
+    public void Apply(int index, JsonObject draft)
     {
         var candidate = Document.DeepClone().AsObject();
         var items = candidate["themes"]!.AsArray();
         if (index == items.Count) items.Add(draft.DeepClone());
         else items[index] = draft.DeepClone();
-        candidate["collectionVersion"] = version;
         ThemeFile.Validate(candidate);
         Dirty |= !JsonNode.DeepEquals(Document, candidate);
         Document = candidate;
@@ -122,7 +121,6 @@ internal sealed partial class CollectionSession(RecentCollection? recent = null)
             };
         return new JsonObject
         {
-            ["schemaVersion"] = 2,
             ["appearance"] = palette.Dark ? "dark" : "light",
             ["swatches"] = new JsonObject
             {

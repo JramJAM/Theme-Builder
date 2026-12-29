@@ -98,7 +98,6 @@ internal sealed partial class MainWindow
         };
         AddField(detailFields, "appearance", AppearanceField);
         AddField(detailFields, "sourceOrder");
-        AddField(detailFields, "collectionVersion");
         properties.Append(effectDivider);
         properties.Append(treatments);
         treatments.Append(Text("Treatments", "heading"));
@@ -248,7 +247,7 @@ internal sealed partial class MainWindow
     private void Populate(JsonObject theme)
     {
         loading = true;
-        draft = new ThemeDraft(Session, theme);
+        draft = new ThemeDraft(theme);
         foreach (var (key, field) in Fields)
         {
             field.SetText(draft[key]);

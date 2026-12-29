@@ -92,10 +92,9 @@ internal static class ExportTests
         foreach (int index in new[] { 0, 1 })
         {
             string filename = index == 0 ? "Sample Theme.json" : "Été 2.0.json";
-            var output = ThemeFile.Read(Path.Combine(directory, filename), out _);
             var expected = snapshot.DeepClone();
             expected["themes"] = new JsonArray(session.Themes[index]!.DeepClone());
-            Check(JsonNode.DeepEquals(expected, output), "Theme or metadata changed on export.");
+            StorageTests.CheckCurrentFile(Path.Combine(directory, filename), expected);
         }
         Check(Directory.GetFileSystemEntries(directory).Length == 4, "Unexpected export files.");
         Check(session.Path == working && session.Dirty && JsonNode.DeepEquals(snapshot, session.Document),
