@@ -19,7 +19,7 @@ public partial class MainWindow : Window
     private readonly RecentCollection recent;
     private bool editing, creating, refreshing;
     private bool HasChanges => Session.Dirty || creating || editing && draft.HasChanges(Session, Index);
-    private int Index => Themes.SelectedIndex;
+    private int Index { get; set; } = -1;
 
     public MainWindow() : this(RecentCollection.ForCurrentUser()) { }
 
@@ -28,6 +28,7 @@ public partial class MainWindow : Window
         this.recent = recent;
         Session = new CollectionSession(recent);
         InitializeComponent();
+        InitializeThemeMenus();
         InitializeFeedback();
         WatchCorner();
         WatchAppearance();
@@ -86,7 +87,8 @@ public partial class MainWindow : Window
         SaveButton.ToolTip = Session.Path == null ? "Save collection (Ctrl+S)" : $"Save collection (Ctrl+S)\n{Session.Path}";
         System.Windows.Automation.AutomationProperties.SetHelpText(SaveButton, (string)SaveButton.ToolTip);
         feedback.Update(dirty, editing ? draft.ValidationWarning : null, recent.Warning ?? appearanceWarning);
-        Sidebar.IsEnabled = !editing;
+        CreateButton.IsEnabled = !editing && Themes.SelectedItems.Count <= 1;
+        FindTheme.IsEnabled = !editing;
         Transfers.IsEnabled = !editing;
         Actions.Visibility = editing ? Visibility.Collapsed : Visibility.Visible;
         DraftActions.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
@@ -116,6 +118,12 @@ public partial class MainWindow : Window
                     + "\n" + Themes.ToolTip,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch };
             System.Windows.Automation.AutomationProperties.SetName(item, name);
+            item.ContextMenu = rowMenu;
+            item.PreviewMouseDown += (_, e) =>
+            {
+                // Keep the editor and any multi-selection intact on right-click.
+                if (editing || e.ChangedButton == MouseButton.Right) e.Handled = true;
+            };
             Themes.Items.Add(item);
         }
         if (Themes.Items.Count > 0)
@@ -151,7 +159,16 @@ public partial class MainWindow : Window
 
     private void SelectTheme(object sender, SelectionChangedEventArgs e)
     {
-        if (editing || refreshing) return;
+        if (refreshing) return;
+        if (editing)
+        {
+            // Keyboard navigation and automation must not redirect an open draft.
+            refreshing = true;
+            Themes.UnselectAll();
+            Themes.SelectedIndex = Index;
+            refreshing = false;
+            return;
+        }
         refreshing = true;
         foreach (ListBoxItem item in e.AddedItems)
             if (item.Visibility != Visibility.Visible) item.IsSelected = false;
@@ -164,7 +181,7 @@ public partial class MainWindow : Window
         int count = Themes.SelectedItems.Count;
         ExportOne.IsEnabled = count > 0;
         ExportOne.Header = count > 1 ? $"Selected themes ({count})…" : "Selected theme…";
-        CreateButton.IsEnabled = count <= 1;
+        Index = Themes.SelectedIndex;
         Workspace.Visibility = count == 1 ? Visibility.Visible : Visibility.Collapsed;
         MultiSelection.Visibility = count > 1 ? Visibility.Visible : Visibility.Collapsed;
         Empty.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -262,13 +279,13 @@ public partial class MainWindow : Window
         RefreshList(0);
     }
 
-    private string? ChooseOutput(bool export, int? selected = null)
+    private string? ChooseOutput(bool export, int? selected = null, CollectionSession? source = null)
     {
         var dialog = new SaveFileDialog
         {
             Title = export ? "Export a copy" : "Save collection as",
             FileName = selected is int i
-                ? ThemeExports.DefaultFileName(Session.Themes[i]!["name"]!.GetValue<string>())
+                ? ThemeExports.DefaultFileName((source ?? Session).Themes[i]!["name"]!.GetValue<string>())
                 : "collection.json",
             DefaultExt = ".json", Filter = Filter, OverwritePrompt = false
         };
@@ -312,7 +329,7 @@ public partial class MainWindow : Window
     private void SaveCurrent(object sender, RoutedEventArgs e) => Save(false);
     private void SaveAs(object sender, RoutedEventArgs e) => Save(true);
 
-    private void ExportMenu(object sender, RoutedEventArgs e)
+    private void OpenButtonMenu(object sender, RoutedEventArgs e)
     {
         var button = (Button)sender;
         button.ContextMenu.PlacementTarget = button;

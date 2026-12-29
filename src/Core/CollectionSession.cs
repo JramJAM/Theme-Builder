@@ -47,14 +47,28 @@ internal sealed partial class CollectionSession(RecentCollection? recent = null)
     {
         cancellation.ThrowIfCancellationRequested();
         if (IsCurrent(path)) throw new IOException("Export to a different file. Use Save to update your working file.");
-        var output = Document;
-        if (index is int i)
-        {
-            output = new JsonObject();
-            foreach (var (key, value) in Document)
-                output[key] = key == "themes" ? new JsonArray(Themes[i]!.DeepClone()) : value?.DeepClone();
-        }
+        var output = index is int i ? SingleTheme(Themes[i]!.DeepClone()) : Document;
         ThemeFile.Save(path, output, expected, cancellation, publishing);
+    }
+
+    private JsonObject SingleTheme(JsonNode detached)
+    {
+        var output = new JsonObject();
+        foreach (var (key, value) in Document)
+            output[key] = key == "themes" ? new JsonArray(detached) : value?.DeepClone();
+        return output;
+    }
+
+    // A menu action never commits the draft. Retain the working path solely
+    // for the same overwrite protection as a normal single-theme export.
+    internal CollectionSession ThemeCopy(int index, ThemeDraft? draft = null)
+    {
+        var theme = draft?.Snapshot() ?? Themes[index]!.DeepClone().AsObject();
+        if (index < Themes.Count) theme["id"] = Themes[index]!["id"]!.GetValue<string>();
+        var copy = SingleTheme(theme);
+        ThemeFile.Validate(copy);
+        ThemeFile.NormalizeTheme(theme);
+        return new CollectionSession { Document = copy, Path = Path };
     }
 
     public void Merge(JsonObject incoming, bool replace)

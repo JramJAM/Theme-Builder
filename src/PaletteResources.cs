@@ -12,14 +12,14 @@ namespace JAMThemeBuilder;
 // the templates keeps their native focus, input, scrolling and popup behavior.
 internal sealed class PaletteResources : ResourceDictionary
 {
-    internal string Id { get; }
+    internal AppPalette Theme { get; }
     internal SolidColorBrush Navigation { get; }
     internal SolidColorBrush NavigationText { get; }
     internal SolidColorBrush NavigationFocus { get; }
 
     internal PaletteResources(AppPalette theme)
     {
-        Id = theme.Id;
+        Theme = theme;
         SolidColorBrush Fill(string role) => Brush(theme.Color(role));
 
         // An author can intentionally export even a single-color theme. Keep

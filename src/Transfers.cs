@@ -24,9 +24,9 @@ public partial class MainWindow
         feedback.Working("Cancelling…");
     }
 
-    private async Task RunTransfer(StatusAction action, string message, Func<CancellationToken, Task<string?>> work)
+    private async Task RunTransfer(StatusAction action, string message, Func<CancellationToken, Task<string?>> work, bool allowDraft = false)
     {
-        if (transfer != null || editing) return;
+        if (transfer != null || (editing && !allowDraft)) return;
         using var source = new CancellationTokenSource();
         transfer = source;
         var focus = System.Windows.Input.Keyboard.FocusedElement as UIElement;
@@ -110,9 +110,10 @@ public partial class MainWindow
 
     private async void ExportCollection(object sender, RoutedEventArgs e) => await ExportCopy(null);
 
-    private async Task ExportCopy(int? index)
+    private async Task ExportCopy(int? index, CollectionSession? copy = null)
     {
-        if (ChooseOutput(true, index) is string target) await ExportFile(target, index);
+        string? target = copy != null && ChooseThemeExport != null ? ChooseThemeExport(copy) : ChooseOutput(true, index, copy);
+        if (target != null) await ExportFile(target, index, copy);
         else feedback.Cancelled();
     }
 
@@ -124,17 +125,17 @@ public partial class MainWindow
         feedback.Working("Finishing export…");
     });
 
-    internal Task ExportFile(string target, int? index) =>
+    internal Task ExportFile(string target, int? index, CollectionSession? copy = null) =>
         RunTransfer(StatusAction.Export, index == null ? "Exporting collection…" : "Exporting theme…", async token =>
         {
             var existing = await Task.Run(() => CheckOutput(target), token);
             token.ThrowIfCancellationRequested();
             if (existing != null && !ConfirmReplace(target)) return null;
             var publishing = Publishing(token);
-            await Task.Run(() => Session.Export(target, index, existing, token, publishing), token);
+            await Task.Run(() => (copy ?? Session).Export(target, index, existing, token, publishing), token);
             int count = index == null ? Session.Themes.Count : 1;
             return count == 1 ? "Exported 1 theme" : $"Exported {count} themes";
-        });
+        }, allowDraft: copy != null);
 
     internal Task ExportSelected(string folder)
     {

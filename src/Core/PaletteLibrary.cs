@@ -133,6 +133,21 @@ internal sealed class PaletteLibrary
         catch (Exception ex) when (FileError(ex)) { return $"Could not add themes. {ex.Message}"; }
     }
 
+    // Applying from the editor deliberately refreshes the local copy. Import
+    // still skips matching IDs. Save before selecting so a failed write is safe.
+    internal void Apply(CollectionSession copy)
+    {
+        if (copy.IsCurrent(recent.PalettePath))
+            throw new IOException("This is the app's color theme library. Use Save as to edit a separate copy first.");
+        var theme = copy.Themes.Single()!.AsObject();
+        if (unavailable != null) throw new IOException(unavailable);
+        var incoming = new JsonObject { ["themes"] = new JsonArray(theme.DeepClone()) };
+        var next = ThemeFile.Merge(document, incoming, replace: true);
+        var id = theme["id"]!.GetValue<string>();
+        Save(next);
+        Select(id);
+    }
+
     private string Add(JsonArray incoming)
     {
         if (unavailable != null) return unavailable;

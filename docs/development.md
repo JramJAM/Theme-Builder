@@ -40,6 +40,10 @@ The editor starts in System Default. The toolbar sun indicates light mode and th
 
 The palette button opens Color themes. System Default follows the OS. Choosing a card applies it immediately. Clicking the sun or moon leaves the custom theme for a manual mode, and Shift-click always returns to System Default. The picker supports arrow keys, Home, End, Enter, Space and Escape. Removing the selected theme restores System Default.
 
+A sidebar row's **Apply to Theme Builder** and **Export theme…** commands target that row even when other themes are selected. Use the active draft for its own row. The editor's **…** menu also works for a new theme or variation before it has a row. A variation's parent row continues to represent the original. Both commands validate a detached snapshot and leave the working file, selection and pending edits intact.
+
+Applying saves and selects a separate copy in Color themes. Reapplying updates the matching ID in place, including when it is already active. Later edits or cancellation in the editor leave the applied copy alone. This explicit update differs from importing a file through Add/remove themes, which skips existing IDs. Export uses the normal single-theme collection format and retains collection metadata.
+
 Use [PaletteLibrary](../src/Core/PaletteLibrary.cs) as a reference for importing editor exports into another app.
 
 1. Read the entire source with `ThemeFile.Read(path, out _, allowSingle: true)`. The same validation and normalization cover single exports, collections, standalone themes and older files. Reject an invalid file before adding anything.

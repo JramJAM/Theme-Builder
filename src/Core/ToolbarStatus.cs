@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 namespace JAMThemeBuilder;
 
 internal enum StatusKind { Idle, Unsaved, Busy, Success, Neutral, Warning, Error }
-internal enum StatusAction { Other, Open, Save, Import, Export }
+internal enum StatusAction { Other, Open, Save, Import, Export, Appearance }
 internal readonly record struct StatusMessage(StatusKind Kind, string Text);
 
 // The UI supplies current editor and file state. Timed feedback never replaces

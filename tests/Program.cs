@@ -47,6 +47,7 @@ internal static partial class Program
             ReopenTests.Run();
             Console.WriteLine("Reopen tests passed");
             TestPalettes(input, args.FirstOrDefault());
+            TestThemeMenus(dir.FullName, args.FirstOrDefault());
             Console.WriteLine("Palette picker and manager tests passed");
             TestWindow(input, args.FirstOrDefault());
             TestWindows(input, args.FirstOrDefault(), args.ElementAtOrDefault(1));
@@ -279,9 +280,9 @@ internal static partial class Program
         Application.Current.ThemeMode = ThemeMode.Dark;
 #pragma warning restore WPF0001
         w.Create(w, new RoutedEventArgs());
-        Check(!w.Sidebar.IsEnabled, "Edit navigation enabled");
+        Check(!w.FindTheme.IsEnabled && !w.CreateButton.IsEnabled, "Edit navigation enabled");
         w.AskToSave = () => MessageBoxResult.Cancel;
-        Check(!w.CanLeave() && !w.Sidebar.IsEnabled, "Cancel did not protect draft");
+        Check(!w.CanLeave() && !w.FindTheme.IsEnabled && !w.CreateButton.IsEnabled, "Cancel did not protect draft");
         w.AskToSave = () => MessageBoxResult.No;
         Check(w.CanLeave() && !w.Session.Dirty, "Discard saved unexpectedly");
         w.CancelEdit(w, new RoutedEventArgs());

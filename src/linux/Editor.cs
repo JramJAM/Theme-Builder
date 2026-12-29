@@ -42,6 +42,7 @@ internal sealed partial class MainWindow
         heading.Append(info);
         actions.Append(Command("Edit", Edit));
         actions.Append(Command("Remove", Remove));
+        draftActions.Append(DraftOptions);
         draftActions.Append(Command("Cancel", CancelEdit));
         draftActions.Append(Command("Apply", ApplyDraft, "Apply to the collection (Ctrl+Enter)", true));
         heading.Append(previewTools);

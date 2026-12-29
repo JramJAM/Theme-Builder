@@ -28,6 +28,7 @@
      <TextBlock Text="Keyboard shortcuts"/><TextBlock Text="F1"/>
     </UniformGrid>
     <TextBlock Margin="0,14,0,0" TextWrapping="Wrap" Text="Use Ctrl or Shift to select multiple themes."/>
+    <TextBlock Margin="0,9,0,0" TextWrapping="Wrap" Text="Right-click a theme or press Shift+F10 to apply it to Theme Builder or export a copy."/>
     <TextBlock Margin="0,9,0,0" TextWrapping="Wrap" Text="In Color roles, use the arrow keys to move and Space to assign a color."/>
     <TextBlock Margin="0,9,0,0" TextWrapping="Wrap" Text="Shift-click the appearance button or press Shift+Space while it has focus to restore System Default."/>
    </StackPanel>

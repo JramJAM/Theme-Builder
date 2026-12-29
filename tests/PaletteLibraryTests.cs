@@ -17,8 +17,74 @@ internal static class PaletteLibraryTests
     internal static void Run()
     {
         var dir = Directory.CreateTempSubdirectory("palette-library-");
-        try { Exercise(dir.FullName); }
+        try
+        {
+            Exercise(dir.FullName);
+            ExerciseThemeCopies(dir.FullName);
+        }
         finally { dir.Delete(true); }
+    }
+
+    private static void ExerciseThemeCopies(string directory)
+    {
+        var settings = new RecentCollection(Path.Combine(directory, "copy-settings"));
+        var source = Path.Combine(directory, "copy-source.json");
+        var output = Path.Combine(directory, "copy-export.json");
+        var fixture = TestCollection.Create();
+        fixture["author"] = "Collection only";
+        fixture["themes"]![1]!["extension"] = new JsonObject { ["keep"] = true };
+        var bytes = ThemeFile.Save(source, fixture, null);
+        var session = new CollectionSession(settings);
+        session.Open(source);
+        var before = session.Document.DeepClone();
+        var library = new PaletteLibrary(settings);
+        var edited = session.Themes[1]!.DeepClone().AsObject();
+        var draft = new ThemeDraft(edited) { ["name"] = "Draft", ["s3"] = "#123456", ["scrimOpacity"] = "0" };
+        var expected = edited.DeepClone();
+        var copy = session.ThemeCopy(1, draft);
+        library.Apply(copy);
+        copy.Export(output, 0, null);
+        StorageTests.CheckCurrentFile(output, new JsonObject
+        {
+            ["author"] = "Collection only", ["themes"] = new JsonArray(expected.DeepClone())
+        });
+        StorageTests.CheckCurrentFile(settings.PalettePath, new JsonObject { ["themes"] = new JsonArray(expected.DeepClone()) });
+        Check(JsonNode.DeepEquals(edited, expected) && draft.HasChanges(session, 1), "Copy changed or committed the draft.");
+        try { copy.Export(source, 0, bytes); throw new Exception("Copy overwrote the working file."); }
+        catch (IOException) { }
+
+        draft["s3"] = "#ABCDEF";
+        copy.Themes[0]!["swatches"]!["s3"] = "#FFFFFF";
+        Check(library.Selected?.Swatch("s3") == "#123456", "Applied palette still references editable colors.");
+        bool notified = false;
+        library.Changed += () => notified = library.Selected?.Swatch("s3") == "#ABCDEF";
+        library.Apply(session.ThemeCopy(1, draft));
+        library = new PaletteLibrary(settings);
+        Check(notified && library.Themes.Count == 1 && library.Selected is { Id: "test-theme-2", ScrimOpacity: 0 } &&
+            library.Selected.Swatch("s3") == "#ABCDEF", "Reapplying the active ID lost the update or added a duplicate.");
+
+        var variation = session.Create(1);
+        var fresh = new ThemeDraft(variation);
+        library.Apply(session.ThemeCopy(session.Themes.Count, fresh));
+        Check(library.Themes.Count == 2 && library.Selected?.Id == fresh["id"] &&
+            new PaletteLibrary(settings).Selected?.Id == fresh["id"], "New draft did not retain its own ID.");
+        fresh["s3"] = "#12";
+        try { session.ThemeCopy(session.Themes.Count, fresh); throw new Exception("Invalid draft accepted."); }
+        catch (InvalidDataException) { }
+
+        var local = new CollectionSession();
+        local.Open(settings.PalettePath);
+        try { library.Apply(local.ThemeCopy(0)); throw new Exception("Applied over the working file."); }
+        catch (IOException) { }
+
+        var other = new PaletteLibrary(settings);
+        other.Apply(session.ThemeCopy(0));
+        try { library.Apply(session.ThemeCopy(1, draft)); throw new Exception("Stale palette update succeeded."); }
+        catch (IOException) { }
+        Check(library.Selected?.Id == fresh["id"] && new PaletteLibrary(settings).Selected?.Id == "test-theme-1",
+            "Failed apply changed the active selection or overwrote external changes.");
+        Check(!session.Dirty && JsonNode.DeepEquals(session.Document, before) && settings.StartupPath(null) == source &&
+            File.ReadAllBytes(source).SequenceEqual(bytes), "Copy actions modified the working session or source file.");
     }
 
     private static void Exercise(string directory)

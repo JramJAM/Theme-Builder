@@ -315,6 +315,8 @@ internal static partial class Program
         try { w.Apply(); throw new Exception("Accepted out-of-range dimming."); }
         catch (InvalidDataException) { }
         w.Fields["scrimOpacity"].SetText("0");
+        Check(w.DraftOptions.GetMapped() && w.OptionSnapshot(0).Themes[0]!["name"]!.ToString() == "New Fjord" &&
+            w.Session.Themes.Count == 0, "First theme cannot be used as a draft.");
         w.Apply();
         var first = w.Session.Themes[0]!.AsObject();
         var id = first["id"]!.ToString();
@@ -507,6 +509,7 @@ internal static partial class Program
         await Task.Delay(100);
         CheckCorner(reopened);
         Check(Actions(reopened) == location, "Toolbar scrolled with the editor.");
+        await TestThemeOptions(reopened, dir);
         reopened.Window.Close();
         Check(!recent.LoadWindows().Detached, "Docked state was lost.");
         var missing = new MainWindow(app, RecentCollection.ForCurrentUser());

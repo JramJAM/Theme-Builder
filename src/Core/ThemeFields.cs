@@ -77,6 +77,8 @@ internal sealed class ThemeDraft
         }
     }
 
+    internal JsonObject Snapshot() => theme.DeepClone().AsObject();
+
     internal void Apply(CollectionSession session, int index) => session.Apply(index, theme);
 
     internal bool HasChanges(CollectionSession session, int index) =>

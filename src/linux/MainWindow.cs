@@ -66,13 +66,23 @@ internal sealed partial class MainWindow
         sidebar.Append(noThemes);
         Themes.AddCssClass("theme-list");
         Themes.SelectionMode = SelectionMode.Multiple;
-        Themes.OnSelectedRowsChanged += (_, _) => { if (!refreshing && !editing) SelectionChanged(); };
-        Themes.TooltipText = "Themes. Use Ctrl or Shift to select multiple rows.";
+        Themes.OnSelectedRowsChanged += (_, _) =>
+        {
+            if (refreshing) return;
+            if (!editing) { SelectionChanged(); return; }
+            // Keyboard and accessibility actions must respect the draft selection lock too.
+            refreshing = true;
+            Themes.UnselectAll();
+            if (index >= 0) Themes.SelectRow(Themes.GetRowAtIndex(index));
+            refreshing = false;
+        };
+        Themes.TooltipText = "Themes. Use Ctrl or Shift to select multiple rows. Right-click or press Shift+F10 for theme options.";
         AccessibleName(Themes, Themes.TooltipText);
         var list = Scroll(Themes);
         list.Hexpand = false;
         list.HscrollbarPolicy = PolicyType.Never;
         sidebar.Append(list);
+        BuildThemeMenus();
         transfers.Append(Command("Import", Import, "Add themes from one or more JSON files"));
         var menu = MenuButton.New();
         menu.Label = "Export";
@@ -115,6 +125,7 @@ internal sealed partial class MainWindow
             Ctrl+S           Save collection
             Ctrl+Shift+S  Save as
             Ctrl+Enter    Apply edits
+            Shift+F10     Theme options on the focused theme
             Escape         Cancel a transfer or close a dialog
 
             Shift-click the sun or moon to restore System Default.
@@ -192,14 +203,13 @@ internal sealed partial class MainWindow
                 strip.Append(Chip(() => color, 12));
             }
             row.Append(strip);
-            row.TooltipText = $"{name}\nUse Ctrl or Shift to select multiple themes.";
+            row.TooltipText = $"{name}\n{Themes.TooltipText}";
             Themes.Append(row);
         }
         if (Session.Themes.Count > 0)
         {
             var row = Themes.GetRowAtIndex(Math.Clamp(position, 0, Session.Themes.Count - 1))!;
             Themes.SelectRow(row);
-            sidebar.Sensitive = true;
             row.GrabFocus();
         }
         refreshing = false;
@@ -210,7 +220,6 @@ internal sealed partial class MainWindow
     {
         int[] rows = Selection();
         index = rows.Length == 1 ? rows[0] : -1;
-        create.Sensitive = rows.Length <= 1;
         exportSelected.Sensitive = rows.Length > 0;
         exportSelected.Label = rows.Length > 1 ? $"Selected themes ({rows.Length})…" : "Selected theme…";
         empty.Visible = rows.Length == 0;
@@ -263,7 +272,8 @@ internal sealed partial class MainWindow
         saveCollection.TooltipText = "Save collection (Ctrl+S)\n" +
             (Session.Path ?? "Choose Save as to create a working file.");
         Feedback.Update(dirty, editing ? draft.ValidationWarning : null, recent.Warning ?? Appearance.Warning);
-        sidebar.Sensitive = transfers.Sensitive = !editing;
+        create.Sensitive = !editing && !selected.Visible;
+        ThemeSearch.Sensitive = transfers.Sensitive = !editing;
         actions.Visible = !editing;
         draftActions.Visible = editing;
     }
@@ -278,6 +288,10 @@ internal sealed partial class MainWindow
             return true;
         }
         state &= Gtk.Functions.AcceleratorGetDefaultModMask();
+        if (ThemeMenu.GetMapped() || DraftOptions.GetPopover()!.GetMapped()) return false;
+        if ((state == Gdk.ModifierType.ShiftMask && name == "F10" || state == 0 && name == "Menu") &&
+            Window.GetFocus() is ListBoxRow row && row.GetParent() == Themes)
+            return ShowThemeOptions(row);
         if (state == (Gdk.ModifierType.ControlMask | Gdk.ModifierType.ShiftMask) && name == "s") Write(true);
         else if (state == 0 && name == "F1") Shortcuts();
         else if (state != Gdk.ModifierType.ControlMask) return false;

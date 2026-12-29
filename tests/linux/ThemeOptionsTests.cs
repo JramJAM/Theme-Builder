@@ -1,0 +1,80 @@
+// SPDX-FileCopyrightText: 2026 JramJAM
+// SPDX-License-Identifier: LicenseRef-MIT-Plus-Commons-Clause-1.0
+using System.Text.Json.Nodes;
+using JAMThemeBuilder;
+
+internal static partial class Program
+{
+    private static async Task TestThemeOptions(MainWindow w, string dir)
+    {
+        var library = w.Appearance.Library;
+        var original = w.Session.Document.DeepClone();
+        var bytes = File.ReadAllBytes(w.Session.Path!);
+        async Task Apply(Gtk.Popover menu)
+        {
+            await WaitUntil(() => menu.GetMapped(), "Theme options did not open.");
+            var labels = VisibleChildren(menu).OfType<Gtk.Label>().Select(l => l.GetText()).ToArray();
+            Check(labels.Contains("Apply to Theme Builder") && labels.Contains("Export theme…"),
+                "Missing theme commands.");
+            Check(menu.ActivateAction("theme.apply", null), "Apply command unavailable.");
+            menu.Popdown();
+            await WaitUntil(() => !menu.GetMapped(), "Theme options did not close.");
+        }
+
+        w.ThemeSearch.SetText("Test Theme 1");
+        var first = w.Themes.GetRowAtIndex(1)!;
+        var second = w.Themes.GetRowAtIndex(10)!;
+        var third = w.Themes.GetRowAtIndex(11)!;
+        w.Themes.SelectRow(second);
+        await WaitUntil(() => third.GetMapped() && third.GetHeight() > 0, "Filtered theme has no position.");
+        Check(w.ShowThemeOptions(third), "Cannot target a row outside a multi-selection.");
+        await Apply(w.ThemeMenu);
+        Check(library.Selected?.Name == "Test Theme 11" && w.Selection().SequenceEqual([1, 10]) &&
+            w.ThemeSearch.GetText() == "Test Theme 1", "Context action used or changed the selection.");
+        w.Themes.UnselectRow(second);
+        w.Edit();
+        w.Fields["name"].SetText("Pending");
+        w.Fields["s1"].SetText("#123456");
+        var contrast = w.SaveContrast.GetText();
+        w.Themes.SelectRow(second);
+        Check(w.Selection().SequenceEqual([1]), "Sidebar lost the draft selection lock.");
+        Check(first.GrabFocus() && w.Shortcut(Gdk.Constants.KEY_F10, Gdk.ModifierType.ShiftMask),
+            "Shift+F10 did not open theme options.");
+        await Apply(w.ThemeMenu);
+        var id = w.Session.Themes[1]!["id"]!.ToString();
+        int count = library.Themes.Count;
+        Check(library.Selected?.Id == id && library.Selected.Name == "Pending" &&
+            library.Selected.Swatch("s1") == "#123456" && w.SaveContrast.GetText() == contrast &&
+            w.Window.Title!.StartsWith('*'), "Apply changed or ignored the current draft.");
+        w.Fields["s1"].SetText("#223344");
+        w.DraftOptions.Popup();
+        await Apply(w.DraftOptions.GetPopover()!);
+        Check(library.Selected?.Swatch("s1") == "#223344" && library.Themes.Count == count,
+            "Reapplying a draft duplicated its ID or left old colors.");
+        var path = Path.Combine(dir, "draft-copy.json");
+        await w.RunAsync(() => w.WriteTarget(w.OptionSnapshot(1), true, 0, path));
+        var exported = ThemeFile.Read(path, out _)["themes"]!.AsArray().Single()!;
+        Check(exported["id"]!.ToString() == id && exported["swatches"]!["s1"]!.ToString() == "#223344" &&
+            w.Fields["name"].GetText() == "Pending" && w.Selection().SequenceEqual([1]) &&
+            w.Status.GetText() == "Exported 1 theme", "Export did not isolate the pending draft.");
+        w.Fields["s1"].SetText("#22");
+        Check(first.GrabFocus() && w.Shortcut(Gdk.Constants.KEY_Menu, 0), "Menu key not handled.");
+        await Apply(w.ThemeMenu);
+        Check(w.Feedback.Current.Kind == StatusKind.Warning && library.Selected?.Swatch("s1") == "#223344",
+            "Invalid draft changed the app theme.");
+        w.CancelEdit();
+        w.Create();
+        w.Fields["name"].SetText("Variation");
+        Check(w.ShowThemeOptions(w.Themes.GetRowAtIndex(1)!), "Variation blocked source row actions.");
+        await Apply(w.ThemeMenu);
+        Check(library.Selected?.Id == id && library.Selected.Name != "Variation", "Variation replaced its parent.");
+        w.DraftOptions.Popup();
+        await Apply(w.DraftOptions.GetPopover()!);
+        Check(library.Selected?.Name == "Variation" && library.Selected.Id != id &&
+            JsonNode.DeepEquals(w.Session.Document, original) && !w.Session.Dirty &&
+            File.ReadAllBytes(w.Session.Path!).SequenceEqual(bytes), "Theme options changed the working file.");
+        w.CancelEdit();
+        w.Appearance.Switch(true);
+        Console.WriteLine("GTK theme options, shortcuts, draft apply, reapply and export passed.");
+    }
+}

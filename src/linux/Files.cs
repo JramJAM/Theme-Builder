@@ -155,18 +155,24 @@ internal sealed partial class MainWindow
         return true;
     }
 
-    private async Task<bool> WriteCopy(bool export, int? selectedIndex)
+    private async Task<bool> WriteCopy(bool export, int? selectedIndex, CollectionSession? snapshot = null)
     {
+        var source = snapshot ?? Session;
         var dialog = FilePicker(export ? "Export a copy" : "Save collection as");
         dialog.InitialName = selectedIndex is int i
-            ? ThemeExports.DefaultFileName(Session.Themes[i]!["name"]!.GetValue<string>()) : "collection.json";
+            ? ThemeExports.DefaultFileName(source.Themes[i]!["name"]!.GetValue<string>()) : "collection.json";
         var target = PathOf(await PaletteStyle.WithScrim(Window, () => dialog.SaveAsync(Window)));
+        return await WriteTarget(source, export, selectedIndex, target);
+    }
+
+    internal async Task<bool> WriteTarget(CollectionSession source, bool export, int? selectedIndex, string target)
+    {
         if (!Path.HasExtension(target)) target += ".json";
         if (!string.Equals(Path.GetExtension(target), ".json", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Choose a filename ending in .json.");
         var token = export ? BeginTransfer("Exporting…") : CancellationToken.None;
         byte[]? existing = null;
-        if (!Session.IsCurrent(target) && File.Exists(target))
+        if (!source.IsCurrent(target) && File.Exists(target))
         {
             await Task.Run(() => ThemeFile.Read(target, out existing, allowSingle: true), token);
             token.ThrowIfCancellationRequested();
@@ -176,8 +182,8 @@ internal sealed partial class MainWindow
         if (export)
         {
             var progress = Publishing(token);
-            await Task.Run(() => Session.Export(target, selectedIndex, existing, token, progress), token);
-            int count = selectedIndex == null ? Session.Themes.Count : 1;
+            await Task.Run(() => source.Export(target, selectedIndex, existing, token, progress), token);
+            int count = selectedIndex == null ? source.Themes.Count : 1;
             Feedback.Completed(count == 1 ? "Exported 1 theme" : $"Exported {count} themes");
         }
         else

@@ -125,7 +125,7 @@
       <Button x:Name="Shortcuts" Content="Shortcuts" Click="ShowKeys" Tag="&#xE765;" ToolTip="Keyboard shortcuts (F1)"/>
       <StackPanel x:Name="Transfers" Orientation="Horizontal">
        <Button x:Name="ImportButton" Content="Import…" Click="Import" Tag="&#xE896;" ToolTip="Import themes from one or more JSON files"/>
-       <Button Content="Export  ▾" Click="ExportMenu" Tag="&#xE898;" ToolTip="Export themes or the entire collection" AutomationProperties.Name="Export">
+       <Button Content="Export  ▾" Click="OpenButtonMenu" Tag="&#xE898;" ToolTip="Export themes or the entire collection" AutomationProperties.Name="Export">
         <Button.ContextMenu>
          <ContextMenu>
           <MenuItem x:Name="ExportOne" Header="Selected theme…" Click="ExportTheme"/>
@@ -157,7 +157,7 @@
        <TextBox x:Name="FindTheme" Style="{StaticResource Search}" TextChanged="SearchThemes" AutomationProperties.Name="Find a theme" ToolTip="Find a theme (Ctrl+F)"/>
        <TextBlock x:Name="ThemeHint" Text="Find a theme" VerticalAlignment="Center" Margin="9,0" IsHitTestVisible="False" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
       </Grid>
-      <ListBox x:Name="Themes" SelectionMode="Extended" ToolTip="Use Ctrl or Shift to select multiple themes for export." AutomationProperties.HelpText="Use Ctrl or Shift to select multiple themes for export." AutomationProperties.Name="Themes" SelectionChanged="SelectTheme"
+      <ListBox x:Name="Themes" SelectionMode="Extended" ToolTip="Right-click or press Shift+F10 to apply or export a theme. Use Ctrl or Shift to select multiple themes for export." AutomationProperties.HelpText="Right-click or press Shift+F10 to apply or export a theme. Use Ctrl or Shift to select multiple themes for export." AutomationProperties.Name="Themes" SelectionChanged="SelectTheme"
                Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch"/>
      </DockPanel>
     </Border>
@@ -180,6 +180,9 @@
          <Button Content="Remove" Click="Remove" Tag="&#xE74D;" ContentTemplate="{StaticResource IconLabel}"/>
         </StackPanel>
         <StackPanel x:Name="DraftActions" DockPanel.Dock="Right" Orientation="Horizontal">
+         <Button x:Name="DraftMenu" Content="&#xE712;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                 Width="32" Padding="0" Click="OpenButtonMenu" AutomationProperties.Name="Theme options"
+                 ToolTip="Apply the draft to Theme Builder or export it without saving"/>
          <Button Content="Cancel" Click="CancelEdit"/><Button Content="Apply" Click="ApplyEdit" ToolTip="Apply to collection (Ctrl+Enter)"/>
         </StackPanel>
         <StackPanel x:Name="WindowTools" DockPanel.Dock="Right" Visibility="Collapsed" Orientation="Horizontal" Margin="0,0,9,0">

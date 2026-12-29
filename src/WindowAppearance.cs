@@ -73,7 +73,7 @@ public partial class MainWindow
             _ => ThemeMode.System
         };
 #pragma warning restore WPF0001
-        if (colorsInUse?.Id != palette?.Id)
+        if (colorsInUse?.Theme != palette)
         {
             var next = palette == null ? null : new PaletteResources(palette);
             var resources = Application.Current.Resources.MergedDictionaries;
