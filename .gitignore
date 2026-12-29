@@ -8,6 +8,6 @@ dist/
 *.log
 last-collection.txt*
 *.json
-!assets/Default Themes.json
+!assets/JAM Themes.json
 !src/linux/packages.lock.json
 !tests/linux/packages.lock.json

@@ -17,7 +17,7 @@ internal sealed partial class CollectionSession(RecentCollection? recent = null)
     public JsonArray Themes => Document["themes"]!.AsArray();
     public string? Path { get; private set; }
     internal bool ShowingDefaults { get; private set; }
-    internal string Title => ShowingDefaults ? "Default themes" : System.IO.Path.GetFileName(Path) ?? "No collection open";
+    internal string Title => ShowingDefaults ? PaletteLibrary.DefaultName : System.IO.Path.GetFileName(Path) ?? "No collection open";
     public bool Dirty { get; private set; }
     private byte[]? original;
 

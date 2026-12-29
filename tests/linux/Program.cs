@@ -362,7 +362,8 @@ internal static partial class Program
         w.Window.Present();
         await Inspect(w.Window, captures, "defaults");
         var names = PaletteLibraryTests.DefaultNames;
-        Check(w.Session.Path == null && recent.StartupPath(null) == null && !w.Session.Dirty &&
+        Check(w.Window.Title == "JAM Themes — JAM Theme Builder" &&
+            w.Session.Path == null && recent.StartupPath(null) == null && !w.Session.Dirty &&
             w.Session.Themes.Count == 2 * names.Length && w.Themes.GetRowAtIndex(names.Length) == null &&
             names.Index().All(pair => w.Themes.GetRowAtIndex(pair.Index)?.GetFirstChild()
                 ?.TooltipText?.StartsWith($"{pair.Item}, Light") == true) &&

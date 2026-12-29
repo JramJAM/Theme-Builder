@@ -72,8 +72,9 @@ internal sealed partial class RecentCollection
 
 internal sealed class PaletteLibrary
 {
+    internal const string DefaultName = "JAM Themes";
     internal static string DefaultPath => Path.Combine(AppContext.BaseDirectory,
-        OperatingSystem.IsWindows() ? "app" : "", "assets", "Default Themes.json");
+        OperatingSystem.IsWindows() ? "app" : "", "assets", DefaultName + ".json");
 
     private readonly RecentCollection recent;
     private JsonObject document = new() { ["themes"] = new JsonArray() };
@@ -137,7 +138,7 @@ internal sealed class PaletteLibrary
             }
             catch (Exception ex) when (FileError(ex))
             {
-                defaultsWarning = "Cannot load Default Themes.json. Check the app's assets folder.";
+                defaultsWarning = $"Cannot load {DefaultName}.json. Check the app's assets folder.";
             }
         }
         Refresh();

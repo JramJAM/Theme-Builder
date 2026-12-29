@@ -5,5 +5,5 @@ LICENSE text eol=lf
 licenses/dotnet/*.TXT -text
 licenses/gircore/*.txt -text
 *.sh text eol=lf
-"assets/Default Themes.json" text eol=lf
+"assets/JAM Themes.json" text eol=lf
 **/packages.lock.json text eol=lf

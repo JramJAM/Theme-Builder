@@ -54,7 +54,7 @@ The toolbar, Color themes picker and **Apply to Theme Builder** use the same 200
 
 ### Using Theme Builder files in an app selector
 
-Both packages include [Default Themes.json](../assets/Default%20Themes.json) under `app/assets/`. The collection pairs light and dark variants of Strawberry, Apple, Orange, Pineapple, Chocolate, Vanilla, Grape, Blueberry, Passion Fruit, Kiwi, Dragonfruit, Banana and Sky. Both variants share one name. Use `appearance` for the mode and `id` for identity. Each linked pair shares one sidebar row and one default export file, such as `Sky.json`. For README captures, use an isolated profile and select a dark variant in Color themes.
+Both packages include [JAM Themes.json](../assets/JAM%20Themes.json) under `app/assets/`. The collection pairs light and dark variants of Strawberry, Apple, Orange, Pineapple, Chocolate, Vanilla, Grape, Blueberry, Passion Fruit, Kiwi, Dragonfruit, Banana and Sky. Both variants share one name. Use `appearance` for the mode and `id` for identity. Each linked pair shares one sidebar row and one default export file, such as `Sky.json`. For README captures, use an isolated profile and select a dark variant in Color themes.
 
 The sidebar opens the requested file or the last saved collection, even if it is empty. Only a profile with neither path starts with an editable copy of the bundled defaults. Opening the bundled file leaves the last path alone. Saving that copy prompts for a personal file. Save and Export both protect the bundled file.
 

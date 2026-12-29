@@ -86,9 +86,9 @@ internal static class PaletteLibraryTests
         catch (IOException) { }
         try { session.Export(PaletteLibrary.DefaultPath, 0, bundled); throw new Exception("Exported over defaults."); }
         catch (IOException) { }
-        string personal = Path.Combine(directory, "personal.json");
+        string personal = Path.Combine(directory, "JAM Themes.json");
         session.Save(personal);
-        Check(!session.ShowingDefaults && settings.StartupPath(null) == personal && !session.Dirty &&
+        Check(!session.ShowingDefaults && session.Title == "JAM Themes.json" && settings.StartupPath(null) == personal && !session.Dirty &&
             File.ReadAllBytes(PaletteLibrary.DefaultPath).SequenceEqual(bundled), "Saving a copy changed the defaults.");
         session.Open(PaletteLibrary.DefaultPath);
         Check(settings.StartupPath(null) == personal, "Viewing bundled themes replaced the user's last collection.");
@@ -220,6 +220,7 @@ internal static class PaletteLibraryTests
 
     private static void ExerciseDefaults(string directory)
     {
+        Check(Path.GetFileName(PaletteLibrary.DefaultPath) == "JAM Themes.json", "Unexpected bundled collection filename.");
         var settings = new RecentCollection(Path.Combine(directory, "defaults"));
         var library = new PaletteLibrary(settings);
         Check(library.Warning == null && library.Selected == null && library.Mode == AppAppearance.System &&

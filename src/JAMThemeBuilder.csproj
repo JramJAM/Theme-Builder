@@ -19,7 +19,7 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="../LICENSE" LogicalName="LICENSE" />
-    <None Include="../assets/Default Themes.json" Link="app/assets/Default Themes.json"
+    <None Include="../assets/JAM Themes.json" Link="app/assets/JAM Themes.json"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <None Include="../LICENSE" Link="app/LICENSE" Pack="true" PackagePath="/"
           CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
