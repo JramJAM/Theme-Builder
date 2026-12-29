@@ -77,8 +77,26 @@ internal static partial class Program
             KeyPress(cards[0], Key.End);
             Check(w.Palettes.Selected?.Name == "Sky Dark" && cards[^1].IsChecked == true, "Last default inaccessible");
             Capture(picker, captures, "palette-sky");
-            KeyPress(cards[^1], Key.Home);
         });
+        var toggle = w.AppearanceButton;
+        var help = AutomationProperties.GetHelpText(toggle);
+        Check(help.Contains("Sky Light") && help.Contains("Right-click"), "Missing toggle instructions");
+        toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Capture(w, null, "");
+        Check(w.Palettes.Selected?.Name == "Sky Light" && (SystemParameters.HighContrast ||
+            ((string)toggle.Content == "\uE706" && w.Background.ToString() == "#FFF5F9FC" &&
+             w.Floating!.Background.ToString() == "#FFF5F9FC")), "Click lost Sky Light or failed to update both windows");
+        toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Capture(w, null, "");
+        Check(w.Palettes.Selected?.Name == "Sky Dark" && (SystemParameters.HighContrast ||
+            ((string)toggle.Content == "\uE708" && w.Background.ToString() == "#FF16212D")), "Click lost Sky Dark");
+        var reset = new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Right)
+            { RoutedEvent = UIElement.PreviewMouseRightButtonDownEvent };
+        toggle.RaiseEvent(reset);
+        Capture(w, null, "");
+        Check(reset.Handled && w.Palettes.Selected == null && w.Palettes.Mode == AppAppearance.System &&
+            profile.PaletteId == null && profile.LoadAppearance() == AppAppearance.System, "Right-click did not reset");
+        CheckDraft();
         foreach (var theme in w.Palettes.Themes) w.Palettes.Remove(theme.Id);
         Dialog<PalettePicker>(w, w.PaletteButton, picker =>
         {

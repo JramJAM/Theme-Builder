@@ -208,6 +208,9 @@ internal static class StorageTests
             Invalid(t => t["treatments"] = null);
             Invalid(t => t["description"] = 2);
             Invalid(t => t["description"] = null);
+            Invalid(t => t["pairedThemeId"] = 42);
+            Invalid(t => t["pairedThemeId"] = "");
+            Invalid(t => t["pairedThemeId"] = " partner ");
             Invalid(t => t["scrimOpacity"] = null);
             Invalid(t => t["scrimOpacity"] = "0.48");
             Invalid(t => t["scrimOpacity"] = -0.01);

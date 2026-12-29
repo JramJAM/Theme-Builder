@@ -130,7 +130,8 @@ internal sealed partial class MainWindow
             Shift+F10     Theme options on the focused theme
             Escape         Cancel a transfer or close a dialog
 
-            Shift-click the sun or moon to restore System Default.
+            Click the sun or moon to switch between paired light and dark themes.
+            Right-click or Shift-click it to restore System Default.
             Use Ctrl or Shift to select multiple themes.
             Use the arrow keys in the role grid and Space to assign a swatch.
             """, "Close", "License") == 1) ShowLicense();

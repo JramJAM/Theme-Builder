@@ -22,6 +22,7 @@ Readers should validate the contents even when there are no version fields. Use 
 | Theme field | Value |
 |---|---|
 | `id` | Required nonblank string without surrounding whitespace, unique within the collection ignoring case |
+| `pairedThemeId` | Optional ID of the opposite light or dark variant. Use a nonblank string without surrounding whitespace. |
 | `name` | Required nonblank display name |
 | `description` | Optional string. Treat a missing value as empty. Omit empty strings on write and preserve all other text, including whitespace. |
 | `appearance` | Required string, either `light` or `dark` |
@@ -30,6 +31,8 @@ Readers should validate the contents even when there are no version fields. Use 
 | `scrimOpacity` | Optional JSON number from 0 to 1 inclusive. Default to 0.48 when missing. Zero means transparent and 1 means opaque. |
 
 Use the array order for display and export. Generate a fresh UUID for each new theme and variation. Accept older IDs as opaque strings, including IDs that are unrelated to the name. Preserve the original spelling on edits, renames and matching imports. Match IDs case-insensitively for conflicts. Replacement keeps the existing position. Append new themes in import order.
+
+To link a pair, set each theme's `pairedThemeId` to the other theme's `id`. Resolve these IDs case-insensitively in the installed library. Switch only when both links agree and the appearances differ. Keep the link in a single-theme export so the two files can be installed separately. A new variation starts without a link. For previously installed copies of the bundled themes, Theme Builder looks up missing links by ID in the shipped collection without overwriting edits or reinstalling removed themes.
 
 Use the `modalScrim` role for the color behind a dialog and the theme's `scrimOpacity` for its opacity. Only a missing value implies the default. Omit 0.48 on write and keep zero and other customized values. Render hover, pressed, selected, focus and disabled states with the platform's usual visual cues and the corresponding color roles. Always provide a visible keyboard focus indicator.
 
@@ -45,7 +48,7 @@ Opening or importing a legacy file leaves its bytes untouched. Saving over it re
 
 ## Editor appearance and status
 
-The editor starts in System Default. The toolbar sun indicates light mode and the moon indicates dark mode. Click to switch, or Shift-click to follow the desktop again. High contrast takes precedence. The choice lives in `appearance.dat` in the same private profile directory as the window layout. Never package it. Switching the editor appearance leaves the open theme, its preview colors and the desktop preferences unchanged.
+The editor starts in System Default. The toolbar sun indicates light mode and the moon indicates dark mode. Left-click to switch between linked variants, such as Sky Light and Sky Dark. With no active pair, left-click switches to the opposite manual mode. Right-click or Shift-click to return to System Default and follow the desktop again. High contrast takes precedence. The choice lives in `appearance.dat` in the same private profile directory as the window layout. Never package it. Switching the editor appearance leaves the open theme, its preview colors and the desktop preferences unchanged.
 
 ### Using Theme Builder files in an app selector
 
@@ -53,7 +56,7 @@ Both packages include [Default Themes.json](../assets/Default%20Themes.json) und
 
 The picker adds missing default IDs after any existing themes, preserving custom copies, order and selection. Startup leaves the working collection and private files alone. The first library edit saves the merged list and a private `jamDefaultThemes` marker in `color-themes.json`. This keeps removals in effect after restart. Use **Add/remove themes** to import the bundled file again and restore missing cards. Preserve the UUIDs when refining these palettes.
 
-The palette button opens Color themes. System Default follows the OS. Choosing a card applies it immediately. Clicking the sun or moon leaves the custom theme for a manual mode, and Shift-click always returns to System Default. The picker supports arrow keys, Home, End, Enter, Space and Escape. Removing the selected theme restores System Default.
+The palette button opens Color themes. Choosing a card applies it immediately. The picker supports arrow keys, Home, End, Enter, Space and Escape. Removing the selected theme restores System Default.
 
 A sidebar row's **Apply to Theme Builder** and **Export theme…** commands target that row even when other themes are selected. Use the active draft for its own row. The editor's **…** menu also works for a new theme or variation before it has a row. A variation's parent row continues to represent the original. Both commands validate a detached snapshot and leave the working file, selection and pending edits intact.
 
@@ -134,7 +137,7 @@ The editor uses GTK widget coordinates for pointer input and lets the compositor
 - Run the GTK tests with a display. They create a temporary profile, exercise the editor and color picker, check the appearance toggle and contrast behavior, and test transfers, save decisions and reopening. To inspect the test windows, pass a disposable output directory after `--`. For a software-rendered run set `GSK_RENDERER=cairo` for that command. Test high scaling with `GDK_SCALE=2`.
 - Launch from a different working directory with a temporary `XDG_CONFIG_HOME`. Check empty startup, then pass a test JSON path as the first argument. Reopen without arguments. Check malformed files and a deleted collection. Verify that the last good selection survives in `$XDG_CONFIG_HOME/jam-theme-builder/last-collection.txt` or `~/.config/jam-theme-builder/last-collection.txt` when the variable is unset or relative.
 - Use separate test files when exchanging collections with Windows. The Linux build compares paths case-sensitively and creates private files. Choose the real file when a file path is a symbolic link. Batch exports use names that work on both systems. After a round trip check all five swatches, forty roles, IDs, array order, descriptions, dialog dimming and any extra metadata.
-- Check that Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+N and Ctrl+Enter work and that Escape cancels an active transfer. Verify the desktop appearance and contrast with a clean profile. Verify that the app appearance survives a restart and that Shift-click restores System Default.
+- Check that Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+N and Ctrl+Enter work and that Escape cancels an active transfer. Verify the desktop appearance and contrast with a clean profile. Switch a linked pair in both directions, restart, and verify that right-click and Shift-click each restore System Default.
 
 ## GitHub automation
 

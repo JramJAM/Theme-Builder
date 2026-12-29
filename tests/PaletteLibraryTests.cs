@@ -20,10 +20,77 @@ internal static class PaletteLibraryTests
         try
         {
             ExerciseDefaults(dir.FullName);
+            ExercisePairs(dir.FullName);
             Exercise(dir.FullName);
             ExerciseThemeCopies(dir.FullName);
         }
         finally { dir.Delete(true); }
+    }
+
+    private static void ExercisePairs(string directory)
+    {
+        var settings = new RecentCollection(Path.Combine(directory, "pairs"));
+        var library = new PaletteLibrary(settings);
+        foreach (var pair in library.Themes.Chunk(2))
+        {
+            var light = pair[0];
+            var dark = pair[1];
+            Check(light.PairedThemeId == dark.Id && dark.PairedThemeId == light.Id, $"Missing link for {light.Name}.");
+            library.Select(light.Id);
+            library.ToggleAppearance(dark: false, reset: false);
+            Check(library.Selected == dark && new PaletteLibrary(settings).Selected?.Id == dark.Id,
+                $"Did not switch to or remember {dark.Name}.");
+            library.ToggleAppearance(dark: true, reset: false);
+            Check(library.Selected == light, $"Did not return to {light.Name}.");
+        }
+        Check(!File.Exists(settings.PalettePath), "Toggling wrote a copy of the library.");
+
+        // Simulate a profile saved before links were shipped, with one renamed
+        // theme and a removed partner. Matching by name or position would fail.
+        var old = ThemeFile.Read(PaletteLibrary.DefaultPath, out _);
+        old["jamDefaultThemes"] = true;
+        var items = old["themes"]!.AsArray();
+        foreach (var item in items) item!.AsObject().Remove("pairedThemeId");
+        items.RemoveAt(1);
+        items[1]!["name"] = "Custom";
+        var bytes = settings.SavePalettes(old, null);
+        library = new PaletteLibrary(settings);
+        library.Select(library.Themes[2].Id);
+        library.ToggleAppearance(true, false);
+        Check(library.Selected?.Name == "Custom" && library.Themes.Count == 15 &&
+            File.ReadAllBytes(settings.PalettePath).SequenceEqual(bytes), "Lost a saved customization or removal.");
+        library.Select(library.Themes[0].Id);
+        library.ToggleAppearance(false, false);
+        Check(library.Selected == null && library.Mode == AppAppearance.Dark, "Missing partner selected another theme.");
+
+        // A pair can be exported and installed separately, even with unrelated names.
+        var editor = new CollectionSession();
+        editor.Merge(PaletteSamples.Create(), false);
+        editor.Themes[0]!["pairedThemeId"] = "SAMPLE-2";
+        editor.Themes[1]!["pairedThemeId"] = "sample-1";
+        Check(!editor.Create(0).ContainsKey("pairedThemeId"), "New variation inherited its parent's partner.");
+        foreach (int index in new[] { 1, 0 })
+        {
+            var path = Path.Combine(directory, $"partner-{index}.json");
+            editor.Export(path, index, null);
+            Check(library.Import(path).Contains("Added 1 theme"), "Single paired theme import failed.");
+        }
+        library.Select("sample-1");
+        library.ToggleAppearance(false, false);
+        Check(library.Selected?.Id == "sample-2", "Imported pair did not match by ID.");
+        library.ToggleAppearance(true, true);
+        Check(library.Selected == null && library.Mode == AppAppearance.System && settings.PaletteId == null &&
+            settings.LoadAppearance() == AppAppearance.System, "Reset followed a link instead of the desktop.");
+        editor.Themes[1]!["appearance"] = "light";
+        library.Apply(editor.ThemeCopy(1));
+        library.ToggleAppearance(false, false);
+        Check(library.Selected == null && library.Mode == AppAppearance.Dark, "Matched two light variants.");
+        editor.Themes[1]!["appearance"] = "dark";
+        editor.Themes[1]!["pairedThemeId"] = "sample-3";
+        library.Apply(editor.ThemeCopy(1));
+        library.Select("sample-1");
+        library.ToggleAppearance(false, false);
+        Check(library.Selected == null && library.Mode == AppAppearance.Dark, "Followed a one-way link.");
     }
 
     private static void ExerciseDefaults(string directory)

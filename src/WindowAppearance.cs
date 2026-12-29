@@ -43,8 +43,13 @@ public partial class MainWindow
     private void ToggleAppearance(object sender, RoutedEventArgs e) =>
         ChangeAppearance(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
 
-    internal void ChangeAppearance(bool reset) =>
-        Palettes.Switch(reset ? AppAppearance.System : IsDark ? AppAppearance.Light : AppAppearance.Dark);
+    private void ResetAppearance(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        ChangeAppearance(reset: true);
+    }
+
+    internal void ChangeAppearance(bool reset) => Palettes.ToggleAppearance(IsDark, reset);
 
     private void PaletteChanged()
     {
@@ -104,7 +109,7 @@ public partial class MainWindow
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (e.Property == BackgroundProperty && AppearanceButton != null) ShowCurrentMode();
+        if (e.Property == BackgroundProperty && AppearanceButton != null && Palettes != null) ShowCurrentMode();
     }
 
     private void ShowCurrentMode()
@@ -113,10 +118,9 @@ public partial class MainWindow
         AppearanceButton.Content = dark ? "\uE708" : "\uE706";
         string state = dark ? "Dark" : "Light";
         string source = SystemParameters.HighContrast ? "Windows contrast theme"
-            : AppliedPalette?.Name ?? (Palettes?.Mode == AppAppearance.System ? "System Default" : "Manual");
+            : AppliedPalette?.Name ?? (Palettes.Mode == AppAppearance.System ? "System Default" : "Manual");
         string label = $"App appearance: {state} ({source})";
-        string target = dark ? "light" : "dark";
-        string help = $"Click to switch to {target} mode. Shift-click to restore System Default.";
+        string help = Palettes.ToggleHelp(dark);
         if (SystemParameters.HighContrast) help += " Windows contrast takes precedence.";
         AppearanceButton.ToolTip = $"{label}\n{help}";
         AutomationProperties.SetName(AppearanceButton, label);

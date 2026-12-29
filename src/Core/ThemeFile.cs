@@ -111,6 +111,13 @@ public static class ThemeFile
     private static void CheckTheme(JsonObject theme, string label)
     {
         Text(theme, "name", label);
+        // A single-theme export can reference a partner in another file.
+        if (theme.ContainsKey("pairedThemeId"))
+        {
+            var partner = Text(theme, "pairedThemeId", label);
+            if (partner.Trim() != partner)
+                throw new InvalidDataException($"{label} needs a paired theme ID without surrounding spaces.");
+        }
         if (theme.ContainsKey("description")) Text(theme, "description", label, allowEmpty: true);
         if (theme.ContainsKey("sourceOrder")) Number(theme, "sourceOrder", label);
         if (Text(theme, "appearance", label) is not ("light" or "dark"))

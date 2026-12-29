@@ -31,10 +31,25 @@ internal static partial class Program
         var picker = w.ColorThemes!;
         Check(library.Themes.Count == 16 && library.Selected == null, "Missing default themes.");
         await Inspect(picker.Window, captures, "palette-defaults");
-        Check(picker.Key(Gdk.Constants.KEY_End) && library.Selected?.Name == "Sky Dark" &&
-            picker.Key(Gdk.Constants.KEY_Home) && library.Selected == null, "Default navigation failed.");
+        Check(picker.Key(Gdk.Constants.KEY_End) && library.Selected?.Name == "Sky Dark", "Default navigation failed.");
         picker.Window.Close();
         await WaitUntil(() => w.ColorThemes == null, "Default picker did not close.");
+        var toggle = w.Appearance.Toggle;
+        Check(toggle.TooltipText!.Contains("Sky Light") && toggle.TooltipText.Contains("Right-click"),
+            "Missing toggle instructions.");
+        toggle.Activate();
+        await WaitUntil(() => library.Selected?.Name == "Sky Light" && !w.Appearance.Dark &&
+            Foreground(w.Window) == "#203448" && Foreground(preview) == "#203448", "Click lost Sky Light.");
+        toggle.Activate();
+        await WaitUntil(() => library.Selected?.Name == "Sky Dark" && w.Appearance.Dark &&
+            Foreground(w.Window) == "#E0EBF5", "Click lost Sky Dark.");
+        using (var controllers = toggle.ObserveControllers())
+            Check(Enumerable.Range(0, (int)controllers.GetNItems()).Select(i => controllers.GetObject((uint)i))
+                .OfType<Gtk.GestureClick>().Any(g => g.Button == 3 && g.PropagationPhase == Gtk.PropagationPhase.Capture),
+                "Missing right-click gesture on the appearance button.");
+        w.Appearance.Switch(system: true);
+        Check(library.Selected == null && recent.PaletteId == null && recent.LoadAppearance() == AppAppearance.System,
+            "System reset did not clear the saved pair.");
         foreach (var theme in library.Themes) library.Remove(theme.Id);
         w.PaletteButton.Activate();
         await WaitUntil(() => w.ColorThemes?.Window.GetMapped() == true, "Empty picker did not reopen.");

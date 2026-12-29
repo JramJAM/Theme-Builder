@@ -54,6 +54,15 @@ internal sealed class Appearance : IDisposable
             var modifiers = Toggle.GetDisplay().GetDefaultSeat()?.GetKeyboard()?.GetModifierState() ?? 0;
             Switch(modifiers.HasFlag(Gdk.ModifierType.ShiftMask));
         };
+        var reset = Gtk.GestureClick.New();
+        reset.Button = 3;
+        reset.PropagationPhase = Gtk.PropagationPhase.Capture;
+        reset.OnPressed += (_, _) =>
+        {
+            reset.SetState(Gtk.EventSequenceState.Claimed);
+            Switch(system: true);
+        };
+        Toggle.AddController(reset);
         const string schema = "org.gnome.desktop.interface";
         if (Gio.SettingsSchemaSource.GetDefault()?.Lookup(schema, true)?.HasKey("color-scheme") == true)
         {
@@ -64,10 +73,7 @@ internal sealed class Appearance : IDisposable
         Update();
     }
 
-    internal void Switch(bool system)
-    {
-        Library.Switch(system ? AppAppearance.System : Dark ? AppAppearance.Light : AppAppearance.Dark);
-    }
+    internal void Switch(bool system) => Library.ToggleAppearance(Dark, system);
 
     private void DesktopChanged(Gio.Settings sender, Gio.Settings.ChangedSignalArgs args)
     {
@@ -125,8 +131,8 @@ internal sealed class Appearance : IDisposable
         string source = HighContrast ? "system high contrast" :
             palette?.Name ?? (Choice == AppAppearance.System ? "System Default" : "app preference");
         string state = $"{(Dark ? "Dark" : "Light")} mode ({source})";
-        Toggle.TooltipText = $"{state}. Click to switch to {(Dark ? "light" : "dark")} mode. " +
-            "Shift-click to restore System Default." + (HighContrast ? " High contrast takes priority." : "");
+        Toggle.TooltipText = $"{state}. {Library.ToggleHelp(Dark)}" +
+            (HighContrast ? " High contrast takes priority." : "");
         Controls.AccessibleName(Toggle, $"App appearance, {state}");
         if (Toggle.GetRoot() is Gtk.Widget window)
         {

@@ -3,6 +3,7 @@
   "themes": [
     {
       "id": "421d13b7-38d0-4e08-b97b-f294af775769",
+      "pairedThemeId": "c4fe5895-fa42-44d0-bf1d-f25469ddeae5",
       "name": "Strawberry Light",
       "description": "Raspberry red on a soft blush.",
       "appearance": "light",
@@ -59,6 +60,7 @@
     },
     {
       "id": "c4fe5895-fa42-44d0-bf1d-f25469ddeae5",
+      "pairedThemeId": "421d13b7-38d0-4e08-b97b-f294af775769",
       "name": "Strawberry Dark",
       "description": "Strawberry pink on dark plum.",
       "appearance": "dark",
@@ -115,6 +117,7 @@
     },
     {
       "id": "a7e0b427-a8d4-4789-b13d-6c8d03b95538",
+      "pairedThemeId": "a61e9317-f310-48f0-bd51-0e81cbcfdefc",
       "name": "Apple Light",
       "description": "Leaf green with a pale sage tint.",
       "appearance": "light",
@@ -171,6 +174,7 @@
     },
     {
       "id": "a61e9317-f310-48f0-bd51-0e81cbcfdefc",
+      "pairedThemeId": "a7e0b427-a8d4-4789-b13d-6c8d03b95538",
       "name": "Apple Dark",
       "description": "Orchard green on deep pine.",
       "appearance": "dark",
@@ -227,6 +231,7 @@
     },
     {
       "id": "a78d259f-5bd6-4ca9-82b3-183eef0a9a59",
+      "pairedThemeId": "54d08d3a-c1b1-4bc1-994b-507d35d610b9",
       "name": "Orange Light",
       "description": "Burnt orange on peach and ivory.",
       "appearance": "light",
@@ -283,6 +288,7 @@
     },
     {
       "id": "54d08d3a-c1b1-4bc1-994b-507d35d610b9",
+      "pairedThemeId": "a78d259f-5bd6-4ca9-82b3-183eef0a9a59",
       "name": "Orange Dark",
       "description": "Tangerine on warm charcoal.",
       "appearance": "dark",
@@ -339,6 +345,7 @@
     },
     {
       "id": "50b3d83d-70a6-4294-8146-8dc857085077",
+      "pairedThemeId": "1563ad88-3362-49e5-9470-d3721251cfe7",
       "name": "Pineapple Light",
       "description": "Ochre and leaf green on pale gold.",
       "appearance": "light",
@@ -395,6 +402,7 @@
     },
     {
       "id": "1563ad88-3362-49e5-9470-d3721251cfe7",
+      "pairedThemeId": "50b3d83d-70a6-4294-8146-8dc857085077",
       "name": "Pineapple Dark",
       "description": "Golden yellow on dark olive.",
       "appearance": "dark",
@@ -451,6 +459,7 @@
     },
     {
       "id": "1b20d85d-8dc3-43f0-b81d-f991de8fb5fa",
+      "pairedThemeId": "9f4934c2-43d4-4d47-af18-f720767a19fc",
       "name": "Chocolate Light",
       "description": "Cocoa brown on steamed milk.",
       "appearance": "light",
@@ -507,6 +516,7 @@
     },
     {
       "id": "9f4934c2-43d4-4d47-af18-f720767a19fc",
+      "pairedThemeId": "1b20d85d-8dc3-43f0-b81d-f991de8fb5fa",
       "name": "Chocolate Dark",
       "description": "Milk chocolate on dark cacao.",
       "appearance": "dark",
@@ -563,6 +573,7 @@
     },
     {
       "id": "cccd55e3-ff66-431a-b4fc-3b2db445fba2",
+      "pairedThemeId": "c6734b7e-7027-4992-9aa9-6992a962b002",
       "name": "Vanilla Light",
       "description": "Toasted vanilla on warm linen.",
       "appearance": "light",
@@ -619,6 +630,7 @@
     },
     {
       "id": "c6734b7e-7027-4992-9aa9-6992a962b002",
+      "pairedThemeId": "cccd55e3-ff66-431a-b4fc-3b2db445fba2",
       "name": "Vanilla Dark",
       "description": "Buttercream on soft graphite.",
       "appearance": "dark",
@@ -675,6 +687,7 @@
     },
     {
       "id": "7da8a904-a1a1-4498-a356-f21a5690cf60",
+      "pairedThemeId": "05cdb4de-6fb8-4e64-8d10-e225cd775815",
       "name": "Grape Light",
       "description": "Violet with a lilac wash.",
       "appearance": "light",
@@ -731,6 +744,7 @@
     },
     {
       "id": "05cdb4de-6fb8-4e64-8d10-e225cd775815",
+      "pairedThemeId": "7da8a904-a1a1-4498-a356-f21a5690cf60",
       "name": "Grape Dark",
       "description": "Lavender on deep aubergine.",
       "appearance": "dark",
@@ -787,6 +801,7 @@
     },
     {
       "id": "1b429d03-6650-4ae0-bd10-5139b67e1ce8",
+      "pairedThemeId": "b395f859-cc19-4052-b80e-5f2248ed2163",
       "name": "Sky Light",
       "description": "Clear blue on cloud white.",
       "appearance": "light",
@@ -843,6 +858,7 @@
     },
     {
       "id": "b395f859-cc19-4052-b80e-5f2248ed2163",
+      "pairedThemeId": "1b429d03-6650-4ae0-bd10-5139b67e1ce8",
       "name": "Sky Dark",
       "description": "Sky blue on midnight navy.",
       "appearance": "dark",

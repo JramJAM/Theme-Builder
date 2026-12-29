@@ -75,7 +75,8 @@
     <Grid x:Name="Toolbar" SizeChanged="ArrangeToolbar">
      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
      <StackPanel Orientation="Horizontal">
-      <Button x:Name="AppearanceButton" Click="ToggleAppearance" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+      <Button x:Name="AppearanceButton" Click="ToggleAppearance" PreviewMouseRightButtonDown="ResetAppearance"
+              FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
               FontSize="16" Width="32" Margin="0" Padding="0" AutomationProperties.Name="App appearance"/>
       <Button x:Name="PaletteButton" Width="32" Margin="5,0,0,0" Padding="0" Click="OpenPalettes"
               ToolTip="Color themes" AutomationProperties.Name="Color themes" AutomationProperties.HelpText="Choose a theme or return to System Default.">

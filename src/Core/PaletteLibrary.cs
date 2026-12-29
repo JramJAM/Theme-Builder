@@ -15,6 +15,7 @@ namespace JAMThemeBuilder;
 internal sealed class AppPalette(JsonObject theme)
 {
     internal string Id { get; } = theme["id"]!.GetValue<string>();
+    internal string? PairedThemeId { get; } = theme["pairedThemeId"]?.GetValue<string>();
     internal string Name { get; } = theme["name"]!.GetValue<string>();
     internal string Description { get; } = theme["description"]?.GetValue<string>() ?? "";
     internal bool Dark { get; } = theme["appearance"]!.GetValue<string>() == "dark";
@@ -55,6 +56,7 @@ internal sealed class PaletteLibrary
         OperatingSystem.IsWindows() ? "app" : "", "assets", "Default Themes.json");
 
     private readonly RecentCollection recent;
+    private readonly Dictionary<string, string> defaultPairs = new(StringComparer.OrdinalIgnoreCase);
     private JsonObject document = new() { ["themes"] = new JsonArray() };
     private byte[]? original;
     private string? unavailable, preferenceWarning, defaultsWarning;
@@ -83,15 +85,22 @@ internal sealed class PaletteLibrary
         {
             unavailable = "Cannot read saved color themes. Check color-themes.json in the settings folder and restart.";
         }
-        if (unavailable == null && !document.ContainsKey("jamDefaultThemes"))
+        if (unavailable == null)
         {
-            // Merge in memory only. The first library edit saves this marker along
-            // with the user's choices, so a removed theme stays removed on restart.
             try
             {
                 var defaults = ThemeFile.Read(DefaultPath, out _);
-                document = ThemeFile.Merge(document, defaults, replace: false);
-                document["jamDefaultThemes"] = true;
+                // Earlier profiles already have these IDs but no links. Look up
+                // only the links, leaving edits, removals and saved files intact.
+                foreach (var item in defaults["themes"]!.AsArray())
+                    if (item!["pairedThemeId"] is JsonValue partner)
+                        defaultPairs.Add(item["id"]!.GetValue<string>(), partner.GetValue<string>());
+                if (!document.ContainsKey("jamDefaultThemes"))
+                {
+                    // Save this marker with the first library edit so removals persist.
+                    document = ThemeFile.Merge(document, defaults, replace: false);
+                    document["jamDefaultThemes"] = true;
+                }
             }
             catch (Exception ex) when (FileError(ex))
             {
@@ -118,6 +127,32 @@ internal sealed class PaletteLibrary
 
     private AppPalette? Find(string id) => Themes.FirstOrDefault(theme =>
         string.Equals(theme.Id, id, StringComparison.OrdinalIgnoreCase));
+
+    private string? PartnerId(AppPalette theme) => theme.PairedThemeId ?? defaultPairs.GetValueOrDefault(theme.Id);
+
+    private AppPalette? Partner
+    {
+        get
+        {
+            if (Selected is not { } current || PartnerId(current) is not string id ||
+                Find(id) is not { } other || other.Dark == current.Dark) return null;
+            // Only a two-way link can switch back to the original on the next click.
+            return string.Equals(PartnerId(other), current.Id, StringComparison.OrdinalIgnoreCase) ? other : null;
+        }
+    }
+
+    internal void ToggleAppearance(bool dark, bool reset)
+    {
+        if (reset) Switch(AppAppearance.System);
+        else if (Partner is { } other) Choose(other, AppAppearance.System);
+        else Switch(dark ? AppAppearance.Light : AppAppearance.Dark);
+    }
+
+    internal string ToggleHelp(bool dark)
+    {
+        string target = Partner?.Name ?? (dark ? "light mode" : "dark mode");
+        return $"Click to switch to {target}. Right-click or Shift-click to restore System Default.";
+    }
 
     internal void Switch(AppAppearance mode) => Choose(null, mode);
 

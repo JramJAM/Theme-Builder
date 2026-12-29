@@ -102,6 +102,7 @@ internal sealed partial class CollectionSession(RecentCollection? recent = null)
         while (names.Contains($"New theme {suffix}")) suffix++;
         draft["id"] = Guid.NewGuid().ToString("D");
         draft["name"] = $"New theme {suffix}";
+        draft.Remove("pairedThemeId");
         draft.Remove("description");
         return draft;
     }
