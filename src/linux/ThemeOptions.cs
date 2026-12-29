@@ -66,7 +66,7 @@ internal sealed partial class MainWindow
             var action = Gio.SimpleAction.New(name, null);
             action.OnActivate += (_, _) => Run(async () =>
             {
-                var copy = OptionSnapshot(target());
+                var copy = OptionSnapshot(target(), includePartner: !export);
                 if (export)
                 {
                     fileAction = StatusAction.Export;
@@ -90,6 +90,7 @@ internal sealed partial class MainWindow
     }
 
     // A new variation has no row yet. Its source row still refers to the original.
-    internal CollectionSession OptionSnapshot(int target) =>
-        Session.ThemeCopy(target, editing && target == (creating ? Session.Themes.Count : index) ? draft : null);
+    internal CollectionSession OptionSnapshot(int target, bool includePartner = false) =>
+        Session.ThemeCopy(target, editing && target == (creating ? Session.Themes.Count : index) ? draft : null,
+            includePartner);
 }

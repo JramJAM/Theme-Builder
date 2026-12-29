@@ -52,15 +52,19 @@ The editor starts in System Default. The toolbar sun indicates light mode and th
 
 ### Using Theme Builder files in an app selector
 
-Both packages include [Default Themes.json](../assets/Default%20Themes.json) under `app/assets/`. The collection pairs light and dark variants of Strawberry, Apple, Orange, Pineapple, Chocolate, Vanilla, Grape and Sky. Use this file as sample data for README captures. In an isolated profile, select a dark variant in Color themes and open a disposable copy of the JSON to show the editor. Use Save As for personal changes so replacing the package leaves them intact.
+Both packages include [Default Themes.json](../assets/Default%20Themes.json) under `app/assets/`. The collection pairs light and dark variants of Strawberry, Apple, Orange, Pineapple, Chocolate, Vanilla, Grape and Sky. For README captures, use an isolated profile and select a dark variant in Color themes.
 
-The picker adds missing default IDs after any existing themes, preserving custom copies, order and selection. Startup leaves the working collection and private files alone. The first library edit saves the merged list and a private `jamDefaultThemes` marker in `color-themes.json`. This keeps removals in effect after restart. Use **Add/remove themes** to import the bundled file again and restore missing cards. Preserve the UUIDs when refining these palettes.
+The sidebar opens the requested file or the last saved collection, even if it is empty. Only a profile with neither path starts with an editable copy of the 16 defaults. Opening the bundled file leaves the last path alone. Saving that copy prompts for a personal file. Save and Export both protect the bundled file.
+
+Under **Details**, choose **Linked dark theme** or **Linked light theme**. The list includes the current partner and available opposite-mode themes from the same collection. Choose **Unlinked** to separate the pair. **Apply** updates both records, **Cancel** discards the draft and **Save collection** writes the file. Changing appearance or removing a theme also breaks its link. A partner outside the collection appears as **Partner unavailable** and survives unrelated edits.
+
+The Color themes picker has its own library. It adds missing defaults after existing entries and preserves custom copies, order and selection. The first library edit writes the list and private markers in `color-themes.json`. The `jamDefaultThemes` marker preserves removals and `jamThemeLinks` prevents future launches from restoring links the user removed. Use **Add/remove themes** to import the bundled file again and restore missing cards. Preserve the UUIDs when refining these palettes.
 
 The palette button opens Color themes. Choosing a card applies it immediately. The picker supports arrow keys, Home, End, Enter, Space and Escape. Removing the selected theme restores System Default.
 
 A sidebar row's **Apply to Theme Builder** and **Export theme…** commands target that row even when other themes are selected. Use the active draft for its own row. The editor's **…** menu also works for a new theme or variation before it has a row. A variation's parent row continues to represent the original. Both commands validate a detached snapshot and leave the working file, selection and pending edits intact.
 
-Applying saves and selects a separate copy in Color themes. Reapplying updates the matching ID in place, including when it is already active. Later edits or cancellation in the editor leave the applied copy alone. This explicit update differs from importing a file through Add/remove themes, which skips existing IDs. Export uses the normal single-theme collection format and retains collection metadata.
+**Apply to Theme Builder** saves a copy of the theme and its available partner in Color themes, then selects the chosen theme. The sun or moon can now switch between them. Reapply to update these copies in place after editing or unlinking. Later edits or cancellation in the editor leave the applied copies alone. Importing through **Add/remove themes** skips existing IDs. **Export theme…** keeps the single-theme format, partner ID and collection metadata.
 
 Use [PaletteLibrary](../src/Core/PaletteLibrary.cs) as a reference for importing editor exports into another app.
 
@@ -100,7 +104,7 @@ JAM Theme Builder is source-available under **MIT + Commons Clause**. The source
 
 ### Testing and upgrades
 
-If the current profile has no saved path, the application checks the previous Themes Builder profile. With neither selection, it starts with an empty in-memory collection. Verify that Create and Import work before the first save and that Open still accepts older collections. Test migration with an isolated profile. The previous setting and collection must remain untouched.
+If the current profile has no saved path, the application checks the previous Themes Builder profile. With neither selection, verify that the sidebar shows all 16 default themes and that Create and Import work before the first save. Test migration with an isolated profile. The previous setting and collection must remain untouched.
 
 For a portable check, copy the entire built folder to another location. Set LOCALAPPDATA for the test process only to an isolated temporary profile. Run the executable alone, then pass the full path to a separate test collection as its first argument. Restart without arguments and verify it reopens that file. Check missing and invalid inputs, close each clean window and confirm the input bytes are unchanged. Package only a freshly built folder without working data.
 
@@ -135,7 +139,7 @@ GDK_BACKEND=x11 dotnet run --project tests/linux -c Release --no-restore
 The editor uses GTK widget coordinates for pointer input and lets the compositor place dialogs. The automated tests check mapped windows, scrolling, modal ownership and focus. Also check the picker drag and native file dialogs interactively on the target desktop.
 
 - Run the GTK tests with a display. They create a temporary profile, exercise the editor and color picker, check the appearance toggle and contrast behavior, and test transfers, save decisions and reopening. To inspect the test windows, pass a disposable output directory after `--`. For a software-rendered run set `GSK_RENDERER=cairo` for that command. Test high scaling with `GDK_SCALE=2`.
-- Launch from a different working directory with a temporary `XDG_CONFIG_HOME`. Check empty startup, then pass a test JSON path as the first argument. Reopen without arguments. Check malformed files and a deleted collection. Verify that the last good selection survives in `$XDG_CONFIG_HOME/jam-theme-builder/last-collection.txt` or `~/.config/jam-theme-builder/last-collection.txt` when the variable is unset or relative.
+- Launch from a different working directory with a temporary `XDG_CONFIG_HOME`. Check that the sidebar shows all 16 defaults, then pass an empty collection as the first argument. Reopen without arguments and verify the collection stays empty. Check malformed files and a deleted collection. Verify that the last good selection survives in `$XDG_CONFIG_HOME/jam-theme-builder/last-collection.txt` or `~/.config/jam-theme-builder/last-collection.txt` when the variable is unset or relative.
 - Use separate test files when exchanging collections with Windows. The Linux build compares paths case-sensitively and creates private files. Choose the real file when a file path is a symbolic link. Batch exports use names that work on both systems. After a round trip check all five swatches, forty roles, IDs, array order, descriptions, dialog dimming and any extra metadata.
 - Check that Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+N and Ctrl+Enter work and that Escape cancels an active transfer. Verify the desktop appearance and contrast with a clean profile. Switch a linked pair in both directions, restart, and verify that right-click and Shift-click each restore System Default.
 

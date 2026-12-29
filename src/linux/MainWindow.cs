@@ -164,7 +164,7 @@ internal sealed partial class MainWindow
     {
         try
         {
-            if (recent.StartupPath(argument) is string path) Session.Open(path);
+            Session.Open(recent.StartupPath(argument) ?? PaletteLibrary.DefaultPath);
             Feedback.Reset();
             Refresh(0);
         }
@@ -269,9 +269,8 @@ internal sealed partial class MainWindow
 
     private void Announce()
     {
-        string name = Path.GetFileName(Session.Path) ?? "No collection open";
         bool dirty = HasChanges;
-        Window.Title = $"{(dirty ? "*" : "")}{name} — JAM Theme Builder";
+        Window.Title = $"{(dirty ? "*" : "")}{Session.Title} — JAM Theme Builder";
         saveCollection.TooltipText = "Save collection (Ctrl+S)\n" +
             (Session.Path ?? "Choose Save as to create a working file.");
         Feedback.Update(dirty, editing ? draft.ValidationWarning : null, recent.Warning ?? Appearance.Warning);

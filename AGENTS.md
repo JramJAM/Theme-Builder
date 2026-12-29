@@ -10,7 +10,9 @@ See docs/development.md for build and verification. The project launchers are
 `app/` folder during upgrades. Use isolated data for all tests. Keep the shared
 collection and color logic in `src/Core/` and run the shared tests on both targets.
 
-New working collections start empty. Ship only the reviewed Color themes
-collection in `assets/Default Themes.json` on both platforms. Keep its IDs
-stable and use these themes for README examples. Do not commit working
-JSON files, local paths, generated builds or logs.
+Open the requested or remembered collection, including an empty one.
+With neither, show an editable copy of `assets/Default Themes.json` in the
+sidebar. Ship only this reviewed collection on both platforms. Protect the
+bundled file, keep its IDs and reciprocal links stable and use these themes
+for README examples. Do not commit working JSON files, local paths,
+generated builds or logs.

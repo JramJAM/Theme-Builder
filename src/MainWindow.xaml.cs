@@ -49,8 +49,8 @@ public partial class MainWindow : Window
         string? path = null;
         try
         {
-            path = recent.StartupPath(argument);
-            if (path != null) Session.Open(path);
+            path = recent.StartupPath(argument) ?? PaletteLibrary.DefaultPath;
+            Session.Open(path);
         }
         catch (Exception ex) when (IsFileError(ex))
         {
@@ -82,8 +82,7 @@ public partial class MainWindow : Window
     private void Announce()
     {
         bool dirty = HasChanges;
-        string file = Path.GetFileName(Session.Path) ?? "No collection open";
-        Title = $"{(dirty ? "*" : "")}{file} — JAM Theme Builder";
+        Title = $"{(dirty ? "*" : "")}{Session.Title} — JAM Theme Builder";
         SaveButton.ToolTip = Session.Path == null ? "Save collection (Ctrl+S)" : $"Save collection (Ctrl+S)\n{Session.Path}";
         System.Windows.Automation.AutomationProperties.SetHelpText(SaveButton, (string)SaveButton.ToolTip);
         feedback.Update(dirty, editing ? draft.ValidationWarning : null, recent.Warning ?? appearanceWarning);

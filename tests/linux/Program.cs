@@ -271,13 +271,57 @@ internal static partial class Program
         Check(w.LicenseWindow == null && !w.Session.Dirty, "Normal dismissal failed.");
     }
 
+    private static async Task TestLinks(MainWindow w, string? captures)
+    {
+        var original = w.Session.Document.DeepClone();
+        w.SelectTab(1);
+        await WaitUntil(() => w.LinkField.GetMapped(), "Missing link selector in Details.");
+        await Inspect(w.Window, captures, "linked");
+        Check(w.LinkField.Selected == 1 && w.LinkField.Model!.GetNItems() == 2 &&
+            w.LinkField.TooltipText!.Contains("dark theme") && w.LinkField.GrabFocus(),
+            "Expected just Unlinked and the current dark partner.");
+        w.LinkField.Selected = 0;
+        Check(w.Window.Title!.StartsWith('*') && JsonNode.DeepEquals(w.Session.Document, original),
+            "Unlinking must change only the draft until Apply.");
+        w.LinkField.Selected = 1;
+        Check(!w.Window.Title!.StartsWith('*'), "Restoring the original link left a dirty draft.");
+        w.AppearanceField.Selected = (uint)Array.IndexOf(ThemeFields.Choices("appearance"), "dark");
+        Check(w.LinkField.Selected == 0 && w.LinkField.TooltipText!.Contains("light theme"),
+            "Changing appearance did not clear and reverse the link selector.");
+        w.CancelEdit();
+        Check(w.LinkField.Selected == 1 && !w.Session.Dirty && JsonNode.DeepEquals(w.Session.Document, original),
+            "Cancel lost the original link.");
+
+        w.Edit();
+        w.LinkField.Selected = 0;
+        w.Apply();
+        Check(w.Session.Dirty && w.Session.Themes.Take(2).All(t => !t!.AsObject().ContainsKey("pairedThemeId")),
+            "Apply did not remove both ends of the link.");
+        w.Themes.UnselectAll();
+        w.Themes.SelectRow(w.Themes.GetRowAtIndex(1)!);
+        w.Edit();
+        Check(w.LinkField.Selected == 0 && w.LinkField.Model!.GetNItems() == 2,
+            "The unlinked light theme was not available to its former partner.");
+        w.LinkField.Selected = 1;
+        w.CancelEdit();
+        Check(w.LinkField.Selected == 0 && w.Session.Themes[0]!["pairedThemeId"] == null,
+            "Cancelling a new link changed its partner.");
+        w.Edit();
+        w.LinkField.Selected = 1;
+        w.Apply();
+        Check(JsonNode.DeepEquals(w.Session.Document, original), "Re-linking did not restore both partners.");
+    }
+
     private static async Task TestWindow(Gtk.Application app, string dir, string input, string? captures)
     {
         var recent = RecentCollection.ForCurrentUser();
         var w = new MainWindow(app, recent);
         w.Start(null);
         w.Window.Present();
-        await Inspect(w.Window, captures, "empty");
+        await Inspect(w.Window, captures, "defaults");
+        Check(w.Session.Path == null && recent.StartupPath(null) == null && !w.Session.Dirty &&
+            w.Session.Themes.Count == 16 && w.Themes.GetRowAtIndex(15) != null &&
+            w.Selection().SequenceEqual([0]) && w.Preview.Widget.GetMapped(), "Missing default themes at startup.");
         await TestToolbar(w, captures, "wide");
         await TestShortcuts(w);
         await TestLicense(w);
@@ -287,8 +331,13 @@ internal static partial class Program
         Check(MainWindow.ImportPaths(files).Single() == input, "Wrong path from native multi-file selection.");
         using var chooser = MainWindow.FilePicker("Open test");
         Check(chooser.Filters?.GetNItems() == 1, "Missing native file filter.");
+        await TestLinks(w, captures);
+        var empty = Path.Combine(dir, "Empty collection.json");
+        new CollectionSession().Save(empty);
+        w.Start(empty);
+        await Inspect(w.Window, captures, "empty");
         Check(w.Session.Themes.Count == 0 && !w.Session.Dirty && !w.Preview.Widget.GetMapped() &&
-            recent.StartupPath(null) == null, "Expected empty startup.");
+            recent.StartupPath(null) == empty, "Defaults replaced an explicit empty collection.");
         w.Shortcut(Gdk.Constants.KEY_n, Gdk.ModifierType.ControlMask);
         Check(w.Tab == 1 && w.Cells.Count == 200 && w.RoleRows.Count == 40, "Editor incomplete.");
         Check(w.Fields.Keys.ToHashSet().SetEquals(["name", "scrimOpacity", .. ThemeFile.Swatches]),
@@ -410,7 +459,7 @@ internal static partial class Program
         Check(preview.Title == "Fjord (Light theme) — Live preview — JAM Theme Builder", "Missing preview title.");
         await Inspect(w.Window, captures, "editor");
         CheckRoleHeaders(w, color);
-        Check(w.Fields["name"].GetMapped() && w.Fields["scrimOpacity"].GetMapped() && w.Picker.Widget.GetMapped()
+        Check(w.Fields["name"].GetMapped() && w.LinkField.GetMapped() && w.Fields["scrimOpacity"].GetMapped() && w.Picker.Widget.GetMapped()
             && w.RoleRows["inputText"].GetMapped(), "Detached editor hid tools.");
         w.PopOut();
         Check(w.PreviewWindow == preview, "Show preview created a duplicate.");

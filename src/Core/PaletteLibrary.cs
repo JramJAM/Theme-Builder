@@ -56,7 +56,6 @@ internal sealed class PaletteLibrary
         OperatingSystem.IsWindows() ? "app" : "", "assets", "Default Themes.json");
 
     private readonly RecentCollection recent;
-    private readonly Dictionary<string, string> defaultPairs = new(StringComparer.OrdinalIgnoreCase);
     private JsonObject document = new() { ["themes"] = new JsonArray() };
     private byte[]? original;
     private string? unavailable, preferenceWarning, defaultsWarning;
@@ -85,22 +84,26 @@ internal sealed class PaletteLibrary
         {
             unavailable = "Cannot read saved color themes. Check color-themes.json in the settings folder and restart.";
         }
-        if (unavailable == null)
+        if (unavailable == null && !document.ContainsKey("jamThemeLinks"))
         {
             try
             {
                 var defaults = ThemeFile.Read(DefaultPath, out _);
-                // Earlier profiles already have these IDs but no links. Look up
-                // only the links, leaving edits, removals and saved files intact.
-                foreach (var item in defaults["themes"]!.AsArray())
-                    if (item!["pairedThemeId"] is JsonValue partner)
-                        defaultPairs.Add(item["id"]!.GetValue<string>(), partner.GetValue<string>());
                 if (!document.ContainsKey("jamDefaultThemes"))
                 {
                     // Save this marker with the first library edit so removals persist.
                     document = ThemeFile.Merge(document, defaults, replace: false);
                     document["jamDefaultThemes"] = true;
                 }
+                // Migrate old profiles once, in memory. After the next library
+                // save, a missing link means the user explicitly unlinked it.
+                var pairs = defaults["themes"]!.AsArray().ToDictionary(t => t!["id"]!.ToString(),
+                    t => t!["pairedThemeId"]?.ToString(), StringComparer.OrdinalIgnoreCase);
+                foreach (var theme in document["themes"]!.AsArray())
+                    if (theme!["pairedThemeId"] == null &&
+                        pairs.GetValueOrDefault(theme["id"]!.ToString()) is string partner)
+                        theme["pairedThemeId"] = partner;
+                document["jamThemeLinks"] = true;
             }
             catch (Exception ex) when (FileError(ex))
             {
@@ -128,16 +131,14 @@ internal sealed class PaletteLibrary
     private AppPalette? Find(string id) => Themes.FirstOrDefault(theme =>
         string.Equals(theme.Id, id, StringComparison.OrdinalIgnoreCase));
 
-    private string? PartnerId(AppPalette theme) => theme.PairedThemeId ?? defaultPairs.GetValueOrDefault(theme.Id);
-
     private AppPalette? Partner
     {
         get
         {
-            if (Selected is not { } current || PartnerId(current) is not string id ||
+            if (Selected is not { } current || current.PairedThemeId is not string id ||
                 Find(id) is not { } other || other.Dark == current.Dark) return null;
             // Only a two-way link can switch back to the original on the next click.
-            return string.Equals(PartnerId(other), current.Id, StringComparison.OrdinalIgnoreCase) ? other : null;
+            return ThemeLinks.Same(other.PairedThemeId, current.Id) ? other : null;
         }
     }
 
@@ -192,13 +193,15 @@ internal sealed class PaletteLibrary
     {
         if (copy.IsCurrent(recent.PalettePath))
             throw new IOException("This is the app's color theme library. Use Save as to edit a separate copy first.");
-        var theme = copy.Themes.Single()!.AsObject();
         if (unavailable != null) throw new IOException(unavailable);
-        var incoming = new JsonObject { ["themes"] = new JsonArray(theme.DeepClone()) };
+        if (copy.Themes.Count is < 1 or > 2)
+            throw new InvalidDataException("Choose a theme to apply with its optional partner.");
+        var incoming = new JsonObject { ["themes"] = copy.Themes.DeepClone() };
         var next = ThemeFile.Merge(document, incoming, replace: true);
-        var id = theme["id"]!.GetValue<string>();
+        foreach (var theme in copy.Themes)
+            ThemeLinks.ClearReferences(next["themes"]!.AsArray(), theme!["id"]!.ToString(), theme["pairedThemeId"]?.ToString());
         Save(next);
-        Select(id);
+        Select(copy.Themes[0]!["id"]!.ToString());
     }
 
     private string Add(JsonArray incoming)

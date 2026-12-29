@@ -16,6 +16,8 @@ internal sealed partial class CollectionSession(RecentCollection? recent = null)
     };
     public JsonArray Themes => Document["themes"]!.AsArray();
     public string? Path { get; private set; }
+    internal bool ShowingDefaults { get; private set; }
+    internal string Title => ShowingDefaults ? "Default themes" : System.IO.Path.GetFileName(Path) ?? "No collection open";
     public bool Dirty { get; private set; }
     private byte[]? original;
 
@@ -23,11 +25,20 @@ internal sealed partial class CollectionSession(RecentCollection? recent = null)
     {
         path = System.IO.Path.GetFullPath(path);
         var document = ThemeFile.Read(path, out var bytes);
+        // Always edit a detached copy of the packaged examples. Save will
+        // request a personal file, and browsing never changes the last path.
+        ShowingDefaults = FileAccessPolicy.SamePath(path, PaletteLibrary.DefaultPath);
         Document = document;
-        original = bytes;
-        Path = path;
+        original = ShowingDefaults ? null : bytes;
+        Path = ShowingDefaults ? null : path;
         Dirty = false;
-        recent?.Remember(path);
+        if (!ShowingDefaults) recent?.Remember(path);
+    }
+
+    private static void CheckDestination(string path)
+    {
+        if (FileAccessPolicy.SamePath(path, PaletteLibrary.DefaultPath))
+            throw new IOException("Choose another file to keep the bundled default themes intact.");
     }
 
     public bool IsCurrent(string path) => Path != null && FileAccessPolicy.SamePath(path, Path);
@@ -35,9 +46,11 @@ internal sealed partial class CollectionSession(RecentCollection? recent = null)
     public void Save(string path, byte[]? expected = null)
     {
         path = System.IO.Path.GetFullPath(path);
+        CheckDestination(path);
         bool switching = !IsCurrent(path);
         original = ThemeFile.Save(path, Document, switching ? expected : original);
         Path = path;
+        ShowingDefaults = false;
         Dirty = false;
         if (switching || recent?.Warning != null) recent?.Remember(path);
     }
@@ -46,6 +59,7 @@ internal sealed partial class CollectionSession(RecentCollection? recent = null)
         IProgress<bool>? publishing = null)
     {
         cancellation.ThrowIfCancellationRequested();
+        CheckDestination(path);
         if (IsCurrent(path)) throw new IOException("Export to a different file. Use Save to update your working file.");
         var output = index is int i ? SingleTheme(Themes[i]!.DeepClone()) : Document;
         ThemeFile.Save(path, output, expected, cancellation, publishing);
@@ -61,11 +75,17 @@ internal sealed partial class CollectionSession(RecentCollection? recent = null)
 
     // A menu action never commits the draft. Retain the working path solely
     // for the same overwrite protection as a normal single-theme export.
-    internal CollectionSession ThemeCopy(int index, ThemeDraft? draft = null)
+    internal CollectionSession ThemeCopy(int index, ThemeDraft? draft = null, bool includePartner = false)
     {
         var theme = draft?.Snapshot() ?? Themes[index]!.DeepClone().AsObject();
         if (index < Themes.Count) theme["id"] = Themes[index]!["id"]!.GetValue<string>();
         var copy = SingleTheme(theme);
+        if (includePartner && ThemeLinks.Partner(theme, Themes) is { } other)
+        {
+            var partner = other.DeepClone().AsObject();
+            partner["pairedThemeId"] = theme["id"]!.ToString();
+            copy["themes"]!.AsArray().Add(partner);
+        }
         ThemeFile.Validate(copy);
         ThemeFile.NormalizeTheme(theme);
         return new CollectionSession { Document = copy, Path = Path };
@@ -90,6 +110,7 @@ internal sealed partial class CollectionSession(RecentCollection? recent = null)
 
     public void Remove(int index)
     {
+        ThemeLinks.ClearReferences(Themes, Themes[index]!["id"]!.ToString());
         Themes.RemoveAt(index);
         Dirty = true;
     }
@@ -111,9 +132,11 @@ internal sealed partial class CollectionSession(RecentCollection? recent = null)
     {
         var candidate = Document.DeepClone().AsObject();
         var items = candidate["themes"]!.AsArray();
+        string? previous = index < items.Count ? items[index]!["pairedThemeId"]?.ToString() : null;
         if (index == items.Count) items.Add(draft.DeepClone());
         else ThemeFile.ReplaceTheme(items, index, draft);
         ThemeFile.Validate(candidate);
+        ThemeLinks.Update(items, items[index]!.AsObject(), previous);
         ThemeFile.NormalizeTheme(items[index]!.AsObject());
         Dirty |= !JsonNode.DeepEquals(Document, candidate);
         Document = candidate;

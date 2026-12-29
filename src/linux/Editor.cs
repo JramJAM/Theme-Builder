@@ -14,6 +14,9 @@ internal sealed partial class MainWindow
     internal readonly AlbumPreview Preview = new();
     internal readonly Dictionary<string, Entry> Fields = new();
     internal readonly DropDown AppearanceField = DropDown.NewFromStrings(ThemeFields.Choices("appearance"));
+    internal readonly DropDown LinkField = DropDown.NewFromStrings([]);
+    private readonly Label linkLabel = Text("");
+    private ThemeLinkChoice[] linkChoices = [];
     internal readonly TextView Description = TextView.New();
     private readonly Dictionary<string, ToggleButton> samples = new();
     private readonly Dictionary<string, Label> swatchNames = new();
@@ -101,8 +104,21 @@ internal sealed partial class MainWindow
                 Change("appearance", options[AppearanceField.Selected]);
         };
         AddField(2, "appearance", AppearanceField);
-        AddField(3, "scrimOpacity");
-        detailFields.Attach(Text("0–1", "dim-label"), 2, 3, 1, 1);
+        linkLabel.MnemonicWidget = LinkField;
+        LinkField.Hexpand = true;
+        LinkField.OnNotify += (_, args) =>
+        {
+            if (loading || args.Pspec.GetName() != "selected" || LinkField.Selected >= linkChoices.Length) return;
+            var id = linkChoices[LinkField.Selected].Id;
+            if (ThemeLinks.Same(id, draft.LinkedId)) return;
+            draft.LinkedId = id;
+            editing = true;
+            Announce();
+        };
+        detailFields.Attach(linkLabel, 0, 3, 1, 1);
+        detailFields.Attach(LinkField, 1, 3, 2, 1);
+        AddField(4, "scrimOpacity");
+        detailFields.Attach(Text("0–1", "dim-label"), 2, 4, 1, 1);
         BuildRoles();
         SelectTab(0);
         Window.OnRealize += (_, _) => Window.GetSurface()!.OnLayout += (_, args) =>
@@ -235,6 +251,7 @@ internal sealed partial class MainWindow
     {
         if (loading || draft == null || draft[key] == value) return;
         draft[key] = value;
+        if (key == "appearance") RefreshLinks();
         if (samples.TryGetValue(key, out var sample))
         {
             sample.QueueDraw();
@@ -247,6 +264,20 @@ internal sealed partial class MainWindow
         editing = true;
         UpdateSample();
         Announce();
+    }
+
+    private void RefreshLinks()
+    {
+        linkChoices = draft.LinkChoices(Session);
+        linkLabel.SetText(draft.LinkLabel);
+        AccessibleName(LinkField, draft.LinkLabel);
+        LinkField.TooltipText = draft.LinkHelp(linkChoices.Length);
+        // Replacing the model selects the first item before we can restore the draft's link.
+        bool wasLoading = loading;
+        loading = true;
+        LinkField.Model = StringList.New([.. linkChoices.Select(choice => choice.Label)]);
+        LinkField.Selected = (uint)Array.FindIndex(linkChoices, choice => ThemeLinks.Same(choice.Id, draft.LinkedId));
+        loading = wasLoading;
     }
 
     private void Populate(JsonObject theme)
@@ -265,6 +296,7 @@ internal sealed partial class MainWindow
         }
         Description.Buffer!.Text = draft["description"];
         AppearanceField.Selected = (uint)Array.IndexOf(ThemeFields.Choices("appearance"), draft["appearance"]);
+        RefreshLinks();
         ChooseColor(current, false);
         RefreshRoles();
         SelectTab(0);

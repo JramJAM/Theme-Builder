@@ -14,6 +14,7 @@ namespace JAMThemeBuilder;
 public partial class MainWindow
 {
     private ThemeDraft draft = null!;
+    internal ComboBox LinkField { get; private set; } = null!;
     private TextBox nameField = null!;
     private readonly Dictionary<string, SolidColorBrush> colors = new();
     private readonly Dictionary<string, string> originals = new();
@@ -45,9 +46,36 @@ public partial class MainWindow
             VerticalContentAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Stretch
         };
         Labeled(Identity, "Theme appearance", appearance);
+        LinkField = new ComboBox
+        {
+            DisplayMemberPath = nameof(ThemeLinkChoice.Label), MinHeight = 25,
+            Padding = new Thickness(6, 1, 6, 1), FontSize = 13, VerticalContentAlignment = VerticalAlignment.Center
+        };
+        var linkLabel = Labeled(Identity, "", LinkField);
+        void RefreshLinks()
+        {
+            var choices = draft.LinkChoices(Session);
+            linkLabel.Text = draft.LinkLabel;
+            string help = draft.LinkHelp(choices.Length);
+            LinkField.ToolTip = help;
+            AutomationProperties.SetName(LinkField, linkLabel.Text);
+            AutomationProperties.SetHelpText(LinkField, help);
+            LinkField.ItemsSource = choices;
+            LinkField.SelectedIndex = Array.FindIndex(choices, c => ThemeLinks.Same(c.Id, draft.LinkedId));
+        }
+        RefreshLinks();
+        LinkField.SelectionChanged += (_, _) =>
+        {
+            if (LinkField.SelectedItem is not ThemeLinkChoice choice || ThemeLinks.Same(choice.Id, draft.LinkedId)) return;
+            draft.LinkedId = choice.Id;
+            Changed();
+        };
         appearance.SelectionChanged += (_, _) =>
         {
-            if (appearance.SelectedItem is string value) { draft["appearance"] = value.ToLowerInvariant(); Changed(); }
+            if (appearance.SelectedItem is not string value) return;
+            draft["appearance"] = value.ToLowerInvariant();
+            RefreshLinks();
+            Changed();
         };
         var dimming = Field(Identity, "scrimOpacity");
         const string guidance = "Enter a number from 0 (clear) to 1 (opaque). The default is " + ThemeFields.DefaultOpacity + ".";
@@ -78,10 +106,10 @@ public partial class MainWindow
         UpdateSample();
     }
 
-    private static void Labeled(Panel parent, string label, Control input)
+    private static TextBlock Labeled(Panel parent, string label, Control input)
     {
         var group = new Grid { Margin = new Thickness(1, 1, 9, 1) };
-        group.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(198) });
+        group.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(154) });
         group.ColumnDefinitions.Add(new ColumnDefinition());
         var text = new TextBlock { Text = label, FontSize = 12, Margin = new Thickness(0, 0, 5, 0),
             TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
@@ -93,6 +121,7 @@ public partial class MainWindow
         Grid.SetColumn(input, 1);
         group.Children.Add(input);
         parent.Children.Add(group);
+        return text;
     }
 
     private TextBox Field(Panel parent, string key)

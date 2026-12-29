@@ -308,16 +308,47 @@ internal static partial class Program
         Check(w.SwatchTitle.Text == "Primary action", "Discard must restore the role name");
     }
 
+    private static void TestLinks(MainWindow w, string? folder)
+    {
+        var original = w.Session.Document.DeepClone();
+        w.SelectTab(1);
+        Capture(w, folder, "linked");
+        Check(w.LinkField.IsVisible && w.LinkField.Items.Count == 2 && w.LinkField.SelectedIndex == 1 &&
+            w.LinkField.Text == "Strawberry Dark" && AutomationProperties.GetName(w.LinkField) == "Linked dark theme",
+            "Missing link selector or wrong opposite theme.");
+        w.LinkField.SelectedIndex = 0;
+        Check(w.Title.StartsWith('*') && JsonNode.DeepEquals(original, w.Session.Document), "Unlink escaped the draft.");
+        w.LinkField.SelectedIndex = 1;
+        Check(!w.Title.StartsWith('*'), "Restoring the original partner left unsaved changes.");
+        var appearance = w.Identity.Children.Cast<Grid>().SelectMany(row => row.Children.OfType<ComboBox>())
+            .Single(box => AutomationProperties.GetName(box) == "Theme appearance");
+        appearance.SelectedIndex = 1;
+        Check(w.LinkField.SelectedIndex == 0 && AutomationProperties.GetName(w.LinkField) == "Linked light theme",
+            "Appearance left a same-mode link.");
+        w.CancelEdit(w, new RoutedEventArgs());
+        Check(!w.Session.Dirty && w.LinkField.SelectedIndex == 1, "Cancel lost the existing partner.");
+        w.LinkField.SelectedIndex = 0;
+        w.ApplyEdit(w, new RoutedEventArgs());
+        Check(w.Session.Dirty && w.Session.Themes.Take(2).All(t => t!["pairedThemeId"] == null),
+            "Unlink left a reference.");
+        w.Themes.SelectedIndex = 1;
+        w.LinkField.SelectedIndex = 1;
+        w.ApplyEdit(w, new RoutedEventArgs());
+        Check(JsonNode.DeepEquals(original, w.Session.Document), "Re-link did not update both records.");
+    }
+
     private static void TestWindow(string input, string? folder)
     {
         var recent = new RecentCollection(Path.Combine(Path.GetDirectoryName(input)!, "settings"));
         var w = new MainWindow(recent) { ShowInTaskbar = false, ShowActivated = false,
             WindowStartupLocation = WindowStartupLocation.Manual, Left = -8000, Top = 0 };
         w.ShowCollection(null);
-        Capture(w, folder, "empty");
+        Capture(w, folder, "defaults");
         TestCorner(w);
+        TestLinks(w, folder);
+        w.Start(null);
         RunOnDispatcher(async () => await w.ImportFiles([input], _ => throw new Exception("Unexpected matches")));
-        Check(w.Session.Path == null && w.Session.Dirty && w.Themes.Items.Count == 22 && w.Workspace.IsVisible,
+        Check(w.Session.Path == null && w.Session.Dirty && w.Themes.Items.Count == 38 && w.Workspace.IsVisible,
             "Import into an unsaved collection failed");
         w.Start(input);
         Check(w.Status.Text == "", "Unexpected status on first load");
@@ -349,7 +380,7 @@ internal static partial class Program
         Check(!w.Session.Dirty && w.Themes.Items.Count == 22, "Cancel leaked");
         w.Create(w, new RoutedEventArgs());
         w.Inputs["name"].Text = "Sample variation";
-        Check(w.Tabs.Children.Count == 3 && w.Identity.Children.Count == 4 &&
+        Check(w.Tabs.Children.Count == 3 && w.Identity.Children.Count == 5 &&
             !new[] { "id", "sourceOrder", "hover", "pressed", "selected", "focus", "disabled" }.Any(w.Inputs.ContainsKey),
             "Unexpected editor fields or tabs");
         Check(w.Inputs["description"].Text == "" && w.Inputs["scrimOpacity"].Text == "0.48" &&
@@ -412,7 +443,8 @@ internal static partial class Program
         w.Height = 600;
         w.SelectTab(1);
         Capture(w, folder, "small");
-        Check(w.Inputs["scrimOpacity"].IsVisible && w.Inputs["scrimOpacity"].ActualWidth > 90,
+        Check(w.Inputs["scrimOpacity"].IsVisible && w.Inputs["scrimOpacity"].ActualWidth > 90 &&
+            w.LinkField.IsVisible && w.LinkField.ActualWidth > 90,
             "Dimming control is inaccessible in compact Details");
         w.Width = 700;
         w.Height = 490;

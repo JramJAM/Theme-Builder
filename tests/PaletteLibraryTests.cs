@@ -21,10 +21,88 @@ internal static class PaletteLibraryTests
         {
             ExerciseDefaults(dir.FullName);
             ExercisePairs(dir.FullName);
+            ExerciseEditorLinks(dir.FullName);
             Exercise(dir.FullName);
             ExerciseThemeCopies(dir.FullName);
         }
         finally { dir.Delete(true); }
+    }
+
+    private static void ExerciseEditorLinks(string directory)
+    {
+        var settings = new RecentCollection(Path.Combine(directory, "editor-links"));
+        var session = new CollectionSession(settings);
+        var bundled = File.ReadAllBytes(PaletteLibrary.DefaultPath);
+        session.Open(PaletteLibrary.DefaultPath);
+        Check(session.ShowingDefaults && session.Path == null && !session.Dirty && settings.StartupPath(null) == null,
+            "Bundled examples became a personal file.");
+        ThemeDraft Edit(int i) => new(session.Themes[i]!.DeepClone().AsObject());
+        var unlinked = Edit(0);
+        unlinked.LinkedId = null;
+        unlinked.Apply(session, 0);
+        var library = new PaletteLibrary(settings);
+        library.Apply(session.ThemeCopy(0, includePartner: true));
+        library = new PaletteLibrary(settings);
+        library.ToggleAppearance(false, false);
+        Check(library.Selected == null && library.Mode == AppAppearance.Dark &&
+            library.Themes.Take(2).All(t => t.PairedThemeId == null), "An explicit unlink was undone by startup.");
+        try { session.Save(PaletteLibrary.DefaultPath, bundled); throw new Exception("Saved over defaults."); }
+        catch (IOException) { }
+        try { session.Export(PaletteLibrary.DefaultPath, 0, bundled); throw new Exception("Exported over defaults."); }
+        catch (IOException) { }
+        string personal = Path.Combine(directory, "personal.json");
+        session.Save(personal);
+        Check(!session.ShowingDefaults && settings.StartupPath(null) == personal && !session.Dirty &&
+            File.ReadAllBytes(PaletteLibrary.DefaultPath).SequenceEqual(bundled), "Saving a copy changed the defaults.");
+        session.Open(PaletteLibrary.DefaultPath);
+        Check(settings.StartupPath(null) == personal, "Viewing bundled themes replaced the user's last collection.");
+
+        session = new CollectionSession();
+        session.Merge(PaletteSamples.Create(), false);
+        session.Themes[3]!["name"] = "Midnight";
+        var light = Edit(0);
+        var options = light.LinkChoices(session);
+        Check(options.Length == 4 && options[0].Id == null && options[1].Label != options[2].Label,
+            "Duplicate names or wrong appearance choices.");
+        light.LinkedId = options[1].Id;
+        var snapshot = session.ThemeCopy(0, light, includePartner: true);
+        Check(snapshot.Themes.Count == 2 && session.ThemeCopy(0, light).Themes.Count == 1 &&
+            session.Themes[1]!["pairedThemeId"] == null, "Pair snapshot changed the working file or single export.");
+        library.Apply(snapshot);
+        library.ToggleAppearance(false, false);
+        Check(library.Selected?.Id == "sample-2", "Applying a linked draft did not install its partner.");
+        light.Apply(session, 0);
+        var other = Edit(2);
+        Check(!other.LinkChoices(session).Any(c => c.Id == "sample-2"), "Offered an already linked theme.");
+        other.LinkedId = "sample-2";
+        var before = session.Document.DeepClone();
+        try { other.Apply(session, 2); throw new Exception("Allowed an occupied partner."); }
+        catch (InvalidDataException) { }
+        Check(JsonNode.DeepEquals(before, session.Document), "Failed link partially changed the collection.");
+        light.LinkedId = "sample-4";
+        light.Apply(session, 0);
+        session.Save(Path.Combine(directory, "linked.json"));
+        session.Open(session.Path!);
+        Check(Edit(0).LinkedId == "sample-4" && Edit(1).LinkedId == null && Edit(3).LinkedId == "sample-1",
+            "Changing partners left a stale link or did not survive reopening.");
+        var single = session.ThemeCopy(0);
+        var isolated = new ThemeDraft(single.Themes[0]!.DeepClone().AsObject()) { ["name"] = "Renamed" };
+        Check(isolated.LinkChoices(single).Last() == new ThemeLinkChoice("sample-4", "Partner unavailable"),
+            "A missing partner was shown as unlinked.");
+        isolated.Apply(single, 0);
+        Check(single.Themes[0]!["pairedThemeId"]?.ToString() == "sample-4", "Renaming dropped an external link.");
+        isolated.LinkedId = null;
+        isolated.Apply(single, 0);
+        Check(single.Themes[0]!["pairedThemeId"] == null, "Could not unlink an external partner.");
+        var dark = Edit(3);
+        dark["appearance"] = "light";
+        dark.Apply(session, 3);
+        Check(Edit(0).LinkedId == null && Edit(3).LinkedId == null, "Changing appearance left a same-mode pair.");
+        var fresh = new ThemeDraft(session.Create(1)) { LinkedId = "sample-1" };
+        fresh.Apply(session, session.Themes.Count);
+        Check(Edit(0).LinkedId == fresh["id"], "Linking a variation lost its new ID.");
+        session.Remove(session.Themes.Count - 1);
+        Check(Edit(0).LinkedId == null, "Removing a theme left a stale partner.");
     }
 
     private static void ExercisePairs(string directory)
@@ -161,7 +239,8 @@ internal static class PaletteLibraryTests
 
     // Exercise the empty library after the user has removed every default.
     private static void StartEmpty(RecentCollection settings) =>
-        settings.SavePalettes(new JsonObject { ["themes"] = new JsonArray(), ["jamDefaultThemes"] = true }, null);
+        settings.SavePalettes(new JsonObject { ["themes"] = new JsonArray(), ["jamDefaultThemes"] = true,
+            ["jamThemeLinks"] = true }, null);
 
     private static void ExerciseThemeCopies(string directory)
     {
@@ -188,7 +267,7 @@ internal static class PaletteLibraryTests
             ["author"] = "Collection only", ["themes"] = new JsonArray(expected.DeepClone())
         });
         StorageTests.CheckCurrentFile(settings.PalettePath, new JsonObject
-            { ["themes"] = new JsonArray(expected.DeepClone()), ["jamDefaultThemes"] = true });
+            { ["themes"] = new JsonArray(expected.DeepClone()), ["jamDefaultThemes"] = true, ["jamThemeLinks"] = true });
         Check(JsonNode.DeepEquals(edited, expected) && draft.HasChanges(session, 1), "Copy changed or committed the draft.");
         try { copy.Export(source, 0, bytes); throw new Exception("Copy overwrote the working file."); }
         catch (IOException) { }
@@ -264,6 +343,7 @@ internal static class PaletteLibraryTests
         Check(library.Import(all).Contains("Skipped 22"), "Repeat import added duplicates.");
         fixture.Remove("author");
         fixture["jamDefaultThemes"] = true;
+        fixture["jamThemeLinks"] = true;
         StorageTests.CheckCurrentFile(settings.PalettePath, fixture);
         string Swatch(string key) => first["swatches"]![key]!.ToString();
         var expectedIds = fixture["themes"]!.AsArray().Select(t => t!["id"]!.ToString());

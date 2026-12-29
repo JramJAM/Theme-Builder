@@ -100,6 +100,23 @@ internal sealed class ThemeDraft
         colors = ThemeFile.Swatches.ToDictionary(key => key, key => theme["swatches"]![key]!.ToString());
     }
 
+    internal string? LinkedId
+    {
+        get => theme["pairedThemeId"]?.ToString();
+        set
+        {
+            if (value == null) theme.Remove("pairedThemeId");
+            else theme["pairedThemeId"] = value;
+        }
+    }
+
+    internal ThemeLinkChoice[] LinkChoices(CollectionSession session) => ThemeLinks.Choices(theme, session.Themes);
+    private string Opposite => this["appearance"] == "light" ? "dark" : "light";
+    internal string LinkLabel => $"Linked {Opposite} theme";
+    internal string LinkHelp(int count) => count == 1
+        ? $"Create or import a {Opposite} theme, or unlink an existing one to make it available here."
+        : $"Choose a {Opposite} theme in this collection or select Unlinked to remove the link. Apply updates both themes.";
+
     private JsonObject Section(string key)
     {
         if (colors.ContainsKey(key)) return theme["swatches"]!.AsObject();
@@ -112,6 +129,7 @@ internal sealed class ThemeDraft
         get => Section(key)[key]?.ToString() ?? (key == "scrimOpacity" ? ThemeFields.DefaultOpacity : "");
         set
         {
+            if (key == "appearance" && value != this[key]) LinkedId = null;
             Section(key)[key] = key switch
             {
                 "scrimOpacity" => ThemeFields.Opacity(value),

@@ -21,7 +21,7 @@ public partial class MainWindow
     {
         var menu = new ContextMenu();
         var apply = new MenuItem { Header = "Apply to Theme Builder",
-            ToolTip = "Add or update a copy in Color themes and use it now." };
+            ToolTip = "Add or update this theme and its linked partner in Color themes. Use this theme now." };
         var export = new MenuItem { Header = "Export theme…" };
         menu.Items.Add(apply);
         menu.Items.Add(export);
@@ -40,11 +40,11 @@ public partial class MainWindow
                 (!useDraft || draft.ValidationWarning == null);
         };
 
-        CollectionSession Copy() => Session.ThemeCopy(target, useDraft ? draft : null);
+        CollectionSession Copy(bool includePartner = false) => Session.ThemeCopy(target, useDraft ? draft : null, includePartner);
         apply.Click += (_, _) =>
         {
             if (transfer != null || !apply.IsEnabled) return;
-            if (Attempt(() => Palettes.Apply(Copy()), StatusAction.Appearance))
+            if (Attempt(() => Palettes.Apply(Copy(includePartner: true)), StatusAction.Appearance))
                 feedback.Completed(SystemParameters.HighContrast ?
                     "Theme selected. High contrast takes priority." : $"Applied {Palettes.CurrentName}",
                     StatusAction.Appearance);
