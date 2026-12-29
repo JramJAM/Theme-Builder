@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-MIT-Plus-Commons-Clause-1.0
 using System;
 using System.IO;
+using System.Linq;
 using System.Text.Json.Nodes;
 
 namespace JAMThemeBuilder;
@@ -60,13 +61,16 @@ internal static class SessionTests
             ThemeFields.Words("scrimOpacity") == "Dialog background dimming" &&
             ThemeFields.Opacity("0.25").GetValue<double>() == 0.25 &&
             ThemeFields.Opacity("1e").GetValue<string>() == "1e", "Editor conversion failed");
+        foreach (var (index, key) in ThemeFile.Swatches.Index())
+            Check(key == $"s{index + 1}" && ThemeFields.Words(key) == $"Color {index + 1}",
+                "Color labels must leave the serialized swatch keys intact");
         var editor = new ThemeDraft(draft);
         foreach (string role in ThemeFile.Roles)
             Check(editor.RoleHex(role) == draft["swatches"]![editor[role]]!.ToString(), "Preview color mismatch");
         editor["s5"] = "#AA1122";
         editor["s5"] = "#1234";
         editor["surface"] = "s5";
-        Check(editor.RoleHex("surface") == "#AA1122" && editor.ColorWarning?.Contains("s5") == true,
+        Check(editor.RoleHex("surface") == "#AA1122" && editor.ColorWarning?.StartsWith("Color 5") == true,
             "Reassigned role lost the swatch's last valid color");
         editor.PreviewColor("s5", "#335577");
         Check(editor.RoleHex("surface") == "#335577" && editor["s5"] == "#1234", "Picker changed draft");

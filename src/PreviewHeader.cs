@@ -12,7 +12,7 @@ namespace JAMThemeBuilder;
 // fonts and buttons so the controls can wrap before any values get clipped.
 public sealed class PreviewHeader : Panel
 {
-    private const double Gap = 10, LineGap = 5;
+    private const double LineGap = 5;
     private readonly Rect[] positions = new Rect[4];
 
     protected override Size MeasureOverride(Size available)
@@ -27,13 +27,15 @@ public sealed class PreviewHeader : Panel
         action.Measure(limit);
         double actionLeft = width - action.DesiredSize.Width;
         bool compact = width < (caption == null ? 390 : 730);
+        // Leave room for device-pixel rounding at compact display scales.
+        double gap = compact ? 8 : 10;
         if (states is Border { Child: WrapPanel buttons })
             foreach (ButtonBase button in buttons.Children)
                 button.Padding = compact ? new Thickness(3, 2, 3, 2) : new Thickness(7, 2, 7, 2);
-        states.Measure(new Size(Math.Max(0, actionLeft - Gap), limit.Height));
-        double statesLeft = actionLeft - states.DesiredSize.Width - Gap;
+        states.Measure(new Size(Math.Max(0, actionLeft - gap), limit.Height));
+        double statesLeft = actionLeft - states.DesiredSize.Width - gap;
         double captionWidth = caption?.DesiredSize.Width ?? 0;
-        double space = statesLeft - Gap - (caption == null ? 0 : captionWidth + Gap);
+        double space = statesLeft - gap - (caption == null ? 0 : captionWidth + gap);
         if (contrast.Child is WrapPanel readings)
         {
             // Stack each label above its ratio as a unit at compact widths.
@@ -47,7 +49,7 @@ public sealed class PreviewHeader : Panel
         }
         contrast.Measure(limit);
         double leftHeight = contrast.DesiredSize.Height;
-        double captionLeft = contrast.DesiredSize.Width + Gap;
+        double captionLeft = contrast.DesiredSize.Width + gap;
         bool wrapCaption = caption != null && captionLeft + captionWidth > width;
         if (wrapCaption) leftHeight += LineGap + caption!.DesiredSize.Height;
         else leftHeight = Math.Max(leftHeight, caption?.DesiredSize.Height ?? 0);

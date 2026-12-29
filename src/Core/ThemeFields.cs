@@ -18,7 +18,7 @@ internal static class ThemeFields
     internal static string Words(string key) => key switch
     {
         "scrimOpacity" => "Dialog background dimming",
-        _ when ThemeFile.Swatches.Contains(key) => key,
+        _ when ThemeFile.Swatches.Contains(key) => $"Color {key[1..]}",
         _ => char.ToUpperInvariant(key[0]) + Regex.Replace(key[1..], "[A-Z]", m => " " + m.Value.ToLowerInvariant())
     };
 
@@ -89,7 +89,7 @@ internal sealed class ThemeDraft
         ThemeFile.ValidOpacity(theme) ? null : "Enter dialog background dimming from 0 to 1.");
 
     internal string? ColorWarning => ThemeFile.Swatches.FirstOrDefault(key => !ThemeFields.IsHex(this[key]))
-        is string bad ? $"Enter a six-digit hex color for {bad}, such as #2266CC." : null;
+        is string bad ? $"{ThemeFields.Words(bad)} needs a six-digit hex value, such as #2266CC." : null;
 
     // Keep the last valid color per swatch, even when a role changes during typing.
     // The modal picker can temporarily replace that color without changing the draft.

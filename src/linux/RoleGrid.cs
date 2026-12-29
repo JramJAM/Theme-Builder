@@ -7,12 +7,12 @@ namespace JAMThemeBuilder;
 
 internal sealed partial class MainWindow
 {
-    private readonly Box assignments = Column(5);
+    private readonly Box assignments = Column(5), roleGroups = Row(16);
     internal readonly Entry RoleSearch = Search("Find a role");
-    internal readonly DropDown RoleFilter = DropDown.NewFromStrings(["All colors", .. ThemeFile.Swatches]);
+    internal readonly DropDown RoleFilter = DropDown.NewFromStrings(["All colors", .. ThemeFile.Swatches.Select(ThemeFields.Words)]);
     internal readonly Dictionary<string, Box> RoleRows = [];
     internal readonly Dictionary<(string Role, string Swatch), ToggleButton> Cells = [];
-    private readonly List<Label> roleLabels = [];
+    private readonly List<(string Key, Label Number, DrawingArea Square)> roleHeaders = [];
     private readonly List<Box> roleColumns = [];
     private readonly List<(Box Row, string[] Roles)> legends = [];
     private readonly Label matches = Text("", "dim-label"), none = Text("No matching roles. Clear the filters to see all 40.");
@@ -28,6 +28,7 @@ internal sealed partial class MainWindow
         tools.Append(Text("", null, true));
         tools.Append(RoleSearch);
         tools.Append(RoleFilter);
+        AccessibleName(RoleFilter, "Filter roles by color");
         tools.Append(clearRoles);
         clearRoles.OnClicked += (_, _) =>
         {
@@ -40,27 +41,38 @@ internal sealed partial class MainWindow
             if (args.Pspec.GetName() == "selected") FilterRoles();
         };
 
-        var columns = Row(16);
-        columns.Homogeneous = true;
-        columns.AddCssClass("compact");
+        roleGroups.AddCssClass("compact");
+        // Keep headers aligned to their cells even with a larger desktop font.
+        var cellWidth = SizeGroup.New(SizeGroupMode.Horizontal);
         foreach (var groups in EditorLayout.Columns)
         {
             var column = Column(1);
             column.Homogeneous = true;
             column.Valign = Align.Fill;
-            columns.Append(column);
+            roleGroups.Append(column);
             roleColumns.Add(column);
             foreach (var (caption, roles) in groups)
             {
                 var heading = Row(3);
                 heading.Append(Text(caption, "role-heading", true));
-                foreach (var key in ThemeFile.Swatches)
+                foreach (var (index, key) in ThemeFile.Swatches.Index())
                 {
-                    var label = Text(key, "dim-label");
-                    label.Xalign = .5f;
-                    label.WidthRequest = 27;
-                    heading.Append(label);
-                    roleLabels.Add(label);
+                    var header = Row(2);
+                    var square = Chip(() => draft.Color(key), 0);
+                    square.Hexpand = false;
+                    square.Valign = Align.Center;
+                    square.AddCssClass("role-square");
+                    var number = Text((index + 1).ToString());
+                    header.Append(square);
+                    header.Append(number);
+                    header.Halign = Align.Center;
+                    var slot = Row(0);
+                    slot.Hexpand = false;
+                    header.Hexpand = true;
+                    slot.Append(header);
+                    cellWidth.AddWidget(slot);
+                    heading.Append(slot);
+                    roleHeaders.Add((key, number, square));
                 }
                 legends.Add((heading, roles));
                 column.Append(heading);
@@ -71,15 +83,20 @@ internal sealed partial class MainWindow
                     var label = Text(name, null, true);
                     label.TooltipText = name;
                     row.Append(label);
-                    foreach (var key in ThemeFile.Swatches) row.Append(Cell(role, key));
+                    foreach (var key in ThemeFile.Swatches)
+                    {
+                        var cell = Cell(role, key);
+                        cellWidth.AddWidget(cell);
+                        row.Append(cell);
+                    }
                     column.Append(row);
                 }
             }
         }
         assignments.Append(none);
-        var scroll = Scroll(columns);
+        var scroll = Scroll(roleGroups);
         scroll.MinContentHeight = 160;
-        columns.Vexpand = true;
+        roleGroups.Vexpand = true;
         assignments.Append(scroll);
     }
 
@@ -134,21 +151,38 @@ internal sealed partial class MainWindow
 
     private void RefreshCells(string? swatch)
     {
+        foreach (var (key, number, square) in roleHeaders)
+        {
+            if (swatch != null && swatch != key) continue;
+            var description = $"{ThemeFields.Words(key)} · {draft.Color(key)}";
+            number.GetParent()!.TooltipText = description;
+            AccessibleName(number, description);
+            square.QueueDraw();
+        }
         foreach (var ((role, key), cell) in Cells)
         {
             if (swatch != null && swatch != key) continue;
-            cell.TooltipText = $"{ThemeFields.Words(role)} · {key} · {draft.Color(key)}";
+            cell.TooltipText = $"{ThemeFields.Words(role)} · {ThemeFields.Words(key)} · {draft.Color(key)}";
+            AccessibleName(cell, cell.TooltipText);
             cell.Child!.QueueDraw();
+        }
+    }
+
+    private void RefreshUsages()
+    {
+        foreach (var (key, button) in usages)
+        {
+            var n = ThemeFile.Roles.Count(role => draft[role] == key);
+            var count = n == 1 ? "1 role" : $"{n} roles";
+            button.Label = compactPicker || PreviewWindow != null ? $"{n} ›" : $"{count} ›";
+            button.TooltipText = $"Find {count} assigned to {ThemeFields.Words(key)}";
+            AccessibleName(button, button.TooltipText);
         }
     }
 
     private void RefreshRoles()
     {
-        foreach (var (key, button) in usages)
-        {
-            var n = ThemeFile.Roles.Count(role => draft[role] == key);
-            button.Label = n == 1 ? "1 role ›" : $"{n} roles ›";
-        }
+        RefreshUsages();
         foreach (var ((role, key), cell) in Cells)
         {
             cell.Active = draft[role] == key;

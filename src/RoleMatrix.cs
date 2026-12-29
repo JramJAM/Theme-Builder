@@ -46,7 +46,18 @@ public partial class MainWindow
 
     private void BuildMatrix()
     {
-        foreach (var key in ThemeFile.Swatches) ticks[key] = new SolidColorBrush();
+        Palette.SizeChanged += (_, e) =>
+        {
+            if ((e.PreviousSize.Width < 530) != (e.NewSize.Width < 530)) UpdateUsage();
+        };
+        // Reuse each live brush for the palette, role cells and column headings.
+        RoleFilter.Items.Add(new ComboBoxItem { Content = "All colors" });
+        foreach (var key in ThemeFile.Swatches)
+        {
+            colors[key] = new SolidColorBrush();
+            ticks[key] = new SolidColorBrush();
+            RoleFilter.Items.Add(new ComboBoxItem { Content = ThemeFields.Words(key), Tag = key });
+        }
         foreach (var column in EditorLayout.Columns)
         {
             var stack = new UniformGrid { Columns = 1, Rows = 16 };
@@ -59,10 +70,19 @@ public partial class MainWindow
                 int index = 1;
                 foreach (var slot in ThemeFile.Swatches)
                 {
-                    var text = new TextBlock { Text = slot, FontSize = 11, VerticalAlignment = VerticalAlignment.Center,
-                        HorizontalAlignment = HorizontalAlignment.Center };
-                    Grid.SetColumn(text, index++);
-                    header.Children.Add(text);
+                    var heading = new StackPanel { Orientation = Orientation.Horizontal,
+                        VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
+                        ToolTip = ThemeFields.Words(slot) };
+                    heading.ToolTipOpening += (_, _) => heading.ToolTip = $"{ThemeFields.Words(slot)} · {draft.Color(slot)}";
+                    var square = new Border { Width = 10, Height = 10, CornerRadius = new CornerRadius(1),
+                        Background = colors[slot], BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 2, 0) };
+                    square.SetResourceReference(Border.BorderBrushProperty, "TextFillColorSecondaryBrush");
+                    var number = new TextBlock { Text = slot[1..], FontSize = 11, FontWeight = FontWeights.SemiBold };
+                    AutomationProperties.SetName(number, ThemeFields.Words(slot));
+                    heading.Children.Add(square);
+                    heading.Children.Add(number);
+                    Grid.SetColumn(heading, index++);
+                    header.Children.Add(heading);
                 }
                 foreach (var key in keys)
                 {
@@ -74,7 +94,7 @@ public partial class MainWindow
                         var check = new TextBlock { FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 10,
                             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
                             Foreground = ticks[slot], Text = "\uE73E" };
-                        var chip = new Border { CornerRadius = new CornerRadius(2), MaxWidth = 25, MaxHeight = 18,
+                        var chip = new Border { Background = colors[slot], CornerRadius = new CornerRadius(2), MaxWidth = 25, MaxHeight = 18,
                             BorderThickness = new Thickness(1), Child = check };
                         chip.SetResourceReference(Border.BorderBrushProperty, "ControlStrokeColorDefaultBrush");
                         var cell = Cells[(key, slot)] = new Button { Content = chip, Style = (Style)FindResource("Chip"),
@@ -88,7 +108,6 @@ public partial class MainWindow
                 }
             }
         }
-        RoleFilter.ItemsSource = new[] { "All colors" }.Concat(ThemeFile.Swatches);
         RoleFilter.SelectedIndex = 0;
     }
 
@@ -132,23 +151,32 @@ public partial class MainWindow
             ? System.Windows.Media.Colors.Black : System.Windows.Media.Colors.White;
     }
 
+    private void UpdateUsage()
+    {
+        foreach (var (slot, button) in usage)
+        {
+            int count = ThemeFile.Roles.Count(key => draft[key] == slot);
+            string summary = count == 1 ? "1 role" : $"{count} roles";
+            button.Content = Palette.ActualWidth < 530 ? $"{count} ›" : $"{summary} ›";
+            button.ToolTip = $"Show {summary} using {ThemeFields.Words(slot)}";
+            AutomationProperties.SetName(button, (string)button.ToolTip);
+        }
+    }
+
     private void UpdateAssignments()
     {
+        UpdateUsage();
         foreach (var slot in ThemeFile.Swatches)
         {
             UpdateCellContrast(slot);
-            int count = ThemeFile.Roles.Count(key => draft[key] == slot);
-            usage[slot].Content = $"{count} role{(count == 1 ? "" : "s")} ›";
-            AutomationProperties.SetName(usage[slot], $"Show {count} roles using {slot}");
             foreach (var key in ThemeFile.Roles)
             {
                 bool assigned = draft[key] == slot;
                 var button = Cells[(key, slot)];
                 var chip = (Border)button.Content;
-                chip.Background = colors[slot];
                 chip.Opacity = assigned ? 1 : .33;
                 chip.Child.Visibility = assigned ? Visibility.Visible : Visibility.Hidden;
-                string name = $"{ThemeFields.Words(key)} · {slot}" + (assigned ? " (assigned)" : "");
+                string name = $"{ThemeFields.Words(key)} · {ThemeFields.Words(slot)}" + (assigned ? " (assigned)" : "");
                 button.ToolTip = name;
                 AutomationProperties.SetName(button, name);
             }
@@ -166,7 +194,7 @@ public partial class MainWindow
     {
         if (draft == null) return;
         string query = FindRole.Text.Trim();
-        string? slot = RoleFilter.SelectedIndex > 0 ? RoleFilter.SelectedItem as string : null;
+        string? slot = RoleFilter.SelectedValue as string;
         RoleHint.Visibility = VisibleWhen(FindRole.Text.Length == 0);
         ClearFilter.Visibility = VisibleWhen(query != "" || slot != null);
         var shown = new List<string>();

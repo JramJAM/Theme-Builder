@@ -112,8 +112,8 @@ internal sealed class ColorPicker
 
     internal void SetColor(string key, string initial, string value)
     {
-        slot.SetText($"{key} color");
-        compactSlot.SetText(key);
+        slot.SetText(ThemeFields.Words(key));
+        compactSlot.SetText(ThemeFields.Words(key));
         original = initial;
         if (!updating && RgbColor.TryParse(value, out var rgb))
         {

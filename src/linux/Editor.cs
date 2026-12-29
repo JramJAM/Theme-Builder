@@ -117,7 +117,8 @@ internal sealed partial class MainWindow
         {
             var group = Column(4);
             var row = Row(2);
-            row.Append(Text(key, "heading"));
+            var name = ThemeFields.Words(key);
+            row.Append(Text(name, "heading"));
             row.Append(Text("", null, true));
             row.Spacing = 0;
             var usage = usages[key] = Command("", () =>
@@ -127,7 +128,7 @@ internal sealed partial class MainWindow
                 RoleFilter.Selected = RoleFilter.Selected == index && (PreviewWindow != null || Tab == 2) ? 0 : index;
                 if (PreviewWindow == null) SelectTab(2);
                 RoleSearch.GrabFocus();
-            }, $"Find roles assigned to {key}");
+            });
             usage.AddCssClass("flat");
             usage.AddCssClass("usage");
             row.Append(usage);
@@ -135,7 +136,8 @@ internal sealed partial class MainWindow
             var button = samples[key] = ToggleButton.New();
             if (first == null) first = button;
             else button.Group = first;
-            button.TooltipText = $"Choose color for {key}";
+            button.TooltipText = $"Choose {name}";
+            AccessibleName(button, button.TooltipText);
             button.AddCssClass("swatch");
             button.Child = Chip(() => draft.Color(key), 30);
             button.Vexpand = true;
@@ -143,7 +145,8 @@ internal sealed partial class MainWindow
             group.Append(button);
             var entry = Field(key);
             entry.AddCssClass("monospace");
-            entry.TooltipText = $"{key} hex color (#RRGGBB)";
+            entry.TooltipText = $"{name} hex value (#RRGGBB)";
+            AccessibleName(entry, entry.TooltipText);
             var focus = EventControllerFocus.New();
             focus.OnEnter += (_, _) => ChooseColor(key, false);
             entry.AddController(focus);
@@ -179,8 +182,10 @@ internal sealed partial class MainWindow
         workspace.Spacing = full ? 6 : 8;
         sidebar.WidthRequest = narrow ? 164 : full ? 200 : 220;
         properties.Spacing = narrow ? 5 : 10;
-        foreach (var cell in Cells.Values) cell.WidthRequest = narrow ? 19 : 27;
-        foreach (var label in roleLabels) label.WidthRequest = narrow ? 19 : 27;
+        if (draft != null) RefreshUsages();
+        roleGroups.SetOrientation(compactPicker ? Orientation.Vertical : Orientation.Horizontal);
+        roleGroups.Homogeneous = !compactPicker;
+        foreach (var cell in Cells.Values) cell.WidthRequest = narrow && !compactPicker ? 19 : 27;
         if (narrow) Window.AddCssClass("narrow");
         else Window.RemoveCssClass("narrow");
         swatches.HeightRequest = full ? 88 : 110;

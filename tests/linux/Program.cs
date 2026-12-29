@@ -373,10 +373,12 @@ internal static partial class Program
             "Sidebar selection guidance should be available on demand.");
         await CheckPreview(w, captures, "docked-compact", 700, false);
         Check(w.Picker.Hue.GetWidth() >= 100 && w.Picker.Summary.GetMapped(), "Compact picker is squeezed.");
+        await TestSwatches(w, captures);
         await CheckPreview(w, captures, "collection", 1130, true);
         await CheckPreview(w, captures, "docked-wide", 1260, true);
         w.SelectTab(2);
         await Inspect(w.Window, captures, "roles");
+        CheckRoleHeaders(w, "#236BB5");
         w.RoleSearch.SetText("App background");
         w.RoleFilter.Selected = 5;
         Check(w.RoleRows.Values.Count(row => row.Visible) == 1, "Role filters failed.");
@@ -406,6 +408,7 @@ internal static partial class Program
         var dock = await CheckPreview(w, captures, "detached", 880, true);
         Check(preview.Title == "Fjord (Light theme) — Live preview — JAM Theme Builder", "Missing preview title.");
         await Inspect(w.Window, captures, "editor");
+        CheckRoleHeaders(w, color);
         Check(w.Fields["name"].GetMapped() && w.Fields["scrimOpacity"].GetMapped() && w.Picker.Widget.GetMapped()
             && w.RoleRows["inputText"].GetMapped(), "Detached editor hid tools.");
         w.PopOut();
@@ -456,6 +459,9 @@ internal static partial class Program
         Check(w.Selection().SequenceEqual([0]), "Hidden selections survived the search.");
         w.ThemeSearch.SetText("Test Theme 1");
         Check(w.Selection().SequenceEqual([1]), "First visible search match was not selected.");
+        w.SelectTab(2);
+        CheckRoleHeaders(w, w.Session.Themes[1]!["swatches"]!["s3"]!.ToString());
+        w.SelectTab(0);
         w.ThemeSearch.SetText("");
         w.Themes.SelectRow(w.Themes.GetRowAtIndex(0)!);
         var output = Directory.CreateDirectory(Path.Combine(dir, "copies")).FullName;

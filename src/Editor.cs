@@ -118,32 +118,35 @@ public partial class MainWindow
         var group = new DockPanel { Margin = new Thickness(1, 0, 1, 0) };
         Palette.Children.Add(group);
         string hex = originals[key] = draft[key];
-        var brush = colors[key] = BrushFor(hex);
+        var brush = colors[key];
+        brush.Color = BrushFor(hex).Color;
+        string label = ThemeFields.Words(key);
         var title = new DockPanel { Margin = new Thickness(4, 0, 2, 0) };
         DockPanel.SetDock(title, Dock.Top);
         group.Children.Add(title);
         var roles = usage[key] = new Button { Padding = new Thickness(1, 0, 1, 0), Margin = new Thickness(0),
             MinHeight = 19, FontSize = 11, Background = Brushes.Transparent, BorderThickness = new Thickness(0),
-            HorizontalAlignment = HorizontalAlignment.Right, ToolTip = $"Show roles assigned to {key}" };
+            HorizontalAlignment = HorizontalAlignment.Right };
         DockPanel.SetDock(roles, Dock.Right);
         title.Children.Add(roles);
-        title.Children.Add(new TextBlock { Text = key, FontWeight = FontWeights.SemiBold, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+        title.Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.SemiBold, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
         roles.Click += (_, _) =>
         {
             SelectTab(2);
             FindRole.Clear();
-            RoleFilter.SelectedItem = RoleFilter.SelectedItem as string == key ? "All colors" : key;
+            if (RoleFilter.SelectedValue as string == key) RoleFilter.SelectedIndex = 0;
+            else RoleFilter.SelectedValue = key;
         };
         var box = Inputs[key] = new TextBox { Text = hex, FontFamily = new FontFamily("Consolas"), FontSize = 12,
             VerticalContentAlignment = VerticalAlignment.Center, MinWidth = 0, Margin = new Thickness(3, 0, 3, 0),
             Padding = new Thickness(4, 1, 1, 1), MinHeight = 25, ToolTip = "Enter #RRGGBB" };
-        AutomationProperties.SetName(box, $"{key} hex color");
+        AutomationProperties.SetName(box, $"{label} hex color");
         DockPanel.SetDock(box, Dock.Bottom);
         group.Children.Add(box);
         var sample = chips[key] = new Border { CornerRadius = new CornerRadius(4), Background = brush };
         var button = new Button { Style = (Style)FindResource("Chip"), Content = sample,
-            ToolTip = $"Choose color for {key}", HorizontalAlignment = HorizontalAlignment.Stretch };
-        AutomationProperties.SetName(button, $"Choose color for {key}");
+            ToolTip = $"Edit {label}", HorizontalAlignment = HorizontalAlignment.Stretch };
+        AutomationProperties.SetName(button, $"Edit {label}");
         group.Children.Add(button);
         box.GotKeyboardFocus += (_, _) => SelectColor(key);
         box.TextChanged += (_, _) =>
@@ -177,7 +180,7 @@ public partial class MainWindow
 
     private void UpdateCompare()
     {
-        SwatchTitle.Text = selectedColor + " color";
+        SwatchTitle.Text = ThemeFields.Words(selectedColor);
         BeforeChip.Background = BrushFor(originals[selectedColor]);
         AfterChip.Background = colors[selectedColor];
         BeforeChip.ToolTip = BeforeValue.Text = originals[selectedColor];

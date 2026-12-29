@@ -84,6 +84,8 @@ internal static class Controls
             .builder .swatch:checked { outline: 2px solid mix(@theme_selected_bg_color, @theme_fg_color, 0.35); outline-offset: -1px; }
             .builder .swatch:focus-visible { outline-offset: 1px; }
             .builder .role-cell { min-height: 18px; min-width: 24px; padding: 0; border-radius: 4px; }
+            .builder .role-square { min-width: 12px; min-height: 12px; outline: 1px solid #808080; outline-offset: -1px; }
+            .builder.narrow .role-square { min-width: 10px; min-height: 10px; }
             .builder .compact { font-size: .92em; }
             .builder.narrow .compact { font-size: .86em; }
             .builder.narrow .role-cell { min-width: 17px; }

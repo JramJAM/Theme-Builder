@@ -248,7 +248,7 @@
         <Border DockPanel.Dock="Top" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" Padding="0,4">
          <DockPanel>
           <Button DockPanel.Dock="Right" x:Name="ClearFilter" Content="Clear" Click="ClearRoles" Visibility="Collapsed"/>
-          <ComboBox DockPanel.Dock="Right" x:Name="RoleFilter" SelectionChanged="FilterChanged" MinWidth="98" MinHeight="27" Padding="7,2" FontSize="12" AutomationProperties.Name="Filter roles by swatch"/>
+          <ComboBox DockPanel.Dock="Right" x:Name="RoleFilter" SelectionChanged="FilterChanged" MinWidth="98" MinHeight="27" Padding="7,2" FontSize="12" SelectedValuePath="Tag" AutomationProperties.Name="Filter roles by color"/>
           <Grid DockPanel.Dock="Right" Margin="0,0,8,0">
            <TextBox x:Name="FindRole" Width="186" Style="{StaticResource Search}" AutomationProperties.Name="Find a role" TextChanged="FilterChanged"/>
            <TextBlock x:Name="RoleHint" Text="Find a role" Margin="9,0" IsHitTestVisible="False" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>

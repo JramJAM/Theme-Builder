@@ -250,6 +250,53 @@ internal static partial class Program
         Check(JsonNode.DeepEquals(w.Session.Document, original), "Transfers wrote the working file");
     }
 
+    private static void CheckColorHeadings(MainWindow w, string key, string hex)
+    {
+        int index = int.Parse(key[1..]);
+        string label = $"Color {index}";
+        var headers = w.Roles.Children.Cast<UniformGrid>().SelectMany(column => column.Children.Cast<Grid>())
+            .SelectMany(row => row.Children.OfType<StackPanel>()).Where(panel => Grid.GetColumn(panel) == index).ToList();
+        Check(headers.Count == EditorLayout.Columns.Sum(c => c.Length), "Missing color headings");
+        foreach (var heading in headers)
+        {
+            var square = (Border)heading.Children[0];
+            var number = (TextBlock)heading.Children[1];
+            Check(number.Text == key[1..] && AutomationProperties.GetName(number) == label &&
+                square.Width == square.Height && square.Width > 0 && square.BorderThickness.Left > 0 &&
+                ((SolidColorBrush)square.Background).Color == (Color)ColorConverter.ConvertFromString(hex),
+                $"Stale role heading for {label}");
+            if (heading.IsVisible)
+            {
+                var row = (Grid)heading.Parent;
+                Check(heading.ActualWidth <= row.ColumnDefinitions[index].ActualWidth + 1 &&
+                    square.ActualHeight > 0 && number.ActualWidth > 0, $"Clipped heading for {label}");
+            }
+        }
+    }
+
+    private static void TestColorLabels(MainWindow w)
+    {
+        foreach (var (i, key) in ThemeFile.Swatches.Index())
+        {
+            string label = $"Color {i + 1}";
+            var group = (DockPanel)w.Palette.Children[i];
+            var title = (DockPanel)group.Children[0];
+            var usage = (Button)title.Children[0];
+            Check(((TextBlock)title.Children[1]).Text == label && AutomationProperties.GetName(usage).Contains(label) &&
+                AutomationProperties.GetName(w.Inputs[key]) == $"{label} hex color" &&
+                AutomationProperties.GetName(w.Cells[("surface", key)]).Contains(label),
+                $"Missing {label} label or accessible name");
+            usage.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(w.RoleFilter.SelectedValue as string == key &&
+                (string)((ComboBoxItem)w.RoleFilter.SelectedItem).Content == label &&
+                ThemeFile.Roles.All(role => ((Grid)w.Cells[(role, key)].Parent).Visibility ==
+                    (w.Session.Themes[w.Themes.SelectedIndex]!["roles"]![role]!.ToString() == key
+                        ? Visibility.Visible : Visibility.Collapsed)), "Role filter lost its swatch mapping");
+            usage.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(w.RoleFilter.SelectedIndex == 0 && w.RoleCount.Text.EndsWith("40"), "Role filter did not clear");
+        }
+    }
+
     private static void TestWindow(string input, string? folder)
     {
         var recent = new RecentCollection(Path.Combine(Path.GetDirectoryName(input)!, "settings"));
@@ -276,7 +323,9 @@ internal static partial class Program
         for (int i = 0; i < 22; i++) w.Themes.SelectedIndex = i;
         w.Themes.SelectedIndex = 1;
         w.SelectTab(2);
+        TestColorLabels(w);
         Capture(w, folder, "roles");
+        foreach (var key in ThemeFile.Swatches) CheckColorHeadings(w, key, w.Inputs[key].Text);
         Application.Current.ThemeMode = ThemeMode.Dark;
 #pragma warning restore WPF0001
         w.Create(w, new RoutedEventArgs());
@@ -338,11 +387,13 @@ internal static partial class Program
         w.Picker.Hue.Value = 200;
         w.Picker.Saturation.Value = 77;
         w.Picker.Brightness.Value = 64;
-        Check(w.Inputs["s3"].Text == w.Picker.Hex, "No picker preview");
+        Check(w.Inputs["s3"].Text == w.Picker.Hex && w.SwatchTitle.Text == "Color 3", "Incorrect picker label or preview");
+        CheckColorHeadings(w, "s3", w.Picker.Hex);
         Capture(w, folder, "picker");
         string valid = w.Picker.Hex;
         w.Inputs["s3"].Text = "#33";
-        Check(w.Picker.Hex == valid && w.Status.Text.Contains("six-digit"), "Invalid hex must preserve last color");
+        CheckColorHeadings(w, "s3", valid);
+        Check(w.Picker.Hex == valid && w.Status.Text.Contains("six-digit") && w.Status.Text.Contains("Color 3"), "Invalid hex must preserve last color");
         w.Inputs["s3"].Text = "#3366cc";
         Check(w.Picker.Hex == "#3366cc", "Hex entry failed");
         w.CancelEdit(w, new RoutedEventArgs());
@@ -489,6 +540,15 @@ internal static partial class Program
             w.Width = width;
             w.Height = height;
             Capture(w, folder, "editor-" + width);
+            foreach (DockPanel swatch in w.Palette.Children)
+            {
+                var title = (DockPanel)swatch.Children[0];
+                var count = (Button)title.Children[0];
+                var label = (TextBlock)title.Children[1];
+                Check(count.TranslatePoint(new Point(), title).X - label.DesiredSize.Width >= 3 &&
+                    ((string)count.ToolTip).Contains(label.Text), $"Crowded color heading at {width}");
+            }
+            foreach (var key in ThemeFile.Swatches) CheckColorHeadings(w, key, w.Inputs[key].Text);
             Check(w.Cells.Values.All(c => c.IsVisible && c.ActualWidth > 12 && c.ActualHeight > 12)
                 && w.Inputs.Values.All(t => t.IsVisible) && w.Picker.IsVisible, "Detached controls missing");
             Check(w.CanvasScroll.ScrollableHeight == 0 && w.CanvasScroll.ScrollableWidth == 0 &&
@@ -542,6 +602,7 @@ internal static partial class Program
         Check(gallery.Title == $"Updated ({w.Appearance.Text}) — Live preview — JAM Theme Builder" && w.StateButtons["Pressed"].IsChecked == true, "Preview not synchronized");
         w.ResetButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(w.Inputs["s3"].Text != "#51C4BC", "Reset failed");
+        CheckColorHeadings(w, "s3", w.Inputs["s3"].Text);
         w.Inputs["s3"].Text = "#0";
         gallery.Close();
         Capture(w, null, "");
