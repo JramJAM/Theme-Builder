@@ -81,14 +81,12 @@ internal sealed partial class CollectionSession(RecentCollection? recent = null)
     public JsonObject Create(int index)
     {
         var draft = index < 0 ? FromSystemColors() : Themes[index]!.DeepClone().AsObject();
-        var ids = Themes.Select(t => t!["id"]!.ToString()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var names = Themes.Select(t => t!["name"]!.ToString()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         int suffix = 1;
-        while (ids.Contains($"new-theme-{suffix}")) suffix++;
-        draft["id"] = $"new-theme-{suffix}";
+        while (names.Contains($"New theme {suffix}")) suffix++;
+        draft["id"] = Guid.NewGuid().ToString("D");
         draft["name"] = $"New theme {suffix}";
-        draft["description"] = "";
-        var max = Themes.Select(t => t!["sourceOrder"]!.GetValue<int>()).DefaultIfEmpty().Max();
-        draft["sourceOrder"] = max < int.MaxValue ? max + 1 : Themes.Count + 1;
+        draft.Remove("description");
         return draft;
     }
 
@@ -97,8 +95,9 @@ internal sealed partial class CollectionSession(RecentCollection? recent = null)
         var candidate = Document.DeepClone().AsObject();
         var items = candidate["themes"]!.AsArray();
         if (index == items.Count) items.Add(draft.DeepClone());
-        else items[index] = draft.DeepClone();
+        else ThemeFile.ReplaceTheme(items, index, draft);
         ThemeFile.Validate(candidate);
+        ThemeFile.NormalizeTheme(items[index]!.AsObject());
         Dirty |= !JsonNode.DeepEquals(Document, candidate);
         Document = candidate;
     }
@@ -128,12 +127,7 @@ internal sealed partial class CollectionSession(RecentCollection? recent = null)
                 ["s3"] = palette.Accent, ["s4"] = palette.AccentText,
                 ["s5"] = palette.Control
             },
-            ["roles"] = roles,
-            ["treatments"] = new JsonObject
-            {
-                ["hover"] = "underline", ["pressed"] = "inset-outline", ["selected"] = "checkmark",
-                ["focus"] = "outline", ["disabled"] = "dashed-border", ["scrimOpacity"] = 0.48
-            }
+            ["roles"] = roles
         };
     }
 }

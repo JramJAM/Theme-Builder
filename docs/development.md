@@ -1,6 +1,6 @@
 # JAM Theme Builder development
 
-Both targets compile the same C# sources from `src/Core/`. These handle the document schema, validation, editing, color conversions, merging, file protection, imports, exports and remembered paths. Both editors bind to `ThemeDraft` for field values, role colors and preview treatments. The WPF and GTK front ends supply desktop colors, widgets and dialogs. The storage, session and transfer tests run against both builds using synthetic themes.
+Both targets compile the same C# sources from `src/Core/`. These handle the document schema, validation, editing, color conversions, merging, file protection, imports, exports and remembered paths. Both editors bind to `ThemeDraft` for field values, role colors and dialog background dimming. The WPF and GTK front ends supply desktop colors, widgets and dialogs. The storage, session and transfer tests run against both builds using synthetic themes.
 
 ## Theme JSON for app integration
 
@@ -8,14 +8,25 @@ Save, Save As and Export write a UTF-8 JSON object with a `themes` array. An emp
 
 Readers should validate the contents even when there are no version fields. Use [ThemeFile.Validate](../src/Core/ThemeFile.cs) as the reference for required fields and the complete list of role names. Field names are case-sensitive. Reject duplicate properties and files larger than 16 MiB.
 
-| Theme field | Required value |
+| Theme field | Value |
 |---|---|
-| `id` | Nonblank string without surrounding whitespace, unique within the collection ignoring case |
-| `name`, `description` | Strings with a nonblank name. The description can be empty. |
-| `sourceOrder`, `appearance` | Positive 32-bit integer and either `light` or `dark` |
-| `swatches` | Object containing `s1` through `s5`, each a `#RRGGBB` string |
-| `roles` | Object mapping all 40 roles to swatch keys. For example, resolve `roles.primaryText` through `swatches` to get its color. |
-| `treatments` | Nonblank strings for `hover`, `pressed`, `selected`, `focus` and `disabled`, plus numeric `scrimOpacity` from 0 to 1 inclusive |
+| `id` | Required nonblank string without surrounding whitespace, unique within the collection ignoring case |
+| `name` | Required nonblank display name |
+| `description` | Optional string. Treat a missing value as empty. Omit empty strings on write and preserve all other text, including whitespace. |
+| `appearance` | Required string, either `light` or `dark` |
+| `swatches` | Required object containing `s1` through `s5`, each a `#RRGGBB` string |
+| `roles` | Required object mapping all 40 roles to swatch keys. For example, resolve `roles.primaryText` through `swatches` to get its color. |
+| `scrimOpacity` | Optional JSON number from 0 to 1 inclusive. Default to 0.48 when missing. Zero means transparent and 1 means opaque. |
+
+Use the array order for display and export. Generate a fresh UUID for each new theme and variation. Accept older IDs as opaque strings, including IDs that are unrelated to the name. Preserve the original spelling on edits, renames and matching imports. Match IDs case-insensitively for conflicts. Replacement keeps the existing position. Append new themes in import order.
+
+Use the `modalScrim` role for the color behind a dialog and the theme's `scrimOpacity` for its opacity. Only a missing value implies the default. Omit 0.48 on write and keep zero and other customized values. Render hover, pressed, selected, focus and disabled states with the platform's usual visual cues and the corresponding color roles. Always provide a visible keyboard focus indicator.
+
+### Reading older themes
+
+- Accept a legacy positive integer `sourceOrder` but ignore it for ordering and omit it on write.
+- A legacy `treatments` object may contain nonblank `hover`, `pressed`, `selected`, `focus` and `disabled` strings. Discard only those state settings and migrate `treatments.scrimOpacity` to the theme itself. If both opacity values exist, validate both and use the direct value.
+- Keep unrelated metadata in place, including unknown properties inside `treatments`. Omit the object if it becomes empty.
 
 For older files, accept an optional integer `schemaVersion` of 2 independently on the collection and each theme. Reject any other explicit value, including null or a string. A legacy `collectionVersion` on the collection must be a nonblank string when present. Neither key is written on the collection or individual themes. Preserve other metadata, including identically named keys inside unrelated nested objects.
 
@@ -82,7 +93,7 @@ The editor uses GTK widget coordinates for pointer input and lets the compositor
 
 - Run the GTK tests with a display. They create a temporary profile, exercise the editor and color picker, check the appearance toggle and contrast behavior, and test transfers, save decisions and reopening. To inspect the test windows, pass a disposable output directory after `--`. For a software-rendered run set `GSK_RENDERER=cairo` for that command. Test high scaling with `GDK_SCALE=2`.
 - Launch from a different working directory with a temporary `XDG_CONFIG_HOME`. Check empty startup, then pass a test JSON path as the first argument. Reopen without arguments. Check malformed files and a deleted collection. Verify that the last good selection survives in `$XDG_CONFIG_HOME/jam-theme-builder/last-collection.txt` or `~/.config/jam-theme-builder/last-collection.txt` when the variable is unset or relative.
-- Use separate test files when exchanging collections with Windows. The Linux build compares paths case-sensitively and creates private files. Choose the real file when a file path is a symbolic link. Batch exports use names that work on both systems. After a round trip check all five swatches, forty roles, treatments and any extra metadata.
+- Use separate test files when exchanging collections with Windows. The Linux build compares paths case-sensitively and creates private files. Choose the real file when a file path is a symbolic link. Batch exports use names that work on both systems. After a round trip check all five swatches, forty roles, IDs, array order, descriptions, dialog dimming and any extra metadata.
 - Check that Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+N and Ctrl+Enter work and that Escape cancels an active transfer. Verify the desktop appearance and contrast with a clean profile. The appearance button changes this application's current session only. It leaves theme data and desktop preferences alone.
 
 ## GitHub automation

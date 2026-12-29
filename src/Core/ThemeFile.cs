@@ -3,7 +3,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -11,6 +10,8 @@ namespace JAMThemeBuilder;
 
 public static class ThemeFile
 {
+    private static readonly string[] LegacyStates = ["hover", "pressed", "selected", "focus", "disabled"];
+    private static readonly JsonNode DefaultOpacity = JsonNode.Parse(ThemeFields.DefaultOpacity)!;
     private const int MaxBytes = 16 * 1024 * 1024;
     private static readonly JsonSerializerOptions Format = new() { WriteIndented = true };
 
@@ -55,7 +56,8 @@ public static class ThemeFile
                 throw new InvalidDataException("Expected a JSON object.");
             if (allowSingle && !root.ContainsKey("themes") && root.ContainsKey("swatches"))
                 root = new JsonObject { ["themes"] = new JsonArray(root) };
-            return CurrentFormat(root);
+            Normalize(root);
+            return root;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
@@ -107,13 +109,12 @@ public static class ThemeFile
     private static void CheckTheme(JsonObject theme, string label)
     {
         Text(theme, "name", label);
-        Text(theme, "description", label, allowEmpty: true);
-        Number(theme, "sourceOrder", label);
+        if (theme.ContainsKey("description")) Text(theme, "description", label, allowEmpty: true);
+        if (theme.ContainsKey("sourceOrder")) Number(theme, "sourceOrder", label);
         if (Text(theme, "appearance", label) is not ("light" or "dark"))
             throw new InvalidDataException($"{label} appearance must be light or dark.");
-        if (theme["swatches"] is not JsonObject colors || theme["roles"] is not JsonObject roles
-            || theme["treatments"] is not JsonObject treatments)
-            throw new InvalidDataException($"{label} needs swatches, roles and treatments objects.");
+        if (theme["swatches"] is not JsonObject colors || theme["roles"] is not JsonObject roles)
+            throw new InvalidDataException($"{label} needs swatches and roles objects.");
         foreach (string key in Swatches)
         {
             var hex = Text(colors, key, label);
@@ -125,13 +126,51 @@ public static class ThemeFile
             if (Text(roles, key, label) is not ("s1" or "s2" or "s3" or "s4" or "s5"))
                 throw new InvalidDataException($"{label} needs a swatch from s1 to s5 for {key}.");
         }
-        foreach (string key in ThemeFields.Treatments)
-            Text(treatments, key, label);
-        if (treatments["scrimOpacity"] is not JsonValue v ||
-            !(v.TryGetValue<double>(out var d) && d is >= 0 and <= 1 ||
-              v.TryGetValue<int>(out var n) && n is 0 or 1 ||
-              v.TryGetValue<decimal>(out var m) && m is >= 0 and <= 1))
-            throw new InvalidDataException($"{label} needs a scrimOpacity between 0 and 1.");
+        CheckOpacity(theme, label);
+        if (theme.ContainsKey("treatments"))
+        {
+            if (theme["treatments"] is not JsonObject treatments)
+                throw new InvalidDataException($"{label} needs an object for treatments when provided.");
+            foreach (string key in LegacyStates)
+                if (treatments.ContainsKey(key)) Text(treatments, key, label);
+            CheckOpacity(treatments, label);
+        }
+    }
+
+    private static void CheckOpacity(JsonObject obj, string label)
+    {
+        if (!obj.TryGetPropertyValue("scrimOpacity", out var opacity)) return;
+        if (opacity is not JsonValue value || !InRange(value))
+            throw new InvalidDataException($"{label} needs a number from 0 to 1 for dialog background dimming.");
+
+        static bool InRange(JsonValue value)
+        {
+            if (value.TryGetValue<JsonElement>(out var number) && number.ValueKind == JsonValueKind.Number)
+            {
+                // Check the original digits at the boundaries. A very small negative
+                // can round to zero and fractions on either side of 1 can round to 1.
+                double parsed = number.GetDouble();
+                if (parsed == 0) return !double.IsNegative(parsed) || JsonNode.DeepEquals(value, 0);
+                if (parsed == 1)
+                {
+                    var digits = number.GetRawText().AsSpan().TrimStart("0.");
+                    return digits.StartsWith("9") || JsonNode.DeepEquals(value, 1);
+                }
+                return parsed is > 0 and < 1;
+            }
+            if (value.TryGetValue<decimal>(out var m)) return m is >= 0 and <= 1;
+            if (value.TryGetValue<int>(out var n)) return n is 0 or 1;
+            return value.TryGetValue<double>(out var d) && d is >= 0 and <= 1;
+        }
+    }
+
+    // Conflicts match without regard to case. Keep the exact existing ID even when
+    // a replacement file spells it differently or the user renames a theme.
+    internal static void ReplaceTheme(JsonArray themes, int index, JsonNode replacement)
+    {
+        var copy = replacement.DeepClone().AsObject();
+        copy["id"] = themes[index]!["id"]!.GetValue<string>();
+        themes[index] = copy;
     }
 
     public static JsonObject Merge(JsonObject current, JsonObject incoming, bool replace)
@@ -150,7 +189,7 @@ public static class ThemeFile
             if (!indexes.TryGetValue(theme!["id"]!.GetValue<string>(), out int index))
                 themes.Add(theme.DeepClone());
             else if (replace)
-                themes[index] = theme.DeepClone();
+                ReplaceTheme(themes, index, theme);
         }
         Validate(result);
         return result;
@@ -167,30 +206,38 @@ public static class ThemeFile
         }
     }
 
-    // Validate before removing legacy fields. Keep the original file bytes for conflict
-    // detection and leave caller-owned documents and nested metadata untouched.
-    private static JsonObject CurrentFormat(JsonObject document)
+    // Normalize only validated, detached data. Preserve array order, the original
+    // file bytes used for conflict detection and all unrelated extension fields.
+    private static void Normalize(JsonObject document)
     {
         Validate(document);
-        static bool HasVersion(JsonObject obj) => obj.ContainsKey("schemaVersion") || obj.ContainsKey("collectionVersion");
-        static void RemoveVersions(JsonObject obj)
+        document.Remove("schemaVersion");
+        document.Remove("collectionVersion");
+        foreach (var theme in document["themes"]!.AsArray()) NormalizeTheme(theme!.AsObject());
+    }
+
+    internal static void NormalizeTheme(JsonObject theme)
+    {
+        theme.Remove("schemaVersion");
+        theme.Remove("collectionVersion");
+        theme.Remove("sourceOrder");
+        if (theme["description"]?.GetValue<string>() == "") theme.Remove("description");
+
+        if (theme["treatments"] is JsonObject treatments)
         {
-            obj.Remove("schemaVersion");
-            obj.Remove("collectionVersion");
+            foreach (string key in LegacyStates) treatments.Remove(key);
+            if (treatments.Remove("scrimOpacity", out var legacy) && !theme.ContainsKey("scrimOpacity"))
+                theme["scrimOpacity"] = legacy;
+            if (treatments.Count == 0) theme.Remove("treatments");
         }
-
-        if (!HasVersion(document) && !document["themes"]!.AsArray().Any(t => HasVersion(t!.AsObject())))
-            return document;
-
-        var copy = document.DeepClone().AsObject();
-        RemoveVersions(copy);
-        foreach (var theme in copy["themes"]!.AsArray()) RemoveVersions(theme!.AsObject());
-        return copy;
+        if (JsonNode.DeepEquals(theme["scrimOpacity"], DefaultOpacity)) theme.Remove("scrimOpacity");
     }
 
     internal static byte[] Serialize(JsonObject document)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(CurrentFormat(document), Format);
+        var copy = document.DeepClone().AsObject();
+        Normalize(copy);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(copy, Format);
         if (bytes.Length > MaxBytes)
             throw new InvalidDataException("The collection exceeds 16 MiB. Export individual themes or reduce its size.");
 

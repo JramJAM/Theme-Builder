@@ -65,7 +65,7 @@ internal sealed class ThemeImport
             throw new InvalidDataException("The collection changed. Please import again.");
         if (replace)
             foreach (var (index, theme) in replacements)
-                themes[index] = theme;
+                ThemeFile.ReplaceTheme(themes, index, theme);
 
         // Check the exact saved size before changing the working collection.
         ThemeFile.Serialize(candidate);

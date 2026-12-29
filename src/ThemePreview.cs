@@ -6,8 +6,8 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Shapes;
 
 namespace JAMThemeBuilder;
 
@@ -17,15 +17,12 @@ public class ThemePreview : Border
     private readonly Dictionary<string, SolidColorBrush> brushes = new();
     private readonly Border primary;
     private readonly TextBlock primaryLabel;
-    private bool underlineHover;
-    private bool outlinePressed;
-    private bool dashed;
-    private bool focusOutline;
+    private readonly Border focusRing;
+    private Brush focusEdge = Brushes.Black;
     private string state = "Normal";
     private readonly AlbumCover cover = new();
     private readonly Grid panel = new();
     private readonly Grid fields = new();
-    private readonly Rectangle outline = new() { StrokeThickness = 1, RadiusX = 4, RadiusY = 4 };
     private readonly Border navigation;
     internal event Action<string>? StateChanged;
 
@@ -97,17 +94,31 @@ public class ThemePreview : Border
         primaryLabel = Label("Save", "onPrimaryAction", 13, true);
         primary = new Border
         {
-            CornerRadius = new CornerRadius(5), Margin = new Thickness(8, 0, 0, 0),
-            BorderThickness = new Thickness(2), Padding = new Thickness(20, 5, 20, 5),
+            CornerRadius = new CornerRadius(5), Child = primaryLabel,
+            BorderThickness = new Thickness(1), Padding = new Thickness(21, 6, 21, 6),
             ToolTip = "Sample only. Press and hold to preview the pressed colors."
         };
-        var overlay = new Grid();
-        overlay.Children.Add(primaryLabel);
-        outline.StrokeDashArray = new DoubleCollection { 3, 2 };
-        outline.Margin = new Thickness(-19, -4, -19, -4);
-        overlay.Children.Add(outline);
-        primary.Child = overlay;
-        actions.Children.Add(primary);
+        primary.Focusable = true;
+        AutomationProperties.SetName(primary, "Sample Save button");
+        primary.GotKeyboardFocus += (_, _) => ShowAction();
+        primary.LostKeyboardFocus += (_, _) => ShowAction();
+        primary.KeyDown += (_, e) =>
+        {
+            if (Keyboard.Modifiers != ModifierKeys.None || e.Key is not (Key.Space or Key.Enter)) return;
+            ShowAction(true);
+            e.Handled = true;
+        };
+        primary.KeyUp += (_, e) =>
+        {
+            if (e.Key is Key.Space or Key.Enter) ShowAction();
+        };
+        // Leave a contrasting gap even when the ring shares the button's color.
+        focusRing = new Border
+        {
+            Child = primary, CornerRadius = new CornerRadius(9), Margin = new Thickness(4, -4, -4, -4),
+            BorderThickness = new Thickness(2), Padding = new Thickness(2)
+        };
+        actions.Children.Add(focusRing);
         primary.MouseEnter += (_, _) => ShowAction();
         primary.MouseLeave += (_, _) => ShowAction();
         primary.MouseLeftButtonDown += (_, _) => ShowAction(true);
@@ -126,6 +137,7 @@ public class ThemePreview : Border
     internal void SetState(string mode)
     {
         state = mode;
+        primary.IsEnabled = state != "Disabled";
         ShowAction();
     }
 
@@ -157,14 +169,20 @@ public class ThemePreview : Border
     private void ShowAction(bool pressed = false)
     {
         string actual = state == "Disabled" ? state : pressed || state == "Pressed" ? "Pressed" :
-            primary.IsMouseOver ? "Hover" : state;
+            primary.IsMouseOver ? "Hover" : primary.IsKeyboardFocused ? "Focus" : state;
         var (bg, fg) = EditorLayout.ButtonRoles(actual);
         primary.Background = ColorFor(bg);
         primaryLabel.Foreground = ColorFor(fg);
-        primary.BorderBrush = actual == "Focus" && focusOutline ? ColorFor("focusIndicator") :
-            actual == "Pressed" && outlinePressed ? primaryLabel.Foreground : primary.Background;
-        primaryLabel.TextDecorations = actual == "Hover" && underlineHover ? TextDecorations.Underline : null;
-        outline.Stroke = actual == "Disabled" && dashed ? primaryLabel.Foreground : null;
+        primary.BorderBrush = actual switch
+        {
+            "Hover" or "Pressed" => primaryLabel.Foreground,
+            "Disabled" => ColorFor("controlBorder"),
+            _ => primary.Background
+        };
+        primaryLabel.RenderTransform = actual == "Pressed" ? new TranslateTransform(0, 1) : Transform.Identity;
+        bool focused = state == "Focus" || primary.IsKeyboardFocused;
+        focusRing.BorderBrush = focused ? ColorFor("focusIndicator") : null;
+        focusRing.Background = focused ? focusEdge : null;
         StateChanged?.Invoke(actual);
     }
 
@@ -202,10 +220,8 @@ public class ThemePreview : Border
     internal void Update(ThemeDraft theme)
     {
         cover.Update(theme);
-        dashed = theme["disabled"] == "dashed-border";
-        focusOutline = theme["focus"] == "outline";
-        underlineHover = theme.UnderlineHover;
-        outlinePressed = theme.OutlinePressed;
+        focusEdge = EditorLayout.Contrast(theme.RoleHex("focusIndicator"), "#000000") >= 4.5
+            ? Brushes.Black : Brushes.White;
         ShowAction();
         foreach (var (role, brush) in brushes)
         {

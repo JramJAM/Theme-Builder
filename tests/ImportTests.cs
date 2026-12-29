@@ -53,6 +53,8 @@ internal static class ImportTests
             session.ApplyImport(plan, replace);
             Check(session.Dirty && session.Path == working && session.Document["author"]!.ToString() == "Example",
                 "Import switched files or lost collection metadata");
+            Check(session.Themes.Select(t => t!["id"]!.ToString()).SequenceEqual(new[] { "original", "added", "z", "a" }),
+                "Conflict resolution changed ID spelling or array order");
             Check(session.Themes.Select(t => t!["name"]!.ToString()).SequenceEqual(new[]
                 { replace ? "Updated" : "Original", replace ? "Last" : "First", "Z", "A" }),
                 "Incorrect import order or conflict resolution");

@@ -42,8 +42,7 @@ internal static class SessionTests
         Check(session.IsCurrent(input.ToUpperInvariant()) == OperatingSystem.IsWindows(), "Path case handling");
         var draft = session.Create(0);
         Check(ThemeFields.Words("onPrimaryAction") == "On primary action" &&
-            ThemeFields.SourceOrder("5").GetValue<int>() == 5 &&
-            ThemeFields.SourceOrder("").GetValue<string>() == "" &&
+            ThemeFields.Words("scrimOpacity") == "Dialog background dimming" &&
             ThemeFields.Opacity("0.25").GetValue<double>() == 0.25 &&
             ThemeFields.Opacity("1e").GetValue<string>() == "1e", "Editor conversion failed");
         var editor = new ThemeDraft(draft);
@@ -60,17 +59,28 @@ internal static class SessionTests
         try { editor.Apply(session, 22); throw new Exception("Incomplete color accepted"); }
         catch (InvalidDataException) { }
         editor["s5"] = "#123456";
-        editor["hover"] = "none";
-        editor["pressed"] = "none";
-        Check(editor.ColorWarning == null && !editor.UnderlineHover && !editor.OutlinePressed,
-            "Preview ignored corrected color or treatments");
+        Check(editor.ColorWarning == null && editor["description"] == "" && editor["scrimOpacity"] == "0.48",
+            "Incorrect optional field defaults");
+        editor["scrimOpacity"] = "1e";
+        try { editor.Apply(session, 22); throw new Exception("Incomplete dimming value accepted"); }
+        catch (InvalidDataException) { }
+        editor["scrimOpacity"] = "0";
+        editor["description"] = "  My variation  ";
         Check(!session.Dirty && session.Themes.Count == 22, "Draft leaked");
+        string variationId = draft["id"]!.GetValue<string>();
+        Check(Guid.TryParse(variationId, out _) && variationId != session.Themes[0]!["id"]!.ToString() &&
+            variationId != new CollectionSession().Create(-1)["id"]!.ToString(), "Variation did not get an independent ID");
         draft["id"] = session.Themes[0]!["id"]!.GetValue<string>();
         try { session.Apply(22, draft); throw new Exception("Duplicate ID allowed"); }
         catch (InvalidDataException) { }
         Check(!session.Dirty && session.Themes.Count == 22, "Failed edit leaked");
-        draft["id"] = "sample";
+        draft["id"] = variationId;
         editor.Apply(session, 22);
+        var renamed = new ThemeDraft(session.Themes[22]!.DeepClone().AsObject());
+        renamed["name"] = "Renamed";
+        renamed.Apply(session, 22);
+        Check(session.Themes[22]!["id"]!.ToString() == variationId && renamed["description"] == "  My variation  ",
+            "Rename lost ID or description");
         var one = Path.Combine(dir, "Selected.json");
         var all = Path.Combine(dir, "All.json");
         session.Export(one, 22, null);
@@ -84,10 +94,14 @@ internal static class SessionTests
         Check(JsonNode.DeepEquals(session.Document, ThemeFile.Read(all, out _)), "Export/import mismatch");
         session.Save(input);
         session.Open(input);
-        Check(session.Themes.Count == 23 && !session.Dirty, "Save/reopen failed");
+        Check(session.Themes.Count == 23 && !session.Dirty && session.Themes[22]!["id"]!.ToString() == variationId &&
+            session.Themes[22]!["scrimOpacity"]!.GetValue<int>() == 0, "Save/reopen lost ID or zero dimming");
         while (session.Themes.Count > 0) session.Remove(0);
         session.Apply(0, session.Create(-1));
-        Check(session.Themes.Count == 1, "Create in empty collection failed");
+        var other = new CollectionSession();
+        other.Apply(0, other.Create(-1));
+        session.Merge(other.Document, false);
+        Check(session.Themes.Count == 2, "Independently created themes collided");
         File.WriteAllText(input, TestCollection.Create().ToJsonString());
         try { session.Save(input); throw new Exception("External change lost"); }
         catch (IOException) { }

@@ -137,7 +137,11 @@ internal static class Program
             recent.StartupPath(null) == null, "Expected empty startup.");
         w.Shortcut(Gdk.Constants.KEY_n, Gdk.ModifierType.ControlMask);
         Check(w.Tab == 1 && w.Cells.Count == 200 && w.RoleRows.Count == 40, "Editor incomplete.");
-        w.Fields["name"].SetText("Fjord");
+        Check(w.Fields.Keys.ToHashSet().SetEquals(["name", "scrimOpacity", .. ThemeFile.Swatches]),
+            "Unexpected editor fields.");
+        Check(w.Description.Buffer!.Text == "" && w.Fields["scrimOpacity"].GetText() == "0.48",
+            "Missing optional field defaults.");
+        w.Fields["name"].SetText("New Fjord");
         w.Fields["s1"].SetText("#22");
         try { w.Apply(); throw new Exception("Accepted invalid hex."); }
         catch (InvalidDataException) { }
@@ -150,18 +154,32 @@ internal static class Program
         Check(!w.Fields.ContainsKey("collectionVersion"), "Unexpected collection version field.");
         Check(w.Appearance.Status.GetNextSibling() is Gtk.Button { Label: "Shortcuts" },
             "Unexpected version indicators in the status bar.");
-        w.Fields["sourceOrder"].SetText("42");
-        w.Description.Buffer!.Text = "Morning light";
+        w.Fields["scrimOpacity"].SetText("1.1");
+        try { w.Apply(); throw new Exception("Accepted out-of-range dimming."); }
+        catch (InvalidDataException) { }
+        w.Fields["scrimOpacity"].SetText("0");
+        w.Apply();
+        var first = w.Session.Themes[0]!.AsObject();
+        var id = first["id"]!.ToString();
+        Check(id.Length > 0 && !first.ContainsKey("description") && first["scrimOpacity"]!.GetValue<double>() == 0 &&
+            w.Fields["scrimOpacity"].GetText() == "0", "Lost explicit zero or wrote an empty description.");
+        w.ThemeSearch.SetText("no description");
+        Check(w.Selection().Length == 0, "Theme without a description matched an unrelated query.");
+        w.ThemeSearch.SetText("");
+        w.SelectTab(1);
+        w.Fields["name"].SetText("Fjord");
+        w.Description.Buffer!.Text = "  Morning light\nAt dawn  ";
         w.Fields["scrimOpacity"].SetText("0.64");
         w.SelectTab(2);
         w.Cells[("appBackground", "s5")].Activate();
         await WaitUntil(() => w.Cells[("appBackground", "s5")].Active, "Role assignment failed.");
         w.Shortcut(Gdk.Constants.KEY_Return, Gdk.ModifierType.ControlMask);
-        var theme = w.Session.Themes[0]!;
-        Check(w.Session.Dirty && theme["sourceOrder"]!.GetValue<int>() == 42 &&
+        var theme = w.Session.Themes[0]!.AsObject();
+        Check(w.Session.Dirty && theme["id"]!.ToString() == id &&
+            !theme.ContainsKey("sourceOrder") && !theme.ContainsKey("treatments") &&
             theme["name"]!.ToString() == "Fjord" && theme["swatches"]!["s1"]!.ToString() == "#1F2940" &&
             theme["roles"]!["appBackground"]!.ToString() == "s5" &&
-            theme["treatments"]!["scrimOpacity"]!.GetValue<double>() == .64, "Lost field edits.");
+            theme["scrimOpacity"]!.GetValue<double>() == .64, "Lost field edits.");
         var save = Path.Combine(dir, "Saved.json");
         w.Session.Save(save);
         StorageTests.CheckCurrentFile(save, w.Session.Document);
@@ -169,6 +187,12 @@ internal static class Program
             "XDG preference missing.");
         w.Start(null);
         Check(w.Session.Path == save && w.Selection().SequenceEqual([0]), "Remembered selection missing.");
+        Check(w.Session.Themes[0]!["id"]!.ToString() == id && w.Description.Buffer!.Text == "  Morning light\nAt dawn  " &&
+            w.Fields["scrimOpacity"].GetText() == "0.64", "Reopen lost identity, description or dimming.");
+        w.ThemeSearch.SetText("unrelated query");
+        w.ThemeSearch.SetText("MORNING LIGHT");
+        Check(w.Selection().SequenceEqual([0]), "Description search did not find the renamed theme.");
+        w.ThemeSearch.SetText("");
         w.Create();
         Check(w.Fields["s1"].GetText() == "#1F2940", "Create did not copy selected palette.");
         w.CancelEdit();
@@ -199,7 +223,7 @@ internal static class Program
         var preview = w.PreviewWindow!;
         await Inspect(preview, captures, "detached");
         await Inspect(w.Window, captures, "editor");
-        Check(w.Fields["name"].GetMapped() && w.Fields["disabled"].GetMapped() && w.Picker.Widget.GetMapped()
+        Check(w.Fields["name"].GetMapped() && w.Fields["scrimOpacity"].GetMapped() && w.Picker.Widget.GetMapped()
             && w.RoleRows["inputText"].GetMapped(), "Detached editor hid tools.");
         w.PopOut();
         Check(w.PreviewWindow == preview, "Show preview created a duplicate.");

@@ -19,14 +19,13 @@ internal sealed partial class MainWindow
     private readonly Dictionary<string, Button> usages = new();
     private readonly Dictionary<string, string> originals = new();
     private readonly Box tabs = Row(4), palette = Column(6), swatches = Row(6), paletteHead = Row();
-    private readonly Box properties = Row(10), details = Column(5), treatments = Column(5);
-    private readonly Box detailFields = Column(4), effectFields = Column(4);
+    private readonly Box properties = Row(10), details = Column(5);
+    private readonly Grid detailFields = Grid.New();
     private readonly List<ToggleButton> tabButtons = [];
     private readonly ScrolledWindow description = ScrolledWindow.New();
     private readonly Button togglePicker = Button.New();
     private readonly Separator fieldDivider = Separator.New(Orientation.Vertical);
     internal readonly ColorPicker Picker = new();
-    private readonly List<Label> fieldLabels = [];
     private bool loading, pickerShown = true, narrow;
     private string current = "s3";
     internal int Tab { get; private set; }
@@ -53,7 +52,7 @@ internal sealed partial class MainWindow
 
         workspace.Append(tabs);
         ToggleButton? first = null;
-        foreach (var (i, label) in new[] { "Colors", "Details", "Color roles  40", "Treatments" }.Index())
+        foreach (var (i, label) in new[] { "Colors", "Details", "Color roles  40" }.Index())
         {
             var tab = ToggleButton.NewWithLabel(label);
             if (first == null) first = tab;
@@ -81,28 +80,24 @@ internal sealed partial class MainWindow
         properties.Append(details);
         details.Append(Text("Details", "heading"));
         details.Append(detailFields);
-        AddField(detailFields, "name");
-        AddField(detailFields, "id");
+        detailFields.ColumnSpacing = 8;
+        AddField(0, "name");
         Description.WrapMode = WrapMode.WordChar;
         Description.Buffer!.OnChanged += (_, _) => Change("description", Description.Buffer.Text ?? "");
         description.Child = Description;
         description.HasFrame = true;
         description.HscrollbarPolicy = PolicyType.Never;
         description.MinContentHeight = 24;
-        AddField(detailFields, "description", description);
+        AddField(1, "description", description);
         AppearanceField.OnNotify += (_, args) =>
         {
             var options = ThemeFields.Choices("appearance");
             if (args.Pspec.GetName() == "selected" && AppearanceField.Selected < options.Length)
                 Change("appearance", options[AppearanceField.Selected]);
         };
-        AddField(detailFields, "appearance", AppearanceField);
-        AddField(detailFields, "sourceOrder");
-        properties.Append(effectDivider);
-        properties.Append(treatments);
-        treatments.Append(Text("Treatments", "heading"));
-        treatments.Append(effectFields);
-        foreach (var key in ThemeFields.TreatmentFields) AddField(effectFields, key);
+        AddField(2, "appearance", AppearanceField);
+        AddField(3, "scrimOpacity");
+        detailFields.Attach(Text("0–1", "dim-label"), 2, 3, 1, 1);
         BuildRoles();
         workspace.Append(contrast);
         SelectTab(0);
@@ -113,8 +108,6 @@ internal sealed partial class MainWindow
             ArrangeEditor();
         };
     }
-
-    private readonly Separator effectDivider = Separator.New(Orientation.Vertical);
 
     private void BuildSwatches()
     {
@@ -172,48 +165,45 @@ internal sealed partial class MainWindow
         properties.Visible = full || Tab != 2;
         palette.Visible = full || Tab == 0;
         details.Visible = full || Tab == 1;
-        treatments.Visible = full || Tab == 3;
         assignments.Visible = full || Tab == 2;
-        fieldDivider.Visible = effectDivider.Visible = paletteHead.Visible = previewTools.Visible = full;
+        fieldDivider.Visible = paletteHead.Visible = previewTools.Visible = full;
         togglePicker.Visible = Tab == 0;
         togglePicker.Label = pickerShown ? "Hide picker" : "Show picker";
         Picker.Widget.Visible = full || pickerShown;
         Picker.Comparison.Visible = !full;
-        description.HeightRequest = full ? 26 : 78;
+        description.HeightRequest = full ? 52 : 78;
         summary.Visible = !full;
         workspace.Spacing = full ? 6 : 8;
         sidebar.WidthRequest = narrow ? 164 : full ? 200 : 220;
         properties.Spacing = narrow ? 5 : 10;
-        foreach (var label in fieldLabels) label.WidthRequest = full && narrow ? 88 : 118;
         foreach (var cell in Cells.Values) cell.WidthRequest = narrow ? 19 : 27;
         foreach (var label in roleLabels) label.WidthRequest = narrow ? 19 : 27;
         if (narrow) Window.AddCssClass("narrow");
         else Window.RemoveCssClass("narrow");
         swatches.HeightRequest = full ? 88 : 110;
         properties.Vexpand = !full;
-        detailFields.Spacing = effectFields.Spacing = full ? 4 : 8;
+        detailFields.RowSpacing = full ? 4 : 8;
         if (full) properties.AddCssClass("compact");
         else properties.RemoveCssClass("compact");
         SyncPreview();
     }
 
-    private void AddField(Box box, string key, Widget? control = null)
+    private void AddField(int row, string key, Widget? control = null)
     {
-        var row = Row(4);
         var label = Text(key switch
         {
             "appearance" => "Theme appearance",
-            "scrimOpacity" => "Scrim opacity",
+            "description" => "Description (optional)",
             _ => ThemeFields.Words(key)
         });
-        fieldLabels.Add(label);
         control ??= Field(key);
         control.Hexpand = true;
         label.MnemonicWidget = key == "description" ? Description : control;
-        control.TooltipText = ThemeFields.Words(key);
-        row.Append(label);
-        row.Append(control);
-        box.Append(row);
+        control.TooltipText = key == "scrimOpacity"
+            ? $"Dialog background dimming from 0 (transparent) to 1 (opaque). Default {ThemeFields.DefaultOpacity}."
+            : ThemeFields.Words(key);
+        detailFields.Attach(label, 0, row, 1, 1);
+        detailFields.Attach(control, 1, row, key == "scrimOpacity" ? 1 : 2, 1);
     }
 
     private Entry Field(string key)

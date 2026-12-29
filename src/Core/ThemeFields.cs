@@ -11,15 +11,13 @@ namespace JAMThemeBuilder;
 
 internal static class ThemeFields
 {
-    internal static readonly string[] Treatments = ["hover", "pressed", "selected", "focus", "disabled"];
-    internal static readonly string[] TreatmentFields = [.. Treatments, "scrimOpacity"];
+    internal const string DefaultOpacity = "0.48";
     private static readonly string[] Appearances = ["light", "dark"];
     private static readonly string[] SwatchChoices = [.. ThemeFile.Swatches];
 
     internal static string Words(string key) => key switch
     {
-        "id" => "Unique ID",
-        "scrimOpacity" => "Scrim opacity (0–1)",
+        "scrimOpacity" => "Dialog background dimming",
         _ when ThemeFile.Swatches.Contains(key) => key,
         _ => char.ToUpperInvariant(key[0]) + Regex.Replace(key[1..], "[A-Z]", m => " " + m.Value.ToLowerInvariant())
     };
@@ -28,12 +26,18 @@ internal static class ThemeFields
         key == "appearance" ? Appearances : SwatchChoices;
 
     // Keep incomplete input as text until Apply validates the complete draft.
-    internal static JsonValue SourceOrder(string text) =>
-        int.TryParse(text, out var value) ? JsonValue.Create(value) : JsonValue.Create(text);
-
-    internal static JsonValue Opacity(string text) =>
-        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && double.IsFinite(value)
-            ? JsonValue.Create(value) : JsonValue.Create(text);
+    internal static JsonValue Opacity(string text)
+    {
+        var number = text.Trim();
+        if (number.StartsWith('.')) number = "0" + number;
+        if (double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && double.IsFinite(value))
+        {
+            // Retain the exact digits entered, including fractions too precise for a double.
+            try { return JsonNode.Parse(number)!.AsValue(); }
+            catch (System.Text.Json.JsonException) { }
+        }
+        return JsonValue.Create(text);
+    }
 
     internal static bool IsHex(string? hex) => hex is { Length: 7 } && hex[0] == '#' &&
         !hex.AsSpan(1).ContainsAnyExcept("0123456789abcdefABCDEF");
@@ -55,18 +59,16 @@ internal sealed class ThemeDraft
     {
         if (colors.ContainsKey(key)) return theme["swatches"]!.AsObject();
         if (ThemeFile.Roles.Contains(key)) return theme["roles"]!.AsObject();
-        if (ThemeFields.TreatmentFields.Contains(key)) return theme["treatments"]!.AsObject();
         return theme;
     }
 
     internal string this[string key]
     {
-        get => Section(key)[key]!.ToString();
+        get => Section(key)[key]?.ToString() ?? (key == "scrimOpacity" ? ThemeFields.DefaultOpacity : "");
         set
         {
             Section(key)[key] = key switch
             {
-                "sourceOrder" => ThemeFields.SourceOrder(value),
                 "scrimOpacity" => ThemeFields.Opacity(value),
                 _ => JsonValue.Create(value)
             };
@@ -90,6 +92,4 @@ internal sealed class ThemeDraft
     internal string Color(string key) => colors[key];
     internal string RoleHex(string role) => colors[this[role]];
     internal string Appearance => this["appearance"] == "light" ? "Light theme" : "Dark theme";
-    internal bool UnderlineHover => this["hover"] == "underline";
-    internal bool OutlinePressed => this["pressed"] == "inset-outline";
 }

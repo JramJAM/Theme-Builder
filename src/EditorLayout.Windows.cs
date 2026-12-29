@@ -15,7 +15,7 @@ public partial class MainWindow
 
     private void InitializeEditor()
     {
-        foreach (var (label, glyph) in new[] { ("Colors", "\uE790"), ("Details", "\uE946"), ("Color roles  40", "\uE80A"), ("Treatments", "\uE9E9") })
+        foreach (var (label, glyph) in new[] { ("Colors", "\uE790"), ("Details", "\uE946"), ("Color roles  40", "\uE80A") })
         {
             int i = Tabs.Children.Count;
             var button = new RadioButton { Content = label, Tag = glyph, Style = (Style)FindResource("Tab") };
@@ -64,18 +64,15 @@ public partial class MainWindow
         EditorRow.Height = Star();
         TopRow.Height = full ? new(shortWindow ? 208 : Math.Clamp(Shell.ActualHeight * .31, 227, 290)) : Star();
         MatrixRow.Height = full ? Star() : new(0);
-        ColorsWidth.Width = Star(full ? 1.86 : 1);
-        DetailsWidth.Width = full ? Star(1.1) : new(0);
-        EffectsWidth.Width = full ? Star() : new(0);
+        ColorsWidth.Width = Star(full ? 1.4 : 1);
+        DetailsWidth.Width = full ? Star() : new(0);
         Grid.SetColumn(Details, full ? 1 : 0);
-        Grid.SetColumn(Effects, full ? 2 : 0);
         Grid.SetRow(RolesPanel, full ? 1 : 0);
-        Grid.SetColumnSpan(RolesPanel, full ? 3 : 1);
+        Grid.SetColumnSpan(RolesPanel, full ? 2 : 1);
         ColorsPanel.Visibility = VisibleWhen(full || tab == 0);
         Details.Visibility = VisibleWhen(full || tab == 1);
         RolesPanel.Visibility = VisibleWhen(full || tab == 2);
-        Effects.Visibility = VisibleWhen(full || tab == 3);
-        LeftRule.Visibility = RightRule.Visibility = VisibleWhen(full);
+        LeftRule.Visibility = VisibleWhen(full);
         if (Inputs.TryGetValue("description", out var description))
         {
             description.TextWrapping = full ? TextWrapping.NoWrap : TextWrapping.Wrap;
@@ -83,10 +80,10 @@ public partial class MainWindow
             description.MaxHeight = full ? 32 : 86;
         }
         TogglePicker.Visibility = VisibleWhen(tab == 0);
-        ColorTitle.Visibility = DetailsLabel.Visibility = EffectsLabel.Visibility = VisibleWhen(full);
+        ColorTitle.Visibility = DetailsLabel.Visibility = VisibleWhen(full);
         Picker.Visibility = VisibleWhen(full || pickerVisible);
         PickerRow.Height = full || pickerVisible ? Star(1.1) : new(0);
-        Identity.Columns = Treatments.Columns = full ? 1 : 2;
+        Identity.Columns = full ? 1 : 2;
         if (full && CompareHost.Child == null)
         {
             Picker.CompareSlot.Child = null;

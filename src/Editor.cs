@@ -30,11 +30,9 @@ public partial class MainWindow
         draft = new ThemeDraft(theme);
         Palette.Children.Clear();
         Identity.Children.Clear();
-        Treatments.Children.Clear();
         Inputs.Clear();
         foreach (string key in ThemeFile.Swatches) AddSwatch(key);
         nameField = Field(Identity, "name");
-        Field(Identity, "id");
         var description = Field(Identity, "description");
         description.TextWrapping = TextWrapping.Wrap;
         description.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
@@ -49,8 +47,10 @@ public partial class MainWindow
         {
             if (appearance.SelectedItem is string value) { draft["appearance"] = value.ToLowerInvariant(); Changed(); }
         };
-        Field(Identity, "sourceOrder");
-        foreach (string key in ThemeFields.TreatmentFields) Field(Treatments, key);
+        var dimming = Field(Identity, "scrimOpacity");
+        const string guidance = "Enter a number from 0 (clear) to 1 (opaque). The default is " + ThemeFields.DefaultOpacity + ".";
+        dimming.ToolTip = guidance;
+        AutomationProperties.SetHelpText(dimming, guidance);
         SelectColor("s3");
         SelectTab(0);
         ClearRoles(this, new RoutedEventArgs());
@@ -78,16 +78,15 @@ public partial class MainWindow
 
     private static void Labeled(Panel parent, string label, Control input)
     {
-        var group = new Grid { Margin = new Thickness(1, 1, 2, 1) };
-        group.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(.83, GridUnitType.Star),
-            MinWidth = parent.Name == "Identity" ? 108 : 88, MaxWidth = 120 });
+        var group = new Grid { Margin = new Thickness(1, 1, 9, 1) };
+        group.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(198) });
         group.ColumnDefinitions.Add(new ColumnDefinition());
         var text = new TextBlock { Text = label, FontSize = 12, Margin = new Thickness(0, 0, 5, 0),
-            ToolTip = label, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+            TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
         text.SetResourceReference(ForegroundProperty, "TextFillColorSecondaryBrush");
         group.Children.Add(text);
         AutomationProperties.SetName(input, label);
-        input.MaxHeight = label == "Description" ? 86 : 32;
+        input.MaxHeight = 32;
         input.VerticalAlignment = VerticalAlignment.Stretch;
         Grid.SetColumn(input, 1);
         group.Children.Add(input);
@@ -98,8 +97,12 @@ public partial class MainWindow
     {
         var box = Inputs[key] = new TextBox { Text = draft[key], FontSize = 13, MinHeight = 25,
             VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(6, 1, 5, 1) };
-        Labeled(parent, key == "scrimOpacity" ? "Scrim opacity" : ThemeFields.Words(key), box);
-        if (key == "scrimOpacity") box.ToolTip = ThemeFields.Words(key);
+        Labeled(parent, key switch
+        {
+            "scrimOpacity" => ThemeFields.Words(key) + " (0–1)",
+            "description" => "Description (optional)",
+            _ => ThemeFields.Words(key)
+        }, box);
         if (key == "description") box.ToolTip = box.Text;
         box.TextChanged += (_, _) =>
         {

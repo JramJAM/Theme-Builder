@@ -113,7 +113,8 @@ public partial class MainWindow : Window
             row.Children.Add(new TextBlock { Text = name, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis });
             var item = new ListBoxItem { Padding = new Thickness(7, 2, 4, 2), MinHeight = 27, Margin = new Thickness(0),
                 Content = row, Tag = name + " " + theme["id"] + " " + theme["description"],
-                ToolTip = name + " · " + theme["id"], HorizontalContentAlignment = HorizontalAlignment.Stretch };
+                ToolTip = theme["description"]?.ToString() is { Length: > 0 } description ? name + "\n" + description : name,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch };
             System.Windows.Automation.AutomationProperties.SetName(item, name);
             Themes.Items.Add(item);
         }

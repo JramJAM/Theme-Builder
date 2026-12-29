@@ -149,7 +149,7 @@ internal sealed partial class MainWindow
         foreach (var (i, theme) in Session.Themes.Index())
         {
             bool match = new[] { "name", "id", "description" }.Any(key =>
-                theme![key]!.ToString().Contains(query, StringComparison.OrdinalIgnoreCase));
+                theme![key]?.ToString().Contains(query, StringComparison.OrdinalIgnoreCase) == true);
             var row = Themes.GetRowAtIndex(i)!;
             row.Visible = match;
             if (match) { first ??= row; matches++; }
@@ -207,7 +207,7 @@ internal sealed partial class MainWindow
                 strip.Append(Chip(() => color, 12));
             }
             row.Append(strip);
-            row.TooltipText = theme["id"]!.ToString();
+            row.TooltipText = name;
             Themes.Append(row);
         }
         if (Session.Themes.Count > 0)

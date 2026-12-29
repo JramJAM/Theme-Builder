@@ -161,25 +161,50 @@ internal static class Program
         w.CancelEdit(w, new RoutedEventArgs());
         Check(!w.Session.Dirty && w.Themes.Items.Count == 22, "Cancel leaked");
         w.Create(w, new RoutedEventArgs());
-        w.Inputs["name"].Text = "Sample";
+        w.Inputs["name"].Text = "Sample variation";
+        Check(w.Tabs.Children.Count == 3 && w.Identity.Children.Count == 4 &&
+            !new[] { "id", "sourceOrder", "hover", "pressed", "selected", "focus", "disabled" }.Any(w.Inputs.ContainsKey),
+            "Unexpected editor fields or tabs");
+        Check(w.Inputs["description"].Text == "" && w.Inputs["scrimOpacity"].Text == "0.48" &&
+            AutomationProperties.GetName(w.Inputs["scrimOpacity"]).Contains("Dialog background dimming"),
+            "Missing optional field defaults or dimming label");
         Check(!w.Inputs.ContainsKey("collectionVersion"), "Unexpected collection version field");
         var footer = (DockPanel)w.Status.Parent;
         Check(footer.Children.OfType<TextBlock>().All(t => t == w.Status || t == w.SystemMode),
             "Unexpected version indicators in the status bar");
         w.Inputs["s1"].Text = "#AACC00";
         w.Cells[("appBackground","s5")].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        w.Inputs["scrimOpacity"].Text = "0";
+        w.ApplyEdit(w, new RoutedEventArgs());
+        var variation = w.Session.Themes[22]!.AsObject();
+        string id = variation["id"]!.GetValue<string>();
+        Check(id.Length > 0 && w.Session.Themes.Take(22).All(t => t!["id"]!.ToString() != id) &&
+            !variation.ContainsKey("description") && variation["scrimOpacity"]!.GetValue<double>() == 0 &&
+            w.Inputs["description"].Text == "", "Variation lost its identity, empty description handling or zero dimming");
+        w.Inputs["name"].Text = "Sample";
+        const string description = "  Soft evening colors  ";
+        w.Inputs["description"].Text = description;
         w.Inputs["scrimOpacity"].Text = "0.61";
         w.ApplyEdit(w, new RoutedEventArgs());
         var item = w.Session.Themes[22]!;
         Check(item["name"]!.ToString() == "Sample" && item["swatches"]!["s1"]!.ToString() == "#AACC00"
             && item["roles"]!["appBackground"]!.ToString() == "s5" &&
-            item["treatments"]!["scrimOpacity"]!.GetValue<double>() == .61, "Editor failed");
+            item["scrimOpacity"]!.GetValue<double>() == .61 && item["id"]!.ToString() == id &&
+            item["description"]!.ToString() == description && item["treatments"] == null &&
+            item["sourceOrder"] == null, "Editor failed");
         w.AskToSave = () => MessageBoxResult.Yes;
         Check(w.CanLeave() && !w.Session.Dirty, "Save prompt failed");
         w.Start(input);
         Check(w.Themes.Items.Count == 23, "UI reopen failed");
         Check(w.Status.Text == "Saved   ·   Example.json", "Unexpected status after save");
         StorageTests.CheckCurrentFile(input, w.Session.Document);
+        w.FindTheme.Text = "EVENING";
+        Check(w.Themes.SelectedIndex == 22 && w.Inputs["description"].Text == description &&
+            w.Session.Themes[22]!["id"]!.ToString() == id &&
+            !((ListBoxItem)w.Themes.SelectedItem).ToolTip.ToString()!.Contains(id),
+            "Description search, tooltip or stable identity failed after reopening");
+        w.FindTheme.Clear();
+        w.Themes.SelectedIndex = 0;
         w.Picker.Hue.Value = 200;
         w.Picker.Saturation.Value = 77;
         w.Picker.Brightness.Value = 64;
@@ -195,6 +220,8 @@ internal static class Program
         w.Height = 600;
         w.SelectTab(1);
         Capture(w, folder, "small");
+        Check(w.Inputs["scrimOpacity"].IsVisible && w.Inputs["scrimOpacity"].ActualWidth > 90,
+            "Dimming control is inaccessible in compact Details");
         w.Width = 700;
         w.Height = 490;
         Capture(w, null, "scaled");
@@ -280,7 +307,12 @@ internal static class Program
         Check(gallery.Gallery.IsVisible, "Preview missing after selection");
         w.TogglePicker.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(w.Picker.IsVisible, "Full editor did not keep picker visible");
-        w.StateButtons["Pressed"].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        foreach (string state in new[] { "Normal", "Hover", "Focus", "Disabled", "Pressed" })
+        {
+            w.StateButtons[state].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(w.StateButtons[state].IsChecked == true && w.StateButtons[state].Focusable &&
+                w.StateButtons.Values.Count(b => b.IsChecked == true) == 1, $"Preview state unavailable: {state}");
+        }
         w.FindRole.Text = "primary action";
         Check(w.RoleCount.Text.Contains("2 of 40"), "Role search");
         w.FindRole.Clear();

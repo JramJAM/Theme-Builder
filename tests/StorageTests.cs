@@ -46,6 +46,13 @@ internal static class StorageTests
         legacy["schemaVersion"] = 2;
         var theme = legacy["themes"]![0]!.AsObject();
         theme["schemaVersion"] = 2;
+        theme["sourceOrder"] = 17;
+        theme["description"] = "";
+        theme["treatments"] = new JsonObject
+        {
+            ["hover"] = "underline", ["pressed"] = "inset-outline", ["selected"] = "checkmark",
+            ["focus"] = "outline", ["disabled"] = "dashed-border", ["scrimOpacity"] = 0.48
+        };
         var original = legacy.ToJsonString();
         File.WriteAllText(path, original);
         File.WriteAllText(single, theme.ToJsonString());
@@ -87,6 +94,50 @@ internal static class StorageTests
         }
     }
 
+    private static void CheckOptionalFields(string directory)
+    {
+        var path = Path.Combine(directory, "Older versionless collection.json");
+        var output = Path.Combine(directory, "Simplified.json");
+        var expected = new CollectionSession();
+        const string precise = "0.480000000000000000123456";
+        for (int i = 0; i < 4; i++) expected.Themes.Add(expected.Create(-1));
+        var items = expected.Themes;
+        items[0]!["description"] = "  Written text\nSecond line  ";
+        items[0]!["scrimOpacity"] = JsonNode.Parse(precise);
+        items[0]!["treatments"] = JsonNode.Parse("""{"extension":{"hover":true,"sourceOrder":9,"scrimOpacity":"keep"}}""");
+        items[1]!["scrimOpacity"] = 0;
+        items[2]!["scrimOpacity"] = 1;
+
+        var legacy = expected.Document.DeepClone().AsObject();
+        var themes = legacy["themes"]!.AsArray();
+        themes[0]!["sourceOrder"] = 99;
+        themes[1]!["sourceOrder"] = 1;
+        themes[0]!.AsObject().Remove("scrimOpacity");
+        themes[0]!["treatments"]!["scrimOpacity"] = JsonNode.Parse(precise);
+        themes[0]!["treatments"]!["selected"] = "checkmark";
+        themes[1]!["treatments"] = new JsonObject { ["scrimOpacity"] = 0.75 };
+        themes[2]!["treatments"] = new JsonObject();
+        themes[3]!["scrimOpacity"] = 0.48;
+        themes[3]!["description"] = "";
+        var original = legacy.ToJsonString();
+        File.WriteAllText(path, original);
+        var session = new CollectionSession();
+        session.Open(path);
+        Check(JsonNode.DeepEquals(session.Document, expected.Document), "Order, dimming or metadata changed on open.");
+        session.Export(output, null, null);
+        CheckCurrentFile(output, expected.Document);
+        Check(File.ReadAllText(output).Contains(precise), "Lost dimming precision.");
+        var edit = new ThemeDraft(session.Themes[0]!.DeepClone().AsObject());
+        edit["description"] = "";
+        edit["scrimOpacity"] = "0.480";
+        edit.Apply(session, 0);
+        items[0]!.AsObject().Remove("description");
+        items[0]!.AsObject().Remove("scrimOpacity");
+        session.Save(output, File.ReadAllBytes(output));
+        CheckCurrentFile(output, expected.Document);
+        Check(File.ReadAllText(path) == original, "Save As changed the input file.");
+    }
+
     public static void Run()
     {
         var dir = Directory.CreateTempSubdirectory("JAMThemeBuilder-");
@@ -98,7 +149,7 @@ internal static class StorageTests
             var first = themes[0]!.AsObject();
             starter["future"] = new JsonObject { ["edition"] = 8 };
             first["extra"] = new JsonArray(1, "Café");
-            first["treatments"]!["extra"] = true;
+            first["treatments"] = new JsonObject { ["extra"] = true };
 
             var path = Path.Combine(dir.FullName, "My café.json");
             var saved = ThemeFile.Save(path, starter, null);
@@ -107,7 +158,7 @@ internal static class StorageTests
             Reject<IOException>(() => ThemeFile.Save(path, starter, null));
             first["swatches"]!["s2"] = "#00ffBB";
             first["roles"]!["primaryText"] = "s2";
-            first["treatments"]!["scrimOpacity"] = 0;
+            first["scrimOpacity"] = 0;
             saved = ThemeFile.Save(path, starter, original);
             Check(JsonNode.DeepEquals(starter, ThemeFile.Read(path, out _)), "Edits lost.");
             Reject<IOException>(() => ThemeFile.Save(path, opened, original));
@@ -147,6 +198,22 @@ internal static class StorageTests
             Invalid(t => t["roles"]!["surface"] = "s6");
             Invalid(t => t["roles"]!.AsObject().Remove("informationForeground"));
             Invalid(t => t["treatments"]!["scrimOpacity"] = 1.01);
+            Invalid(t => t["treatments"]!["hover"] = false);
+            Invalid(t => t["treatments"] = null);
+            Invalid(t => t["description"] = 2);
+            Invalid(t => t["description"] = null);
+            Invalid(t => t["scrimOpacity"] = null);
+            Invalid(t => t["scrimOpacity"] = "0.48");
+            Invalid(t => t["scrimOpacity"] = -0.01);
+            Invalid(t => t["scrimOpacity"] = 1.01);
+            Invalid(t => t["scrimOpacity"] = JsonNode.Parse("1.00000000000000001"));
+            Invalid(t => t["scrimOpacity"] = JsonNode.Parse("-1e-400"));
+            foreach (string valid in new[] { "0.99999999999999999999", "1.0", "10e-1", "1e-400", "-0" })
+            {
+                var copy = starter.DeepClone().AsObject();
+                copy["themes"]![0]!["scrimOpacity"] = JsonNode.Parse(valid);
+                ThemeFile.Validate(copy);
+            }
             Invalid(t => t["appearance"] = "invalid");
             Invalid(t => t["sourceOrder"] = 0);
             Invalid(t => t["name"] = "  ");
@@ -187,6 +254,7 @@ internal static class StorageTests
             Check(JsonNode.DeepEquals(starter, ThemeFile.Read(path, out _)), "Empty collection failed.");
             CheckCurrentFile(path, starter);
             CheckLegacyFiles(dir.FullName);
+            CheckOptionalFields(dir.FullName);
         }
         finally
         {

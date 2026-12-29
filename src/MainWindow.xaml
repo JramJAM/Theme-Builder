@@ -163,10 +163,9 @@
        </DockPanel>
       </Border>
       <Grid Grid.Row="4" x:Name="Editor">
-       <Grid.ColumnDefinitions><ColumnDefinition x:Name="ColorsWidth"/><ColumnDefinition x:Name="DetailsWidth"/><ColumnDefinition x:Name="EffectsWidth"/></Grid.ColumnDefinitions>
+       <Grid.ColumnDefinitions><ColumnDefinition x:Name="ColorsWidth"/><ColumnDefinition x:Name="DetailsWidth"/></Grid.ColumnDefinitions>
        <Grid.RowDefinitions><RowDefinition x:Name="TopRow"/><RowDefinition x:Name="MatrixRow"/></Grid.RowDefinitions>
        <Border x:Name="LeftRule" Grid.Column="1" Width="1" HorizontalAlignment="Left" Margin="0,8,0,6" Background="{DynamicResource DividerStrokeColorDefaultBrush}"/>
-       <Border x:Name="RightRule" Grid.Column="2" Width="1" HorizontalAlignment="Left" Margin="0,8,0,6" Background="{DynamicResource DividerStrokeColorDefaultBrush}"/>
        <Grid x:Name="ColorsPanel" Margin="0,6,0,4">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="1.1*" x:Name="PickerRow"/></Grid.RowDefinitions>
         <DockPanel x:Name="ColorTitle">
@@ -194,10 +193,6 @@
        <DockPanel x:Name="Details" Margin="8,6,6,4">
         <TextBlock x:Name="DetailsLabel" DockPanel.Dock="Top" Text="Details" Style="{StaticResource Heading}" Margin="0,0,0,3"/>
         <UniformGrid x:Name="Identity" Columns="1"/>
-       </DockPanel>
-       <DockPanel x:Name="Effects" Margin="8,6,0,4">
-        <TextBlock x:Name="EffectsLabel" DockPanel.Dock="Top" Text="Treatments" Style="{StaticResource Heading}" Margin="0,0,0,3"/>
-        <UniformGrid x:Name="Treatments" Columns="1"/>
        </DockPanel>
        <DockPanel x:Name="RolesPanel" LastChildFill="True">
         <Border DockPanel.Dock="Top" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" Padding="0,4">

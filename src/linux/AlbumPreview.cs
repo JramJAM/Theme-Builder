@@ -116,16 +116,11 @@ internal sealed class AlbumPreview
     {
         draft = theme;
         string Color(string role) => theme.RoleHex(role);
-        var hover = theme.UnderlineHover ? "underline" : "none";
-        var outline = theme.OutlinePressed;
         var root = "#" + scope;
         var (bg, fg) = EditorLayout.ButtonRoles(state);
-        var border = state switch
-        {
-            "Pressed" when outline => "2px solid currentColor",
-            "Disabled" when theme["disabled"] == "dashed-border" => "2px dashed currentColor",
-            _ => "2px solid transparent"
-        };
+        var focus = Color("focusIndicator");
+        // Keep a contrasting edge even if the focus role matches the surrounding panel.
+        var edge = EditorLayout.Contrast(focus, "#000000") >= 4.5 ? "#000000" : "#FFFFFF";
         var styles = $$"""
             {{root}} { background: {{Color("appBackground")}}; color: {{Color("primaryText")}};
                 border: 1px solid {{Color("decorativeBorder")}}; border-radius: 9px; }
@@ -148,16 +143,14 @@ internal sealed class AlbumPreview
                 border: 1px solid {{Color("controlBorder")}}; border-radius: 5px; padding: 6px 16px; }
             {{root}}.detached .album-panel { border: none; padding: 0; background: transparent; }
             {{root}} button { background: {{Color(bg)}}; color: {{Color(fg)}}; opacity: 1;
-                border: {{border}}; border-radius: 5px; padding: 5px 20px; font-weight: bold;
+                border: 2px solid {{(state == "Pressed" ? "currentColor" : "transparent")}};
+                border-radius: 5px; padding: 5px 20px; font-weight: bold;
                 min-height: 0; min-width: 0; box-shadow: none; text-shadow: none; transition: none; }
-            {{root}} button label { text-decoration-line: {{(state == "Hover" ? hover : "none")}}; }
-            {{root}} button:focus-visible {{(state == "Focus" && theme["focus"] == "outline" ? ", " + root + " button" : "")}}
-                { outline: 2px solid {{Color("focusIndicator")}}; outline-offset: 2px; }
+            {{root}} button:focus-visible {{(state == "Focus" ? ", " + root + " button" : "")}}
+                { outline: 2px solid {{focus}}; outline-offset: 2px; box-shadow: 0 0 0 2px {{edge}}; }
             {{root}} button:hover:not(:disabled) { background: {{Color("primaryHover")}}; color: {{Color("onPrimaryHover")}}; }
-            {{root}} button:hover:not(:disabled) label { text-decoration-line: {{hover}}; }
-            {{root}} button:active:not(:disabled) {{(state == "Pressed" ? ", " + root + " button:hover" : "")}} { background: {{Color("primaryPressed")}}; color: {{Color("onPrimaryPressed")}};
-                border-color: {{(outline ? "currentColor" : "transparent")}}; }
-            {{root}} button:active label { text-decoration-line: none; }
+            {{root}} button:active:not(:disabled) {{(state == "Pressed" ? ", " + root + " button:hover:not(:disabled)" : "")}} { background: {{Color("primaryPressed")}}; color: {{Color("onPrimaryPressed")}};
+                border-color: currentColor; }
             """;
 #pragma warning disable CS0618 // LoadFromString requires GTK 4.12. Support 4.10 too.
         css.LoadFromData(styles, -1);
