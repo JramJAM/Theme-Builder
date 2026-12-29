@@ -42,8 +42,10 @@ internal sealed partial class CollectionSession(RecentCollection? recent = null)
         if (switching || recent?.Warning != null) recent?.Remember(path);
     }
 
-    public void Export(string path, int? index, byte[]? expected)
+    public void Export(string path, int? index, byte[]? expected, CancellationToken cancellation = default,
+        IProgress<bool>? publishing = null)
     {
+        cancellation.ThrowIfCancellationRequested();
         if (IsCurrent(path)) throw new IOException("Export to a different file. Use Save to update your working file.");
         var output = Document;
         if (index is int i)
@@ -52,7 +54,7 @@ internal sealed partial class CollectionSession(RecentCollection? recent = null)
             foreach (var (key, value) in Document)
                 output[key] = key == "themes" ? new JsonArray(Themes[i]!.DeepClone()) : value?.DeepClone();
         }
-        ThemeFile.Save(path, output, expected);
+        ThemeFile.Save(path, output, expected, cancellation, publishing);
     }
 
     public void Merge(JsonObject incoming, bool replace)

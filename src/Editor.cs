@@ -72,7 +72,7 @@ public partial class MainWindow
     private void Changed()
     {
         editing = true;
-        Announce(draft.ColorWarning);
+        Announce();
         UpdateSample();
     }
 

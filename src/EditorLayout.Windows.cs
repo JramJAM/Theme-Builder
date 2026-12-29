@@ -53,7 +53,7 @@ public partial class MainWindow
     {
         bool full = Detached;
         bool narrow = Shell.ActualWidth < 1160;
-        bool shortWindow = Shell.ActualHeight < 724;
+        bool shortWindow = Shell.ActualHeight < 682;
         Rail.Width = new(narrow ? 184 : 220);
         WindowTools.Visibility = VisibleWhen(full);
         PreviewBar.Visibility = TabBar.Visibility = ContrastHost.Visibility = VisibleWhen(!full);

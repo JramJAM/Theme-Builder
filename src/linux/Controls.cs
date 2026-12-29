@@ -1,11 +1,25 @@
 // SPDX-FileCopyrightText: 2026 JramJAM
 // SPDX-License-Identifier: LicenseRef-MIT-Plus-Commons-Clause-1.0
 using Gtk;
+using System.Runtime.InteropServices;
 
 namespace JAMThemeBuilder;
 
 internal static class Controls
 {
+    // GirCore 0.8 does not expose the array-based accessible property setter.
+    [DllImport("libgtk-4.so.1")]
+    private static extern void gtk_accessible_update_property_value(nint widget, int count,
+        ref AccessibleProperty property, nint value);
+
+    internal static void AccessibleName(Widget widget, string text)
+    {
+        var label = AccessibleProperty.Label;
+        using var value = new GObject.Value(text);
+        gtk_accessible_update_property_value(widget.Handle.DangerousGetHandle(), 1, ref label,
+            value.Handle.DangerousGetHandle());
+    }
+
     internal static Box Row(int spacing = 8) => Box.New(Orientation.Horizontal, spacing);
     internal static Box Column(int spacing = 8) => Box.New(Orientation.Vertical, spacing);
 
@@ -76,7 +90,16 @@ internal static class Controls
             .builder.narrow entry { padding-left: 4px; padding-right: 4px; }
             .builder .usage { font-size: .88em; padding: 0 1px; min-height: 17px; }
             .builder .role-heading { color: mix(@theme_selected_bg_color, @theme_fg_color, 0.53); font-weight: bold; }
-            .builder .footer button { min-height: 20px; padding: 0 4px; }
+            .builder .brand-bar { background: @theme_selected_bg_color; border-radius: 2px; }
+            .builder .brand-name { font-weight: bold; font-size: 1.12em; }
+            .builder.narrow .brand-name { font-size: .95em; }
+            .builder.narrow .app-toolbar button { padding-left: 5px; padding-right: 5px; }
+            .builder.app-light .app-toolbar .notice { color: #8a5100; }
+            .builder.app-dark .app-toolbar .notice { color: #ffbd59; }
+            .builder.app-light .app-toolbar .failure { color: #b22228; }
+            .builder.app-dark .app-toolbar .failure { color: #ff8b8b; }
+            .builder.app-light .app-toolbar .success { color: #14703e; }
+            .builder.app-dark .app-toolbar .success { color: #73dc9b; }
             .builder .theme-list { background-color: transparent; }
             .builder .theme-list row { padding: 8px 6px; border-radius: 4px; }
             .builder scale { padding: 5px 8px; }

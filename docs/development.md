@@ -32,6 +32,12 @@ For older files, accept an optional integer `schemaVersion` of 2 independently o
 
 Opening or importing a legacy file leaves its bytes untouched. Saving over it replaces it with the current format. Use Save As to keep the original for older readers that require version fields. When integrating an older app, update its reader before switching its writer and test both formats with the same theme data.
 
+## Editor appearance and status
+
+The editor starts in System Default. The toolbar sun indicates light mode and the moon indicates dark mode. Click to switch, or Shift-click to follow the desktop again. High contrast takes precedence. The choice lives in `appearance.dat` in the same private profile directory as the window layout. Never package it. Switching the editor appearance leaves the open theme, its preview colors and the desktop preferences unchanged.
+
+Use a disposable profile to check the toolbar at compact and wide sizes. Hover over the app name for the working file path. Verify F1, the keyboard shortcuts and the live preview in both docked and detached layouts. Entering Edit alone should leave the status empty. Change a field, enter an invalid value and correct it. Check the unsaved indicator and title asterisk, then save and verify that the confirmation clears after three seconds. Test Cancel and Escape during a transfer. A cancellation lasts three seconds and a completed import or export lasts five. Existing issues take priority and pending edits remain visible after the temporary message expires.
+
 ## Windows
 
 Use Windows 11 x64 with PowerShell and the x64 .NET 10 SDK, including the WPF targeting pack. The tested SDK is 10.0.405. The application uses only .NET and WPF. No service, account, separate library or live collection is required.
@@ -94,7 +100,7 @@ The editor uses GTK widget coordinates for pointer input and lets the compositor
 - Run the GTK tests with a display. They create a temporary profile, exercise the editor and color picker, check the appearance toggle and contrast behavior, and test transfers, save decisions and reopening. To inspect the test windows, pass a disposable output directory after `--`. For a software-rendered run set `GSK_RENDERER=cairo` for that command. Test high scaling with `GDK_SCALE=2`.
 - Launch from a different working directory with a temporary `XDG_CONFIG_HOME`. Check empty startup, then pass a test JSON path as the first argument. Reopen without arguments. Check malformed files and a deleted collection. Verify that the last good selection survives in `$XDG_CONFIG_HOME/jam-theme-builder/last-collection.txt` or `~/.config/jam-theme-builder/last-collection.txt` when the variable is unset or relative.
 - Use separate test files when exchanging collections with Windows. The Linux build compares paths case-sensitively and creates private files. Choose the real file when a file path is a symbolic link. Batch exports use names that work on both systems. After a round trip check all five swatches, forty roles, IDs, array order, descriptions, dialog dimming and any extra metadata.
-- Check that Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+N and Ctrl+Enter work and that Escape cancels an active transfer. Verify the desktop appearance and contrast with a clean profile. The appearance button changes this application's current session only. It leaves theme data and desktop preferences alone.
+- Check that Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+N and Ctrl+Enter work and that Escape cancels an active transfer. Verify the desktop appearance and contrast with a clean profile. Verify that the app appearance survives a restart and that Shift-click restores System Default.
 
 ## GitHub automation
 

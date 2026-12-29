@@ -87,6 +87,19 @@ internal static class ExportTests
             Check(Directory.GetFileSystemEntries(directory).Length == 2, "Cancelled export left files.");
         }
 
+        foreach (int? selection in new int?[] { null, 0 })
+        {
+            try
+            {
+                session.Export(existing, selection, File.ReadAllBytes(existing), new CancellationToken(canceled: true));
+                throw new Exception("Cancelled copy did not stop.");
+            }
+            catch (OperationCanceledException)
+            {
+                Check(File.ReadAllText(existing) == "Keep this file", "Cancelled copy overwrote its destination.");
+            }
+        }
+
         var snapshot = session.Document.DeepClone();
         ThemeExports.ExportMany(session, directory, [1, 0]);
         foreach (int index in new[] { 0, 1 })

@@ -40,6 +40,21 @@ internal static class SessionTests
             recent.Remember(input);
         }
         Check(session.IsCurrent(input.ToUpperInvariant()) == OperatingSystem.IsWindows(), "Path case handling");
+        var original = new ThemeDraft(session.Themes[0]!.DeepClone().AsObject());
+        Check(!original.HasChanges(session, 0) && original.ValidationWarning == null, "Simply editing marked a draft dirty");
+        string oldName = original["name"];
+        original["name"] = "  ";
+        Check(original.HasChanges(session, 0) && original.ValidationWarning != null, "Blank name warning missing");
+        original["name"] = oldName;
+        original["scrimOpacity"] = "1.1";
+        Check(original.ValidationWarning != null, "Invalid dialog dimming warning missing");
+        original["scrimOpacity"] = "0.480";
+        original["description"] = "";
+        Check(!original.HasChanges(session, 0) && original.ValidationWarning == null,
+            "Restoring optional defaults counted as a change");
+        original["s1"] = "#ZZ";
+        Check(original.HasChanges(session, 0) && original.ValidationWarning == original.ColorWarning &&
+            original.ValidationWarning != null, "Invalid draft did not trigger a persistent color warning");
         var draft = session.Create(0);
         Check(ThemeFields.Words("onPrimaryAction") == "On primary action" &&
             ThemeFields.Words("scrimOpacity") == "Dialog background dimming" &&

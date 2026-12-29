@@ -30,35 +30,66 @@ internal sealed partial class CollectionSession
     internal static bool DesktopIsDark => SystemPalette().Dark;
 }
 
-internal sealed class Appearance
+internal sealed class Appearance : IDisposable
 {
     private readonly Gtk.Settings settings = Gtk.Settings.GetDefault()!;
+    private Gtk.CssProvider? fallback;
     private readonly Gio.Settings? desktop;
-    internal readonly Gtk.Label Status = Controls.Text("", "dim-label");
+    private readonly RecentCollection recent;
+    private readonly Action announce;
+    internal string? Warning { get; private set; }
+    internal readonly Gtk.Button Toggle = Gtk.Button.New();
+    internal AppAppearance Choice { get; private set; }
+    internal bool Dark { get; private set; }
+    internal bool HighContrast { get; private set; }
 
-    public Appearance()
+    internal Appearance(RecentCollection recent, Action announce)
     {
+        this.recent = recent;
+        this.announce = announce;
+        Choice = recent.LoadAppearance();
+        Toggle.Valign = Gtk.Align.Center;
+        Toggle.OnMap += (_, _) => Update();
+        Toggle.OnClicked += (_, _) =>
+        {
+            var modifiers = Toggle.GetDisplay().GetDefaultSeat()?.GetKeyboard()?.GetModifierState() ?? 0;
+            Switch(modifiers.HasFlag(Gdk.ModifierType.ShiftMask));
+        };
         const string schema = "org.gnome.desktop.interface";
         if (Gio.SettingsSchemaSource.GetDefault()?.Lookup(schema, true)?.HasKey("color-scheme") == true)
         {
             desktop = Gio.Settings.New(schema);
-            desktop.OnChanged += (_, args) =>
-            {
-                if (args.Key == "color-scheme") Update();
-            };
+            desktop.OnChanged += DesktopChanged;
         }
-        settings.OnNotify += (_, args) =>
-        {
-            if (args.Pspec.GetName() is "gtk-theme-name" or "gtk-interface-color-scheme"
-                or "gtk-interface-contrast") Update();
-        };
+        settings.OnNotify += SettingsChanged;
         Update();
+    }
+
+    internal void Switch(bool system)
+    {
+        Choice = system ? AppAppearance.System : Dark ? AppAppearance.Light : AppAppearance.Dark;
+        Update();
+        Warning = recent.SaveAppearance(Choice) ? null :
+            "Could not remember the app appearance. It will apply for this session.";
+        announce();
+    }
+
+    private void DesktopChanged(Gio.Settings sender, Gio.Settings.ChangedSignalArgs args)
+    {
+        if (args.Key == "color-scheme") Update();
+    }
+
+    private void SettingsChanged(GObject.Object sender, GObject.Object.NotifySignalArgs args)
+    {
+        if (args.Pspec.GetName() is "gtk-theme-name" or "gtk-interface-color-scheme"
+            or "gtk-interface-contrast") Update();
     }
 
     private void Update()
     {
+        ClearFallback();
         bool modern = Gtk.Functions.GetMinorVersion() >= 22;
-        bool contrast = settings.GtkThemeName?.Contains("HighContrast", StringComparison.OrdinalIgnoreCase) == true ||
+        HighContrast = settings.GtkThemeName?.Contains("HighContrast", StringComparison.OrdinalIgnoreCase) == true ||
             (modern && settings.GtkInterfaceContrast == Gtk.InterfaceContrast.More);
         var scheme = modern ? settings.GtkInterfaceColorScheme switch
         {
@@ -66,11 +97,58 @@ internal sealed class Appearance
             Gtk.InterfaceColorScheme.Light => "prefer-light",
             _ => desktop?.GetString("color-scheme")
         } : desktop?.GetString("color-scheme");
-        bool? dark = scheme switch { "prefer-dark" => true, "prefer-light" => false, _ => null };
-        if (contrast || dark == null)
+        bool? dark = Choice switch
+        {
+            AppAppearance.Light => false,
+            AppAppearance.Dark => true,
+            _ => scheme switch { "prefer-dark" => true, "prefer-light" => false, _ => null }
+        };
+        if (HighContrast || dark == null)
             settings.ResetProperty("gtk-application-prefer-dark-theme");
         else
             settings.GtkApplicationPreferDarkTheme = dark.Value;
-        Status.SetText(contrast ? "System contrast" : CollectionSession.DesktopIsDark ? "System dark" : "System light");
+        Dark = CollectionSession.DesktopIsDark;
+        // Some desktop themes have only one variant (e.g. Adwaita-dark).
+        // Use GTK's bundled theme only when the requested variant is absent.
+        // This leaves OS notifications and higher priority user CSS intact.
+        if (!HighContrast && Choice != AppAppearance.System && dark != Dark)
+        {
+            fallback = Gtk.CssProvider.New();
+            fallback.LoadNamed("Adwaita", dark == true ? "dark" : null);
+            Gtk.StyleContext.AddProviderForDisplay(Toggle.GetDisplay(), fallback, 401);
+            Dark = CollectionSession.DesktopIsDark;
+        }
+        Toggle.IconName = Dark ? "weather-clear-night-symbolic" : "weather-clear-symbolic";
+        string source = HighContrast ? "system high contrast" :
+            Choice == AppAppearance.System ? "System Default" : "app preference";
+        string state = $"{(Dark ? "Dark" : "Light")} mode ({source})";
+        Toggle.TooltipText = $"{state}. Click to switch to {(Dark ? "light" : "dark")} mode. " +
+            "Shift-click to restore System Default." + (HighContrast ? " High contrast takes priority." : "");
+        Controls.AccessibleName(Toggle, $"App appearance, {state}");
+        if (Toggle.GetRoot() is Gtk.Widget window)
+        {
+            window.RemoveCssClass("app-dark");
+            window.RemoveCssClass("app-light");
+            if (!HighContrast) window.AddCssClass(Dark ? "app-dark" : "app-light");
+        }
+    }
+
+    private void ClearFallback()
+    {
+        if (fallback == null) return;
+        Gtk.StyleContext.RemoveProviderForDisplay(Toggle.GetDisplay(), fallback);
+        fallback.Dispose();
+        fallback = null;
+    }
+
+    public void Dispose()
+    {
+        ClearFallback();
+        settings.OnNotify -= SettingsChanged;
+        if (desktop != null)
+        {
+            desktop.OnChanged -= DesktopChanged;
+            desktop.Dispose();
+        }
     }
 }

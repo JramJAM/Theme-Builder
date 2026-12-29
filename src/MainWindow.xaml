@@ -13,6 +13,11 @@
     <TextBlock Text="{Binding}" VerticalAlignment="Center"/>
    </StackPanel>
   </DataTemplate>
+  <DataTemplate x:Key="IconOnly">
+   <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" VerticalAlignment="Center"
+              Text="{Binding Tag, RelativeSource={RelativeSource AncestorType=ButtonBase}}"/>
+  </DataTemplate>
+  <DataTemplate x:Key="LabelOnly"><TextBlock Text="{Binding}" VerticalAlignment="Center"/></DataTemplate>
   <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
    <Setter Property="Padding" Value="10,2"/><Setter Property="Margin" Value="3,0"/>
    <Setter Property="MinHeight" Value="28"/><Setter Property="MinWidth" Value="0"/>
@@ -64,17 +69,52 @@
    </Setter>
   </Style>
  </Window.Resources>
- <ScrollViewer x:Name="CanvasScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-  <Grid x:Name="Shell" Background="{DynamicResource ApplicationBackgroundBrush}" MinWidth="980" MinHeight="616"
-        Width="{Binding ViewportWidth, ElementName=CanvasScroll}" Height="{Binding ViewportHeight, ElementName=CanvasScroll}">
-   <Grid.RowDefinitions><RowDefinition Height="42"/><RowDefinition/><RowDefinition Height="28"/></Grid.RowDefinitions>
+ <Grid x:Name="Surface">
+   <Grid.RowDefinitions><RowDefinition Height="42"/><RowDefinition/></Grid.RowDefinitions>
    <Border BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1" Padding="12,0">
-    <DockPanel x:Name="Toolbar">
-     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-      <Button x:Name="DockEmpty" Visibility="Collapsed" Content="Dock preview" Click="DockPreview"/>
-      <StackPanel x:Name="Transfers" Orientation="Horizontal" Margin="0,0,14,0">
-       <Button Content="Import…" Click="Import" Tag="&#xE896;" ContentTemplate="{StaticResource IconLabel}" ToolTip="Add themes from one or more JSON files"/>
-       <Button Content="Export  ▾" Click="ExportMenu" Tag="&#xE898;" ContentTemplate="{StaticResource IconLabel}">
+    <Grid x:Name="Toolbar" SizeChanged="ArrangeToolbar">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+      <StackPanel x:Name="Brand" Orientation="Horizontal" VerticalAlignment="Center" Background="Transparent" Margin="0,0,9,0">
+       <UniformGrid Rows="1" Width="24" Height="20" Margin="0,0,6,0">
+        <Border Margin="1" Background="{DynamicResource AccentTextFillColorPrimaryBrush}" CornerRadius="2"/>
+        <Border Margin="1,4,1,1" Background="{DynamicResource AccentTextFillColorPrimaryBrush}" CornerRadius="2" Opacity=".8"/>
+        <Border Margin="1,8,1,1" Background="{DynamicResource AccentTextFillColorPrimaryBrush}" CornerRadius="2" Opacity=".6"/>
+       </UniformGrid>
+       <TextBlock x:Name="BrandName" Text="JAM Theme Builder" FontWeight="SemiBold" FontSize="16" TextTrimming="CharacterEllipsis"/>
+      </StackPanel>
+      <Button x:Name="AppearanceButton" Click="ToggleAppearance" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+              FontSize="16" Width="32" Padding="0" AutomationProperties.Name="App appearance"/>
+     </StackPanel>
+     <DockPanel x:Name="Feedback" Grid.Column="1" Margin="7,0,4,0" HorizontalAlignment="Left" Background="Transparent"
+                VerticalAlignment="Center" ClipToBounds="True">
+      <Ellipse x:Name="UnsavedDot" Width="8" Height="8" Margin="0,0,6,0" Visibility="Collapsed"/>
+      <TextBlock x:Name="StatusIcon" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                 FontSize="15" VerticalAlignment="Center" Margin="0,0,5,0" Visibility="Collapsed"/>
+      <Path x:Name="Spinner" Visibility="Collapsed" Stroke="{DynamicResource AccentTextFillColorPrimaryBrush}"
+            Data="M 8,1 A 7,7 0 1 1 1,8" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+            Width="16" Height="16" Margin="0,0,5,0" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+       <Path.RenderTransform><RotateTransform/></Path.RenderTransform>
+      </Path>
+      <Button x:Name="CancelTransfer" DockPanel.Dock="Right" Content="Cancel" Tag="&#xE711;" Padding="5,1" Margin="2,0"
+              ToolTip="Cancel transfer (Esc)" AutomationProperties.Name="Cancel transfer" Visibility="Collapsed" Click="StopTransfer"/>
+      <Button x:Name="DismissStatus" DockPanel.Dock="Right" Content="&#xE711;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+              ToolTip="Dismiss message" AutomationProperties.Name="Dismiss message" Visibility="Collapsed" Padding="5,1" Margin="2,0" Click="DismissMessage"/>
+      <TextBlock x:Name="Status" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" TextTrimming="CharacterEllipsis"/>
+     </DockPanel>
+     <StackPanel x:Name="FileActions" Grid.Column="2" Orientation="Horizontal">
+      <StackPanel.Resources>
+       <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Padding" Value="6,2"/><Setter Property="Margin" Value="2,0"/>
+        <Setter Property="AutomationProperties.Name" Value="{Binding Content, RelativeSource={RelativeSource Self}}"/>
+        <Setter Property="ContentTemplate" Value="{DynamicResource ActionLabel}"/>
+       </Style>
+      </StackPanel.Resources>
+      <Button x:Name="DockEmpty" Visibility="Collapsed" Content="Dock preview" Tag="&#xE73F;" ToolTip="Dock preview" Click="DockPreview"/>
+      <Button x:Name="Shortcuts" Content="Shortcuts" Click="ShowKeys" Tag="&#xE765;" ToolTip="Keyboard shortcuts (F1)"/>
+      <StackPanel x:Name="Transfers" Orientation="Horizontal">
+       <Button x:Name="ImportButton" Content="Import…" Click="Import" Tag="&#xE896;" ToolTip="Import themes from one or more JSON files"/>
+       <Button Content="Export  ▾" Click="ExportMenu" Tag="&#xE898;" ToolTip="Export themes or the entire collection" AutomationProperties.Name="Export">
         <Button.ContextMenu>
          <ContextMenu>
           <MenuItem x:Name="ExportOne" Header="Selected theme…" Click="ExportTheme"/>
@@ -83,25 +123,17 @@
         </Button.ContextMenu>
        </Button>
       </StackPanel>
-      <Button Content="Open…" Click="Open" Tag="&#xE8E5;" ContentTemplate="{StaticResource IconLabel}" ToolTip="Open collection (Ctrl+O)"/>
-      <Button Content="Save as…" Click="SaveAs" Tag="&#xE792;" ContentTemplate="{StaticResource IconLabel}" ToolTip="Switch working file (Ctrl+Shift+S)"/>
-      <Button x:Name="SaveButton" Content="Save collection" Click="SaveCurrent" ToolTip="Save collection (Ctrl+S)"
-              Style="{DynamicResource AccentButtonStyle}" Margin="4,0" Padding="12,2" MinHeight="29" FontSize="13" Tag="&#xE74E;" ContentTemplate="{StaticResource IconLabel}"/>
+      <Button Content="Open…" Click="Open" Tag="&#xE8E5;" ToolTip="Open collection (Ctrl+O)"/>
+      <Button Content="Save as…" Click="SaveAs" Tag="&#xE792;" ToolTip="Save as a new working file (Ctrl+Shift+S)"/>
+      <Button x:Name="SaveButton" Content="Save collection" Click="SaveCurrent" ToolTip="Save collection (Ctrl+S)" AutomationProperties.Name="Save collection"
+              Style="{DynamicResource AccentButtonStyle}" Margin="3,0" Padding="7,2" MinWidth="0" MinHeight="29" FontSize="13" Tag="&#xE74E;" ContentTemplate="{DynamicResource ActionLabel}"/>
      </StackPanel>
-     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
-      <UniformGrid Rows="1" Width="24" Height="20" Margin="0,0,6,0">
-       <Border Margin="1" Background="{DynamicResource AccentTextFillColorPrimaryBrush}" CornerRadius="2"/>
-       <Border Margin="1,4,1,1" Background="{DynamicResource AccentTextFillColorPrimaryBrush}" CornerRadius="2" Opacity=".8"/>
-       <Border Margin="1,8,1,1" Background="{DynamicResource AccentTextFillColorPrimaryBrush}" CornerRadius="2" Opacity=".6"/>
-      </UniformGrid>
-      <TextBlock Text="JAM Theme Builder" FontWeight="SemiBold" FontSize="16"/>
-     </StackPanel>
-     <Separator Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}" Margin="0,9,10,9"/>
-     <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE8A5;" FontSize="14" VerticalAlignment="Center" Margin="2,0,7,0"/>
-     <TextBlock x:Name="FileName" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
-    </DockPanel>
+    </Grid>
    </Border>
-   <Grid Grid.Row="1" x:Name="ContentArea">
+   <ScrollViewer Grid.Row="1" x:Name="CanvasScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+    <Grid x:Name="Shell" Background="{DynamicResource ApplicationBackgroundBrush}" MinWidth="980" MinHeight="546"
+          Width="{Binding ViewportWidth, ElementName=CanvasScroll}" Height="{Binding ViewportHeight, ElementName=CanvasScroll}">
+   <Grid x:Name="ContentArea">
     <Grid.ColumnDefinitions><ColumnDefinition x:Name="Rail" Width="220"/><ColumnDefinition/></Grid.ColumnDefinitions>
     <Border x:Name="Sidebar" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
      <DockPanel Margin="9,8">
@@ -143,7 +175,7 @@
         </StackPanel>
         <StackPanel x:Name="WindowTools" DockPanel.Dock="Right" Visibility="Collapsed" Orientation="Horizontal" Margin="0,0,9,0">
          <Button Content="Show preview" Click="PopOut" Tag="&#xE8A7;" ContentTemplate="{StaticResource IconLabel}"/>
-         <Button Content="Dock preview" Click="DockPreview" Tag="&#xE90A;" ContentTemplate="{StaticResource IconLabel}"/>
+         <Button Content="Dock preview" Click="DockPreview" Tag="&#xE73F;" ContentTemplate="{StaticResource IconLabel}"/>
         </StackPanel>
         <TextBlock x:Name="ThemeName" FontSize="18" MaxWidth="240" VerticalAlignment="Center" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
         <TextBlock x:Name="Appearance" FontSize="12" VerticalAlignment="Center" Margin="12,0"/>
@@ -218,14 +250,7 @@
      </Grid>
     </Grid>
    </Grid>
-   <Border Grid.Row="2" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Padding="12,0">
-    <DockPanel>
-     <Button x:Name="CancelTransfer" DockPanel.Dock="Right" Content="Cancel" Visibility="Collapsed" Click="StopTransfer"/>
-     <Button DockPanel.Dock="Right" Content="Shortcuts" Click="ShowKeys" Padding="6,0" MinHeight="22" FontSize="12"/>
-     <TextBlock DockPanel.Dock="Right" x:Name="SystemMode" FontSize="12" Margin="0,0,16,0" VerticalAlignment="Center"/>
-     <TextBlock x:Name="Status" VerticalAlignment="Center" FontSize="12" AutomationProperties.LiveSetting="Polite" TextTrimming="CharacterEllipsis"/>
-    </DockPanel>
-   </Border>
-  </Grid>
- </ScrollViewer>
+    </Grid>
+   </ScrollViewer>
+ </Grid>
 </Window>

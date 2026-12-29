@@ -6,7 +6,8 @@ namespace JAMThemeBuilder;
 
 internal sealed partial class MainWindow
 {
-    private bool busy;
+    private bool busy, publishing;
+    private StatusAction fileAction;
     private CancellationTokenSource? transfer;
 
     private static bool FileError(Exception ex) => ex is IOException or InvalidDataException or
@@ -61,25 +62,35 @@ internal sealed partial class MainWindow
     {
         if (busy) return;
         busy = true;
+        fileAction = StatusAction.Other;
         try { await work(); }
-        catch (OperationCanceledException) { Announce("Cancelled"); }
+        catch (OperationCanceledException) { Feedback.Cancelled(); }
+        // GirCore's GException exposes only the message for GTK dialog errors.
+        catch (GLib.GException ex) when (ex.Message is "Dismissed by user" or "Cancelled by user" or
+            "Cancelled by application" or "The portal dialog was dismissed by the user")
+        {
+            Feedback.Cancelled();
+        }
         catch (GLib.GException ex)
         {
-            // GTK also reports dismissing a native chooser as a GLib error.
-            Announce(ex.Message);
+            Feedback.Error(ex.Message, fileAction);
         }
         catch (Exception ex) when (FileError(ex))
         {
+            Feedback.EndWork();
             Announce();
+            if (fileAction is StatusAction.Other or StatusAction.Save &&
+                ex is InvalidDataException && editing && draft.ValidationWarning != null) return;
+            Feedback.Error(ex.Message, fileAction);
             await Ask("JAM Theme Builder", ex.Message, "OK");
         }
         finally
         {
-            busy = false;
-            toolbar.Sensitive = body.Sensitive = true;
-            cancel.Visible = false;
+            busy = publishing = false;
+            ToolbarActions.Sensitive = Appearance.Toggle.Sensitive = body.Sensitive = true;
             transfer?.Dispose();
             transfer = null;
+            Feedback.EndWork();
         }
     }
 
@@ -95,7 +106,7 @@ internal sealed partial class MainWindow
 
     internal async Task<bool> CanLeave(Func<Task<int>> confirm)
     {
-        if (!editing && !Session.Dirty) return true;
+        if (!HasChanges) return true;
         return await confirm() switch
         {
             1 => true,
@@ -110,7 +121,7 @@ internal sealed partial class MainWindow
     private bool CloseRequested()
     {
         if (busy) { CancelTransfer(); return true; }
-        if (!editing && !Session.Dirty) { SavePlacement(); return false; }
+        if (!HasChanges) { SavePlacement(); return false; }
         Run(async () =>
         {
             if (await CanLeave(AskToSave)) { SavePlacement(); Window.Destroy(); }
@@ -120,22 +131,27 @@ internal sealed partial class MainWindow
 
     private void Open() => Run(async () =>
     {
+        fileAction = StatusAction.Open;
         var path = PathOf(await FilePicker("Open a collection").OpenAsync(Window));
         if (!await CanLeave(AskToSave)) return;
+        fileAction = StatusAction.Open;
         Working("Opening collection…");
         await Task.Run(() => Session.Open(path));
         Refresh(0);
+        Feedback.Reset();
     });
 
     private void Write(bool choose) => Run(async () => await Save(choose));
 
     private async Task<bool> Save(bool choose)
     {
+        fileAction = StatusAction.Save;
         Apply();
         if (choose || Session.Path == null) return await WriteCopy(false, null);
         Working("Saving collection…");
         await Task.Run(() => Session.Save(Session.Path));
         Announce();
+        Feedback.Saved();
         return true;
     }
 
@@ -148,43 +164,62 @@ internal sealed partial class MainWindow
         if (!Path.HasExtension(target)) target += ".json";
         if (!string.Equals(Path.GetExtension(target), ".json", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Choose a filename ending in .json.");
+        var token = export ? BeginTransfer("Exporting…") : CancellationToken.None;
         byte[]? existing = null;
         if (!Session.IsCurrent(target) && File.Exists(target))
         {
-            await Task.Run(() => ThemeFile.Read(target, out existing, allowSingle: true));
-            if (await Ask("Replace the entire file?", target, "Cancel", "Replace") != 1) return false;
+            await Task.Run(() => ThemeFile.Read(target, out existing, allowSingle: true), token);
+            token.ThrowIfCancellationRequested();
+            if (await Ask("Replace the entire file?", target, "Cancel", "Replace") != 1)
+                throw new OperationCanceledException();
         }
-        Working(export ? "Exporting a copy…" : "Saving collection…");
-        if (export) await Task.Run(() => Session.Export(target, selectedIndex, existing));
-        else await Task.Run(() => Session.Save(target, existing));
-        Announce(export ? $"Exported a copy to {target}" : null);
+        if (export)
+        {
+            var progress = Publishing(token);
+            await Task.Run(() => Session.Export(target, selectedIndex, existing, token, progress), token);
+            int count = selectedIndex == null ? Session.Themes.Count : 1;
+            Feedback.Completed(count == 1 ? "Exported 1 theme" : $"Exported {count} themes");
+        }
+        else
+        {
+            Working("Saving collection…");
+            await Task.Run(() => Session.Save(target, existing));
+            Announce();
+            Feedback.Saved();
+        }
         return true;
     }
 
     private void Working(string message)
     {
-        toolbar.Sensitive = body.Sensitive = false;
-        Status.SetText(message);
+        ToolbarActions.Sensitive = Appearance.Toggle.Sensitive = body.Sensitive = false;
+        Feedback.Working(message);
     }
 
     private CancellationToken BeginTransfer(string message)
     {
-        Working(message);
-        cancel.Visible = cancel.Sensitive = true;
         transfer = new CancellationTokenSource();
+        Working(message);
         return transfer.Token;
     }
 
+    private Progress<bool> Publishing(CancellationToken token) => new(_ =>
+    {
+        if (transfer?.Token != token) return;
+        publishing = true;
+        Feedback.Working("Finishing export…");
+    });
+
     internal void CancelTransfer()
     {
-        if (transfer == null || !cancel.Sensitive) return;
+        if (transfer == null || publishing || transfer.IsCancellationRequested) return;
         transfer.Cancel();
-        cancel.Sensitive = false;
-        Status.SetText("Cancelling…");
+        Feedback.Working("Cancelling…");
     }
 
     private void Import() => Run(async () =>
     {
+        fileAction = StatusAction.Import;
         var files = await FilePicker("Import themes or collections").OpenMultipleAsync(Window)
             ?? throw new OperationCanceledException();
         await ImportFiles(ImportPaths(files), plan => Ask("Matching themes",
@@ -196,22 +231,23 @@ internal sealed partial class MainWindow
 
     internal async Task ImportFiles(string[] paths, Func<ThemeImport, Task<int>> confirm)
     {
-        var token = BeginTransfer($"Checking {paths.Length} JSON file(s)…");
+        var token = BeginTransfer(paths.Length == 1 ? "Importing…" : $"Importing {paths.Length} files…");
         var plan = await Task.Run(() => Session.PlanImport(paths, token), token);
         token.ThrowIfCancellationRequested();
         int choice = plan.Conflicts.Count == 0 ? 1 : await confirm(plan);
-        if (choice is not (1 or 2)) { Announce("Import cancelled"); return; }
+        if (choice is not (1 or 2)) throw new OperationCanceledException();
+        token.ThrowIfCancellationRequested();
         int next = plan.Added > 0 ? Session.Themes.Count : index;
-        cancel.Sensitive = false;
-        Status.SetText("Updating collection…");
+        publishing = true;
+        Feedback.Working("Updating collection…");
         await Task.Run(() => Session.ApplyImport(plan, choice == 2), token);
         Refresh(next);
-        Announce($"Added {plan.Added}  ·  {(choice == 2 ? "Replaced" : "Skipped")} {plan.Conflicts.Count}" +
-            (Session.Dirty ? "  ·  Unsaved changes" : ""));
+        Feedback.Completed($"Added {plan.Added}  ·  {(choice == 2 ? "Replaced" : "Skipped")} {plan.Conflicts.Count}", StatusAction.Import);
     }
 
     private void Export(bool useSelection) => Run(async () =>
     {
+        fileAction = StatusAction.Export;
         int[] rows = Selection();
         if (useSelection && rows.Length > 1)
         {
@@ -226,7 +262,8 @@ internal sealed partial class MainWindow
     internal async Task ExportFiles(string folder, int[] rows)
     {
         var token = BeginTransfer($"Exporting {rows.Length} themes…");
-        await Task.Run(() => ThemeExports.ExportMany(Session, folder, rows, token), token);
-        Announce($"Exported {rows.Length} themes to {folder}" + (Session.Dirty ? "  ·  Unsaved changes" : ""));
+        var progress = Publishing(token);
+        await Task.Run(() => ThemeExports.ExportMany(Session, folder, rows, token, progress), token);
+        Feedback.Completed($"Exported {rows.Length} themes");
     }
 }

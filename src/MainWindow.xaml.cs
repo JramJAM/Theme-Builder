@@ -18,7 +18,7 @@ public partial class MainWindow : Window
     internal readonly CollectionSession Session;
     private readonly RecentCollection recent;
     private bool editing, creating, refreshing;
-    private bool HasChanges => editing || Session.Dirty;
+    private bool HasChanges => Session.Dirty || creating || editing && draft.HasChanges(Session, Index);
     private int Index => Themes.SelectedIndex;
 
     public MainWindow() : this(RecentCollection.ForCurrentUser()) { }
@@ -28,6 +28,7 @@ public partial class MainWindow : Window
         this.recent = recent;
         Session = new CollectionSession(recent);
         InitializeComponent();
+        InitializeFeedback();
         WatchCorner();
         WatchAppearance();
         InitializeEditor();
@@ -55,38 +56,35 @@ public partial class MainWindow : Window
             RefreshList(0);
             string message = path == null ? "Could not read the last collection path."
                 : $"Could not open {Path.GetFileName(path)}.";
-            Empty.Text = $"{message}\nChoose Open to locate a valid collection.";
-            Announce($"{message} Choose Open to try another file.   ·   {ex.Message}");
-            Status.ToolTip = path == null ? ex.Message : $"{path}\n{ex.Message}";
+            feedback.Error($"{message} Choose Open to try another file.\n{ex.Message}" +
+                (path == null ? "" : $"\n{path}"));
             return;
         }
+        feedback.Reset();
         RefreshList(0);
     }
 
     private static bool IsFileError(Exception ex) => ex is IOException or InvalidDataException or
         UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Text.Json.JsonException;
 
-    private bool Attempt(Action action)
+    private bool Attempt(Action action, StatusAction source = StatusAction.Other)
     {
         try { action(); return true; }
         catch (Exception ex) when (IsFileError(ex))
         {
+            feedback.Error(ex.Message, source);
             MessageBox.Show(this, ex.Message, "JAM Theme Builder", MessageBoxButton.OK, MessageBoxImage.Warning);
             return false;
         }
     }
 
-    private void Announce(string? note = null)
+    private void Announce()
     {
+        bool dirty = HasChanges;
         string file = Path.GetFileName(Session.Path) ?? "No collection open";
-        Title = $"{(HasChanges ? "*" : "")}{file} — JAM Theme Builder";
-        FileName.Text = file;
-        FileName.ToolTip = Session.Path ?? "Choose Save as to create a working file.";
-        string status = note ?? (editing ? "Editing   ·   Apply to keep your changes in the collection, or Save to write them to disk."
-            : Session.Dirty ? "Unsaved changes   ·   Save to update the collection file."
-            : Session.Path != null ? $"Saved   ·   {file}" : "Choose Open to load a collection or Save as to create one.");
-        Status.Text = recent.Warning == null ? status : $"{recent.Warning}   ·   {status}";
-        Status.ToolTip = Session.Path ?? Status.Text;
+        Title = $"{(dirty ? "*" : "")}{file} — JAM Theme Builder";
+        Brand.ToolTip = Session.Path ?? "Choose Save as to create a working file.";
+        feedback.Update(dirty, editing ? draft.ValidationWarning : null, recent.Warning ?? appearanceWarning);
         Sidebar.IsEnabled = !editing;
         Transfers.IsEnabled = !editing;
         Actions.Visibility = editing ? Visibility.Collapsed : Visibility.Visible;
@@ -125,7 +123,6 @@ public partial class MainWindow : Window
         }
         refreshing = false;
         ShowSelection();
-        Announce();
     }
 
     private void SearchThemes(object sender, TextChangedEventArgs e)
@@ -173,6 +170,7 @@ public partial class MainWindow : Window
         if (count > 1) SelectionTitle.Text = $"{count} themes selected";
         if (count == 1) Populate(Session.Themes[Index]!.DeepClone().AsObject());
         UpdatePreviewWindow();
+        Announce();
     }
 
     internal void Create(object sender, RoutedEventArgs e)
@@ -199,6 +197,11 @@ public partial class MainWindow : Window
     private bool Apply()
     {
         if (!editing) return true;
+        if (draft.ValidationWarning != null)
+        {
+            Announce();
+            return false;
+        }
         int next = creating ? Themes.Items.Count : Index;
         if (!Attempt(() => draft.Apply(Session, next))) return false;
         RefreshList(next);
@@ -252,10 +255,12 @@ public partial class MainWindow : Window
     private void Open(object sender, RoutedEventArgs e)
     {
         if (ChooseInput("Open a collection") is not string path || !CanLeave()) return;
-        if (Attempt(() => Session.Open(path))) RefreshList(0);
+        if (!Attempt(() => Session.Open(path), StatusAction.Open)) return;
+        feedback.Reset();
+        RefreshList(0);
     }
 
-    private bool WriteCopy(int? selected, bool export)
+    private string? ChooseOutput(bool export, int? selected = null)
     {
         var dialog = new SaveFileDialog
         {
@@ -265,8 +270,11 @@ public partial class MainWindow : Window
                 : "collection.json",
             DefaultExt = ".json", Filter = Filter, OverwritePrompt = false
         };
-        if (dialog.ShowDialog(this) != true) return false;
-        var target = dialog.FileName;
+        return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+    }
+
+    private byte[]? CheckOutput(string target)
+    {
         if (!string.Equals(Path.GetExtension(target), ".json", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Choose a filename ending in .json.");
         byte[]? existing = null;
@@ -274,24 +282,28 @@ public partial class MainWindow : Window
         {
             // Never overwrite unreadable or malformed data through Save As or Export.
             ThemeFile.Read(target, out existing, allowSingle: true);
-            if (MessageBox.Show(this, $"Replace the entire file?\n{target}", "Replace file",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return false;
         }
-        if (export) Session.Export(target, selected, existing);
-        else Session.Save(target, existing);
-        return true;
+        return existing;
     }
+
+    private bool ConfirmReplace(string target) => MessageBox.Show(this, $"Replace the entire file?\n{target}",
+        "Replace file", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
 
     private bool Save(bool choosePath)
     {
         if (!Apply()) return false;
+        string? target = choosePath || Session.Path == null ? ChooseOutput(false) : Session.Path;
+        if (target == null) return false;
         bool written = false;
         if (!Attempt(() =>
         {
-            if (choosePath || Session.Path == null) written = WriteCopy(null, false);
-            else { Session.Save(Session.Path); written = true; }
-        }) || !written) return false;
-        Announce($"Saved   ·   {Session.Path}");
+            var existing = choosePath || Session.Path == null ? CheckOutput(target) : null;
+            if (existing != null && !ConfirmReplace(target)) return;
+            Session.Save(target, existing);
+            written = true;
+        }, StatusAction.Save) || !written) return false;
+        Announce();
+        feedback.Saved();
         return true;
     }
 
@@ -306,13 +318,15 @@ public partial class MainWindow : Window
         button.ContextMenu.IsOpen = true;
     }
 
-    private void ExportCollection(object sender, RoutedEventArgs e) => Attempt(() => WriteCopy(null, true));
-
     private void Shortcut(object sender, KeyEventArgs e)
     {
         if (transfer != null)
         {
-            if (e.Key == Key.Escape) CancelPendingTransfer();
+            if (e.Key == Key.Escape)
+            {
+                CancelPendingTransfer();
+                e.Handled = true;
+            }
             return;
         }
         if (e.Key == Key.F1) ShowKeys(sender, e);
@@ -330,9 +344,5 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    private void ShowKeys(object sender, RoutedEventArgs e) => MessageBox.Show(this,
-        "Ctrl+O   Open collection\nCtrl+S   Save collection\nCtrl+Shift+S   Save as\nCtrl+N   Create theme\n" +
-        "Ctrl+F   Find a theme\nCtrl+Enter   Apply changes\nF1   Keyboard shortcuts\n\n" +
-        "Use Ctrl or Shift to select multiple themes.\nIn Color roles, use the arrow keys to move and Space to assign a color.",
-        "Keyboard shortcuts", MessageBoxButton.OK, MessageBoxImage.Information);
+    private void ShowKeys(object sender, RoutedEventArgs e) => new ShortcutsWindow { Owner = this }.ShowDialog();
 }

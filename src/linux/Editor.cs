@@ -231,7 +231,7 @@ internal sealed partial class MainWindow
         if (ThemeFile.Roles.Contains(key)) RefreshRoles();
         editing = true;
         UpdateSample();
-        Announce(draft.ColorWarning);
+        Announce();
     }
 
     private void Populate(JsonObject theme)

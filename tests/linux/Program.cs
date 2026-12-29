@@ -84,11 +84,108 @@ internal static class Program
 
     private static void CheckCorner(MainWindow w)
     {
-        var client = (Gtk.ScrolledWindow)w.Window.Child!;
-        var layout = ((Gtk.Viewport)client.Child!).Child!;
+        var client = w.Window.Child!;
         foreach (double x in new[] { 0d, 7.99 })
         foreach (double y in new[] { 0d, 7.99 })
-            Check(client.Pick(x, y, Gtk.PickFlags.Default) == layout, "Corner overlaps a widget.");
+            Check(client.Pick(x, y, Gtk.PickFlags.Default) == client, "Corner overlaps a widget.");
+    }
+
+    private static (float X, float Y, float Width) Actions(MainWindow w)
+    {
+        Check(w.ToolbarActions.ComputeBounds(w.Window, out var rect), "Toolbar has no position.");
+        Check(rect.GetX() + rect.GetWidth() <= w.Window.GetWidth(), "Actions left the window.");
+        return (rect.GetX(), rect.GetY(), rect.GetWidth());
+    }
+
+    private static async Task TestToolbar(MainWindow w, string? captures, string size)
+    {
+        var layout = w.Window.Child!;
+        var toolbar = layout.GetFirstChild()!;
+        Check(toolbar.GetNextSibling() is Gtk.Separator divider &&
+            divider.GetNextSibling() is Gtk.ScrolledWindow { } body && body == layout.GetLastChild(),
+            "Unexpected footer or reserved space.");
+        Check(toolbar.GetFirstChild() == w.Brand && w.Brand.GetNextSibling() == w.Appearance.Toggle &&
+            w.Appearance.Toggle.GetNextSibling() is Gtk.Overlay slot && slot.GetNextSibling() == w.ToolbarActions,
+            "Toolbar order changed.");
+        var shortcuts = w.ToolbarActions.GetFirstChild()!;
+        var transfers = shortcuts.GetNextSibling()!;
+        Check(shortcuts is Gtk.Button { TooltipText: "Keyboard shortcuts (F1)" } &&
+            transfers.GetFirstChild() is Gtk.Button { Label: "Import" } &&
+            transfers.GetLastChild() is Gtk.MenuButton { Label: "Export" } &&
+            transfers.GetNextSibling() is Gtk.Button { TooltipText: "Open a collection (Ctrl+O)" } open &&
+            open.GetNextSibling() is Gtk.Button { TooltipText: "Save as (Ctrl+Shift+S)" } copy &&
+            copy.GetNextSibling() is Gtk.Button { Label: "Save collection" }, "Wrong toolbar actions.");
+        Check(w.Status.GetText() == "" && w.Feedback.Current.Kind == StatusKind.Idle,
+            "Expected an idle toolbar.");
+        var location = Actions(w);
+        string problem = "Could not open the collection.\n" + new string('x', 350);
+        w.Feedback.Error(problem);
+        await WaitUntil(() => w.DismissButton.GetMapped() && w.DismissButton.GetWidth() > 0,
+            "Error cannot be dismissed.");
+        await Inspect(w.Window, captures, size + "-error");
+        Check(Actions(w) == location && w.Status.GetParent()!.TooltipText == problem &&
+            w.Status.Ellipsize == Pango.EllipsizeMode.End && !w.Status.GetText().Contains('\n'),
+            "Long error lost its tooltip or moved actions.");
+        w.DismissButton.Activate();
+        await WaitUntil(() => w.Feedback.Current.Kind == StatusKind.Idle, "Dismissal failed.");
+        Check(Actions(w) == location, "Dismissal shifted the toolbar.");
+    }
+
+    private static async Task TestShortcuts(MainWindow w)
+    {
+        Gtk.Window? Dialog()
+        {
+            var windows = Gtk.Window.GetToplevels();
+            for (uint i = 0; i < windows.GetNItems(); i++)
+                if (windows.GetObject(i) is Gtk.Window { Modal: true } window &&
+                    window.TransientFor == w.Window && window.GetMapped()) return window;
+            return null;
+        }
+        Check(w.Shortcut(Gdk.Constants.KEY_F1, 0), "F1 was not handled.");
+        await WaitUntil(() => Dialog() != null, "Shortcuts did not open.");
+        Dialog()!.Close();
+        await WaitUntil(() => Dialog() == null, "Keyboard shortcuts did not return to the editor.");
+        w.Appearance.Toggle.GrabFocus();
+    }
+
+    private static async Task TestAppearance(MainWindow w, RecentCollection recent)
+    {
+        var appearance = w.Appearance;
+        var settings = Gtk.Settings.GetDefault()!;
+        string? originalTheme = settings.GtkThemeName;
+        var original = w.Session.Document.DeepClone();
+        uint preview = w.AppearanceField.Selected;
+        string contrast = w.SaveContrast.GetText();
+        Check(appearance.Choice == AppAppearance.System && appearance.Toggle.Focusable &&
+            appearance.Toggle.TooltipText!.Contains("Shift-click"), "Appearance control is incomplete.");
+        bool before = CollectionSession.DesktopIsDark;
+        appearance.Toggle.Activate();
+        await WaitUntil(() => CollectionSession.DesktopIsDark != before, "Toggle did not change app colors.");
+        Check(appearance.Dark != before && recent.LoadAppearance() == appearance.Choice,
+            "Appearance was not remembered.");
+        appearance.Switch(false);
+        Check(appearance.Dark == before && appearance.Toggle.IconName ==
+            (before ? "weather-clear-night-symbolic" : "weather-clear-symbolic"), "Incorrect appearance icon.");
+        if (!appearance.Dark) appearance.Switch(false);
+        settings.GtkThemeName = "HighContrast";
+        Check(appearance.HighContrast && appearance.Toggle.TooltipText!.Contains("high contrast") &&
+            appearance.Choice == AppAppearance.Dark, "Contrast did not override the app preference.");
+        settings.GtkThemeName = originalTheme;
+        Check(appearance.Dark && !appearance.HighContrast, "Preference was lost after high contrast.");
+        appearance.Switch(true);
+        Check(recent.LoadAppearance() == AppAppearance.System, "System Default was not persisted.");
+        settings.GtkThemeName = "Adwaita-dark";
+        Check(appearance.Dark, "System dark theme ignored.");
+        appearance.Switch(false);
+        Check(!appearance.Dark && !CollectionSession.DesktopIsDark, "Dark-only theme prevented light mode.");
+        appearance.Switch(true);
+        Check(appearance.Dark, "Returning to the system theme failed.");
+        settings.GtkThemeName = "Adwaita";
+        Check(!appearance.Dark, "System light theme ignored.");
+        settings.GtkThemeName = originalTheme;
+        Check(!w.Session.Dirty && JsonNode.DeepEquals(original, w.Session.Document) &&
+            preview == w.AppearanceField.Selected && contrast == w.SaveContrast.GetText(),
+            "App appearance changed the edited theme or its preview.");
     }
 
     private static async Task TestLicense(MainWindow w)
@@ -126,6 +223,8 @@ internal static class Program
         w.Start(null);
         w.Window.Present();
         await Inspect(w.Window, captures, "empty");
+        await TestToolbar(w, captures, "wide");
+        await TestShortcuts(w);
         await TestLicense(w);
         Console.WriteLine($"GTK {Gtk.Functions.GetMajorVersion()}.{Gtk.Functions.GetMinorVersion()} on {w.Window.GetDisplay().GetName()}");
         using var files = Gio.ListStore.New(Gio.FileHelper.GetGType());
@@ -143,6 +242,8 @@ internal static class Program
             "Missing optional field defaults.");
         w.Fields["name"].SetText("New Fjord");
         w.Fields["s1"].SetText("#22");
+        Check(w.Feedback.Current.Kind == StatusKind.Warning && w.Window.Title!.StartsWith('*'),
+            "Invalid draft has no warning or dirty title.");
         try { w.Apply(); throw new Exception("Accepted invalid hex."); }
         catch (InvalidDataException) { }
         Check(!await w.CanLeave(() => Task.FromResult(0)), "Cancelled close discarded edits.");
@@ -152,9 +253,9 @@ internal static class Program
         w.Fields["s4"].SetText("#FFFFFF");
         w.Fields["s5"].SetText("#A6CDF3");
         Check(!w.Fields.ContainsKey("collectionVersion"), "Unexpected collection version field.");
-        Check(w.Appearance.Status.GetNextSibling() is Gtk.Button { Label: "Shortcuts" },
-            "Unexpected version indicators in the status bar.");
+        Check(w.Feedback.Current.Kind == StatusKind.Unsaved, "Corrected draft still has a warning.");
         w.Fields["scrimOpacity"].SetText("1.1");
+        Check(w.Feedback.Current.Kind == StatusKind.Warning, "Missing dimming warning.");
         try { w.Apply(); throw new Exception("Accepted out-of-range dimming."); }
         catch (InvalidDataException) { }
         w.Fields["scrimOpacity"].SetText("0");
@@ -186,6 +287,16 @@ internal static class Program
         Check(File.ReadAllText(Path.Combine(dir, "config", "jam-theme-builder", "last-collection.txt")) == save,
             "XDG preference missing.");
         w.Start(null);
+        Check(w.Brand.TooltipText == save && w.Window.Title!.StartsWith("Saved.json"), "Working path missing.");
+        w.Edit();
+        Check(!w.Window.Title!.StartsWith('*') && w.Feedback.Current.Kind == StatusKind.Idle &&
+            await w.CanLeave(() => throw new Exception("Unchanged edit prompted.")), "False unsaved state.");
+        w.Fields["name"].SetText("Temporary");
+        Check(w.Status.GetText() == "Unsaved changes" && w.Window.Title!.StartsWith('*'), "Missing dirty state.");
+        await Inspect(w.Window, captures, "unsaved");
+        w.Fields["name"].SetText("Fjord");
+        Check(w.Feedback.Current.Kind == StatusKind.Idle, "Undoing edits left a dirty state.");
+        w.CancelEdit();
         Check(w.Session.Path == save && w.Selection().SequenceEqual([0]), "Remembered selection missing.");
         Check(w.Session.Themes[0]!["id"]!.ToString() == id && w.Description.Buffer!.Text == "  Morning light\nAt dawn  " &&
             w.Fields["scrimOpacity"].GetText() == "0.64", "Reopen lost identity, description or dimming.");
@@ -208,11 +319,7 @@ internal static class Program
         w.ThemeSearch.SetText("xyz");
         Check(!w.Themes.GetRowAtIndex(0)!.Visible && w.Selection().Length == 0, "Theme filter failed.");
         w.ThemeSearch.SetText("");
-        var settings = Gtk.Settings.GetDefault()!;
-        string? originalTheme = settings.GtkThemeName;
-        settings.GtkThemeName = "HighContrast";
-        Check(w.Appearance.Status.GetText() == "System contrast", "System contrast ignored.");
-        settings.GtkThemeName = originalTheme;
+        await TestAppearance(w, recent);
         w.SelectTab(1);
         await Inspect(w.Window, captures, "details");
         w.SelectTab(0);
@@ -242,11 +349,18 @@ internal static class Program
         Check(w.Fields["s3"].GetText() == "#236BB5" && !w.Session.Dirty, "Cancel lost the original color.");
         await w.RunAsync(() => w.ImportFiles([input], _ => throw new Exception("Unexpected conflicts.")));
         Check(w.Session.Themes.Count == 23 && w.Selection().SequenceEqual([1]), "Batch import failed.");
+        Check(w.Status.GetText().Contains("Added 22"), "Missing import summary.");
         var snapshot = w.Session.Document.DeepClone();
         await w.RunAsync(() => w.ImportFiles([input], _ => Task.FromResult(0)));
         Check(JsonNode.DeepEquals(w.Session.Document, snapshot), "Cancelled import changed data.");
-        var pending = w.RunAsync(() => w.ImportFiles([input], _ => throw new Exception("Cancellation missed.")));
-        w.CancelTransfer();
+        var confirmation = new TaskCompletionSource<int>();
+        var pending = w.RunAsync(() => w.ImportFiles([input], _ => confirmation.Task));
+        Check(!w.ToolbarActions.IsSensitive() && w.CancelButton.IsSensitive() &&
+            w.CancelButton.Visible && w.Activity.Spinning, "Progress or Cancel is unavailable.");
+        await Inspect(w.Window, captures, "cancellable");
+        w.CancelButton.Activate();
+        await WaitUntil(() => !w.CancelButton.Sensitive, "Cancel click was ignored.");
+        confirmation.SetResult(1);
         await pending;
         Check(w.Status.GetText() == "Cancelled", "Missing cancellation status.");
         w.Themes.SelectRow(w.Themes.GetRowAtIndex(0)!);
@@ -257,10 +371,29 @@ internal static class Program
         w.ThemeSearch.SetText("");
         w.Themes.SelectRow(w.Themes.GetRowAtIndex(0)!);
         var output = Directory.CreateDirectory(Path.Combine(dir, "copies")).FullName;
+        // Send Escape as soon as the cancel control appears, before the worker
+        // can finish publishing the small synthetic files.
+        void CancelExport()
+        {
+            if (!w.CancelButton.IsSensitive()) return;
+            Check(w.Shortcut(Gdk.Constants.KEY_Escape, 0), "Escape was not handled.");
+        }
+        w.Feedback.Changed += CancelExport;
+        await w.RunAsync(() => w.ExportFiles(output, w.Selection()));
+        w.Feedback.Changed -= CancelExport;
+        Check(w.Status.GetText() == "Cancelled" && !Directory.EnumerateFiles(output).Any(),
+            "Escape did not cancel export.");
         await w.RunAsync(() => w.ExportFiles(output, w.Selection()));
         Check(Directory.GetFiles(output).Length == 2 && w.Session.Path == save, "Selection export failed.");
         await Inspect(w.Window, captures, "multiple");
-        Check(await w.CanLeave(() => Task.FromResult(2)), "Close and save failed.");
+        await Task.Delay(3300);
+        Check(w.Status.GetText() == "Exported 2 themes", "An earlier timer cleared the export result.");
+        await WaitUntil(() => w.Feedback.Current.Kind == StatusKind.Unsaved, "Dirty state was not restored.");
+        Check(w.Shortcut(Gdk.Constants.KEY_s, Gdk.ModifierType.ControlMask), "Save shortcut unavailable.");
+        await WaitUntil(() => w.Status.GetText() == "Saved" && !w.Session.Dirty, "No save feedback.");
+        await WaitUntil(() => w.Feedback.Current.Kind == StatusKind.Idle, "Save message did not expire.");
+        w.Appearance.Switch(false);
+        var preferenceBeforeClose = w.Appearance.Choice;
         w.PopOut();
         await Inspect(w.PreviewWindow!, null, "");
         Check(!w.Preview.Widget.GetMapped(), "Multiple selection showed a stale preview.");
@@ -270,17 +403,22 @@ internal static class Program
         var reopened = new MainWindow(app, RecentCollection.ForCurrentUser());
         reopened.Start(null);
         reopened.Window.Present();
+        Check(reopened.Appearance.Choice == preferenceBeforeClose, "App appearance lost on restart.");
         Check(JsonNode.DeepEquals(reopened.Session.Document, snapshot) && !reopened.Session.Dirty,
             "Restart lost unsaved changes.");
         await WaitUntil(() => reopened.PreviewWindow?.GetMapped() == true, "Preview did not reopen.");
         reopened.Dock();
         reopened.Window.SetDefaultSize(700, 490);
+        await WaitUntil(() => reopened.Window.GetWidth() <= 700, "Compact layout did not fit.");
         await Inspect(reopened.Window, captures, "small");
+        await TestToolbar(reopened, captures, "small");
         CheckCorner(reopened);
-        var client = (Gtk.ScrolledWindow)reopened.Window.Child!;
+        var client = (Gtk.ScrolledWindow)reopened.Window.Child!.GetLastChild()!;
+        var location = Actions(reopened);
         client.Hadjustment!.Value = client.Vadjustment!.Value = 20;
-        await WaitUntil(() => client.Pick(6, 6, Gtk.PickFlags.Default) != ((Gtk.Viewport)client.Child!).Child,
-            "Expected scrolled toolbar content under the pointer.");
+        await Task.Delay(100);
+        CheckCorner(reopened);
+        Check(Actions(reopened) == location, "Toolbar scrolled with the editor.");
         reopened.Window.Close();
         Check(!recent.LoadWindows().Detached, "Docked state was lost.");
         var missing = new MainWindow(app, RecentCollection.ForCurrentUser());

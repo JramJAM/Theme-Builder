@@ -10,7 +10,7 @@ internal sealed partial class MainWindow
 {
     internal Gtk.Window? LicenseWindow { get; private set; }
 
-    private void WatchCorner(ScrolledWindow client)
+    private void WatchCorner(Widget client)
     {
         var threshold = client.GetSettings().GtkDndDragThreshold;
         var click = new CornerClick(threshold, threshold);
@@ -18,7 +18,7 @@ internal sealed partial class MainWindow
         mouse.Button = 1;
         mouse.PropagationPhase = PropagationPhase.Capture;
 
-        // Coordinates stay relative to the viewport, even when the content scrolls.
+        // Coordinates stay relative to the client, even when the editor scrolls.
         bool Eligible()
         {
             var input = mouse.GetCurrentEvent();

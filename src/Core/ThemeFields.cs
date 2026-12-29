@@ -72,11 +72,19 @@ internal sealed class ThemeDraft
                 "scrimOpacity" => ThemeFields.Opacity(value),
                 _ => JsonValue.Create(value)
             };
+            if (key is "description" or "scrimOpacity") ThemeFile.NormalizeTheme(theme);
             if (colors.ContainsKey(key) && ThemeFields.IsHex(value)) colors[key] = value;
         }
     }
 
     internal void Apply(CollectionSession session, int index) => session.Apply(index, theme);
+
+    internal bool HasChanges(CollectionSession session, int index) =>
+        index < 0 || index >= session.Themes.Count || !JsonNode.DeepEquals(theme, session.Themes[index]);
+
+    internal string? ValidationWarning => ColorWarning ??
+        (string.IsNullOrWhiteSpace(this["name"]) ? "Enter a theme name." :
+        ThemeFile.ValidOpacity(theme) ? null : "Enter dialog background dimming from 0 to 1.");
 
     internal string? ColorWarning => ThemeFile.Swatches.FirstOrDefault(key => !ThemeFields.IsHex(this[key]))
         is string bad ? $"Enter a six-digit hex color for {bad}, such as #2266CC." : null;

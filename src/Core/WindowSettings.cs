@@ -15,35 +15,54 @@ internal sealed record WindowBounds(double X, double Y, double Width, double Hei
 
 internal sealed record WindowSettings(bool Detached = false, WindowBounds? Main = null, WindowBounds? Preview = null);
 
+internal enum AppAppearance { System, Light, Dark }
+
 internal sealed partial class RecentCollection
 {
     // Keep private window preferences separate from the editable collection and its schema.
-    private string WindowFile => Path.Combine(Path.GetDirectoryName(Setting)!, "windows.dat");
+    private const string WindowFile = "windows.dat";
+    private const string AppearanceFile = "appearance.dat";
+
+    internal AppAppearance LoadAppearance() => LoadPreference<string>(AppearanceFile) switch
+    {
+        "Dark" => AppAppearance.Dark,
+        "Light" => AppAppearance.Light,
+        _ => AppAppearance.System
+    };
+
+    internal bool SaveAppearance(AppAppearance choice) => SavePreference(AppearanceFile, choice.ToString());
 
     private static bool PreferenceFailure(Exception ex) => ex is IOException or UnauthorizedAccessException
         or ArgumentException or NotSupportedException or JsonException;
 
     internal WindowSettings LoadWindows()
     {
-        try
-        {
-            FileAccessPolicy.RejectLink(settingsDirectory);
-            FileAccessPolicy.RejectLink(WindowFile);
-            using var stream = File.OpenRead(WindowFile);
-            if (stream.Length > 64 * 1024) return new();
-            var settings = JsonSerializer.Deserialize<WindowSettings>(stream);
-            if (settings == null) return new();
-            return new(settings.Detached, settings.Main is { Valid: true } ? settings.Main : null,
-                settings.Preview is { Valid: true } ? settings.Preview : null);
-        }
-        catch (Exception ex) when (PreferenceFailure(ex)) { return new(); }
+        var settings = LoadPreference<WindowSettings>(WindowFile);
+        if (settings == null) return new();
+        return new(settings.Detached, settings.Main is { Valid: true } ? settings.Main : null,
+            settings.Preview is { Valid: true } ? settings.Preview : null);
     }
 
-    internal bool SaveWindows(WindowSettings settings)
+    internal bool SaveWindows(WindowSettings settings) => SavePreference(WindowFile, settings);
+
+    private T? LoadPreference<T>(string file) where T : class
     {
         try
         {
-            var target = WindowFile;
+            var target = Path.Combine(Path.GetDirectoryName(Setting)!, file);
+            FileAccessPolicy.RejectLink(settingsDirectory);
+            FileAccessPolicy.RejectLink(target);
+            using var stream = File.OpenRead(target);
+            return stream.Length <= 64 * 1024 ? JsonSerializer.Deserialize<T>(stream) : null;
+        }
+        catch (Exception ex) when (PreferenceFailure(ex)) { return null; }
+    }
+
+    private bool SavePreference<T>(string file, T settings)
+    {
+        try
+        {
+            var target = Path.Combine(Path.GetDirectoryName(Setting)!, file);
             FileAccessPolicy.RejectLink(settingsDirectory);
             FileAccessPolicy.RejectLink(target);
             CreateSettingsDirectory();

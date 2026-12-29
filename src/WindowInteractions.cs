@@ -44,7 +44,7 @@ public partial class MainWindow
         }
         if (license != null || e.ChangedButton != MouseButton.Left || Mouse.Captured != null || !ShiftOnly(e))
             return;
-        var p = e.GetPosition(CanvasScroll);
+        var p = e.GetPosition(Surface);
         if (!corner.Press(p.X, p.Y, true)) return;
         if (!CaptureMouse()) corner.Cancel();
         e.Handled = corner.Pending;
@@ -53,7 +53,7 @@ public partial class MainWindow
     private void CornerMove(object sender, MouseEventArgs e)
     {
         if (!corner.Pending) return;
-        var p = e.GetPosition(CanvasScroll);
+        var p = e.GetPosition(Surface);
         corner.Move(p.X, p.Y, IsMouseCaptured && ShiftOnly(e));
         if (!corner.Pending && IsMouseCaptured) ReleaseMouseCapture();
     }
@@ -61,7 +61,7 @@ public partial class MainWindow
     private void CornerUp(object sender, MouseButtonEventArgs e)
     {
         if (!corner.Pending) return;
-        var p = e.GetPosition(CanvasScroll);
+        var p = e.GetPosition(Surface);
         bool open = corner.Release(p.X, p.Y, IsMouseCaptured && e.ChangedButton == MouseButton.Left
             && ShiftOnly(e));
         if (IsMouseCaptured) ReleaseMouseCapture();

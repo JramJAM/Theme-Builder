@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Threading;
 
 namespace JAMThemeBuilder;
 
@@ -139,9 +140,13 @@ public static class ThemeFile
 
     private static void CheckOpacity(JsonObject obj, string label)
     {
-        if (!obj.TryGetPropertyValue("scrimOpacity", out var opacity)) return;
-        if (opacity is not JsonValue value || !InRange(value))
+        if (!ValidOpacity(obj))
             throw new InvalidDataException($"{label} needs a number from 0 to 1 for dialog background dimming.");
+    }
+
+    internal static bool ValidOpacity(JsonObject obj)
+    {
+        return !obj.TryGetPropertyValue("scrimOpacity", out var opacity) || opacity is JsonValue value && InRange(value);
 
         static bool InRange(JsonValue value)
         {
@@ -244,9 +249,12 @@ public static class ThemeFile
         return bytes;
     }
 
-    public static byte[] Save(string path, JsonObject document, byte[]? expected)
+    public static byte[] Save(string path, JsonObject document, byte[]? expected, CancellationToken cancellation = default,
+        IProgress<bool>? publishing = null)
     {
+        cancellation.ThrowIfCancellationRequested();
         var bytes = Serialize(document);
+        cancellation.ThrowIfCancellationRequested();
         string target = Path.GetFullPath(path);
         FileAccessPolicy.RejectLink(target);
         string temp = Path.Combine(Path.GetDirectoryName(target)!, Path.GetRandomFileName());
@@ -260,7 +268,11 @@ public static class ThemeFile
                 output.Flush(flushToDisk: true);
             }
             if (expected is null)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                publishing?.Report(true);
                 File.Move(temp, target);
+            }
             else
             {
                 // Windows enforces the sharing flags. Unix permits renames of open files,
@@ -271,6 +283,8 @@ public static class ThemeFile
                 using var existing = File.Open(target, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
                 if (!expected.AsSpan().SequenceEqual(ReadBytes(existing)))
                     throw new IOException("This file has changed on disk. Save As a different file to keep your edits.");
+                cancellation.ThrowIfCancellationRequested();
+                publishing?.Report(true);
                 File.Replace(temp, target, null);
             }
             created = false;

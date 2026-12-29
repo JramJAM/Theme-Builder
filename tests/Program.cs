@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -53,16 +54,17 @@ internal static class Program
         Check(!Directory.Exists(dir.FullName), "Temporary directory remains");
     }
 
-    private static void Capture(Window window, string? folder, string name)
+    private static void Capture(Window window, string? folder, string name, bool pump = true)
     {
         window.UpdateLayout();
-        window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        if (pump) window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
         if (folder == null) return;
         var root = (FrameworkElement)window.Content;
-        var image = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        var image = new RenderTargetBitmap((int)(root.ActualWidth + root.Margin.Left + root.Margin.Right),
+            (int)(root.ActualHeight + root.Margin.Top + root.Margin.Bottom), 96, 96, PixelFormats.Pbgra32);
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
-            dc.DrawRectangle(window.Background, null, new Rect(root.RenderSize));
+            dc.DrawRectangle(window.Background, null, new Rect(0, 0, image.Width, image.Height));
         image.Render(visual);
         image.Render(root);
         var png = new PngBitmapEncoder();
@@ -76,8 +78,89 @@ internal static class Program
 #pragma warning disable WPF0001
         var app = Application.Current;
         Check(app.ThemeMode == ThemeMode.System, "Did not start in Windows mode");
-        Check(w.SystemMode.Text.StartsWith("System ") && !w.Session.Dirty, "System appearance changed session");
+        Check(w.AppearanceButton.Focusable && AutomationProperties.GetName(w.AppearanceButton).Contains("System Default") &&
+            AutomationProperties.GetHelpText(w.AppearanceButton).Contains("Shift-click") && !w.Session.Dirty,
+            "System appearance or accessible toggle missing");
+        if (!SystemParameters.HighContrast)
+        {
+            var preview = ((SolidColorBrush)w.Preview.Background).Color;
+            var icon = (string)w.AppearanceButton.Content;
+            w.AppearanceButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Capture(w, null, "");
+            Check((string)w.AppearanceButton.Content != icon && app.ThemeMode != ThemeMode.System &&
+                preview == ((SolidColorBrush)w.Preview.Background).Color && !w.Session.Dirty,
+                "Appearance did not switch independently of the preview");
+            w.ChangeAppearance(reset: true);
+            Capture(w, null, "");
+            Check((string)w.AppearanceButton.Content == icon && app.ThemeMode == ThemeMode.System, "System reset failed");
+        }
 #pragma warning restore WPF0001
+    }
+
+    private static void TestToolbar(MainWindow w, string? folder)
+    {
+        double X(FrameworkElement element) => element.TranslatePoint(new Point(), w.Toolbar).X;
+        foreach (bool keyboard in new[] { true, false })
+        {
+            var inspect = w.Dispatcher.InvokeAsync(() =>
+            {
+                var dialog = w.OwnedWindows.OfType<ShortcutsWindow>().Single();
+                try
+                {
+                    Capture(dialog, folder, "shortcuts");
+                    Check(dialog.IsVisible && !dialog.ShowInTaskbar && dialog.Owner == w &&
+                        ((SolidColorBrush)dialog.Background).Color == ((SolidColorBrush)w.Background).Color &&
+                        ((DockPanel)dialog.Content).Children.OfType<Button>().Single().IsCancel, "Shortcut dialog");
+                }
+                finally { dialog.Close(); }
+            }, DispatcherPriority.ApplicationIdle);
+            if (keyboard)
+            {
+                var f1 = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(w), 0, Key.F1)
+                    { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+                w.RaiseEvent(f1);
+                Check(f1.Handled, "F1 did not reach the shortcut handler");
+            }
+            else w.Shortcuts.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            inspect.Task.GetAwaiter().GetResult();
+        }
+        var edit = (Button)w.Actions.Children[0];
+        string name = w.Inputs["name"].Text;
+        edit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(!w.Title.StartsWith('*') && w.Status.Text == "" && w.CanLeave(), "Just entering Edit marked changes");
+        foreach (var width in new[] { 560, 880, 1024, 1296 })
+        {
+            w.Width = width;
+            Capture(w, null, "");
+            double save = X(w.SaveButton), shortcuts = X(w.Shortcuts);
+            Check(X(w.AppearanceButton) < X(w.Feedback) && shortcuts < X(w.ImportButton)
+                && save + w.SaveButton.ActualWidth <= w.Toolbar.ActualWidth + 1 && w.Shortcuts.Focusable,
+                $"Off-screen or misordered toolbar at {width}");
+            w.Inputs["name"].Text = name + " edited";
+            Capture(w, folder, "unsaved-" + width);
+            Check(w.Title.StartsWith('*') && w.Status.Text == "Unsaved changes" && w.UnsavedDot.IsVisible &&
+                X(w.SaveButton) == save && X(w.Shortcuts) == shortcuts, "Unsaved status moved actions");
+            w.Inputs["scrimOpacity"].Text = "2";
+            Capture(w, folder, "warning-" + width);
+            Check(w.Status.Text.Contains("dimming") && AutomationProperties.GetName(w.Status) == w.Status.Text
+                && Equals(w.Status.ToolTip, w.Status.Text) && X(w.Feedback) + w.Feedback.ActualWidth <= shortcuts
+                && X(w.SaveButton) == save && X(w.Shortcuts) == shortcuts, $"Bad warning layout at {width}");
+            w.Inputs["scrimOpacity"].Text = "0.48";
+            Check(w.Status.Text == "Unsaved changes", "Warning stuck after correction");
+            w.Inputs["name"].Text = name;
+            Check(!w.Title.StartsWith('*') && w.Status.Text == "", "Restoring values did not clear unsaved state");
+        }
+        w.CancelEdit(w, new RoutedEventArgs());
+        w.Start(Path.Combine(Path.GetDirectoryName(w.Session.Path!)!, "Missing collection.json"));
+        foreach (var width in new[] { 560, 1296 })
+        {
+            w.Width = width;
+            Capture(w, folder, "error-" + width);
+            Check(w.DismissStatus.IsVisible && w.Status.Text.Contains("Could not open") && w.StatusIcon.IsVisible &&
+                X(w.DismissStatus) + w.DismissStatus.ActualWidth <= X(w.Shortcuts) && w.Status.Text.Length > 80 &&
+                X(w.Feedback) + w.Feedback.ActualWidth <= X(w.Shortcuts), "Error obscured actions");
+        }
+        w.DismissStatus.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 
     private static void RunOnDispatcher(Func<Task> action)
@@ -96,6 +179,38 @@ internal static class Program
     {
         string dest = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(input)!, "Copies")).FullName;
         var original = w.Session.Document.DeepClone();
+        var output = Path.Combine(dest, "Single.json");
+        var whole = Path.Combine(dest, "All.json");
+        await w.ExportFile(output, 0);
+        Check(w.Status.Text == "Exported 1 theme" && ThemeFile.Read(output, out _)["themes"]!.AsArray().Count == 1,
+            "Single export summary or content");
+        w.PopOut(w, new RoutedEventArgs());
+        w.Themes.UnselectAll();
+        foreach (var width in new[] { 560, 841, 881, 1041, 1296 })
+        {
+            w.Width = width;
+            Capture(w, null, "");
+            double X(FrameworkElement element) => element.TranslatePoint(new Point(), w.Toolbar).X;
+            double savedX = X(w.SaveButton);
+            var cancelled = w.ExportFile(whole, null);
+            Capture(w, folder, "transfer-" + width, pump: false);
+            Check(w.DockEmpty.IsVisible && w.CancelTransfer.IsVisible && w.CancelTransfer.IsEnabled &&
+                w.CancelTransfer.Focusable && w.Spinner.IsVisible && !w.FileActions.IsEnabled &&
+                w.CancelTransfer.ActualWidth >= 20 && X(w.CancelTransfer) + w.CancelTransfer.ActualWidth <= X(w.DockEmpty)
+                && X(w.SaveButton) == savedX && w.FileActions.Children.OfType<Button>().Concat(w.Transfers.Children.OfType<Button>())
+                    .All(b => AutomationProperties.GetName(b).Length > 0), $"Inaccessible export toolbar at {width}");
+            var escape = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(w), 0, Key.Escape)
+                { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            w.RaiseEvent(escape);
+            await cancelled;
+            Check(escape.Handled && w.Status.Text == "Cancelled" && !File.Exists(whole), "Esc did not stop collection export");
+        }
+        w.Floating!.Close();
+        w.Themes.SelectedIndex = 0;
+        w.Width = 1296;
+        await w.ExportFile(whole, null);
+        Check(w.Status.Text == "Exported 22 themes" && JsonNode.DeepEquals(ThemeFile.Read(whole, out _), original),
+            "Whole-collection export summary or content");
         Check(w.Themes.SelectionMode == SelectionMode.Extended, "Single selection only");
         w.Themes.SelectedItems.Add(w.Themes.Items[2]);
         Capture(w, folder, "multiple");
@@ -105,9 +220,11 @@ internal static class Program
         string[] files = [Path.Combine(dest, "Test Theme 1.json"), Path.Combine(dest, "Test Theme 3.json")];
         Check(files.All(File.Exists) && !w.Session.Dirty && w.Session.Path == input, "Sidebar export failed");
         var pending = w.ImportFiles(files, _ => throw new Exception("Cancelled read prompted"));
+        Check(w.CancelTransfer.IsVisible && w.CancelTransfer.IsEnabled && !w.FileActions.IsEnabled && w.Spinner.IsVisible,
+            "Busy controls disabled Cancel or hid progress");
         w.CancelTransfer.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await pending;
-        Check(w.Status.Text == "Cancelled" && w.Toolbar.IsEnabled, "Cancel did not restore the toolbar");
+        Check(w.Status.Text == "Cancelled" && w.FileActions.IsEnabled && !w.Spinner.IsVisible, "Cancel did not restore the toolbar");
         await w.ImportFiles(files, _ => MessageBoxResult.Cancel);
         Check(!w.Session.Dirty && w.Themes.SelectedItems.Count == 2 && w.ContentArea.IsEnabled,
             "Cancelled import changed selection");
@@ -120,6 +237,11 @@ internal static class Program
         Check(w.Themes.Items.Count == 22 && w.Themes.SelectedIndex == 20 && w.Workspace.IsVisible &&
             w.Session.Dirty && w.Session.Path == input && w.ThemeName.Text == "Test Theme 1", "Import did not append");
         Check(JsonNode.DeepEquals(original["themes"]![2], w.Session.Themes[21]), "Round trip mismatch");
+        Check(w.Status.Text.Contains("Added 2"), "Import summary missing");
+        await Task.Delay(3300);
+        Check(w.Status.Text.Contains("Added 2"), "A stale cancellation timer cleared the import result");
+        await Task.Delay(2000);
+        Check(w.Status.Text == "Unsaved changes", "Import summary did not restore unsaved state");
         w.Start(input);
         Check(JsonNode.DeepEquals(w.Session.Document, original), "Transfers wrote the working file");
     }
@@ -136,10 +258,11 @@ internal static class Program
         Check(w.Session.Path == null && w.Session.Dirty && w.Themes.Items.Count == 22 && w.Workspace.IsVisible,
             "Import into an unsaved collection failed");
         w.Start(input);
-        Check(w.Status.Text == "Saved   ·   Example.json", "Unexpected status on first load");
+        Check(w.Status.Text == "", "Unexpected status on first load");
         Check(w.Themes.Items.Count == 22 && w.Palette.Children.Count == 5 && w.Cells.Count == 200, "Fields missing");
         Capture(w, folder, "collection");
         TestAppearance(w);
+        TestToolbar(w, folder);
         RunOnDispatcher(() => TestTransfers(w, input, folder));
         Console.WriteLine("Appearance and sidebar transfer tests passed");
         Capture(w, null, "");
@@ -169,9 +292,8 @@ internal static class Program
             AutomationProperties.GetName(w.Inputs["scrimOpacity"]).Contains("Dialog background dimming"),
             "Missing optional field defaults or dimming label");
         Check(!w.Inputs.ContainsKey("collectionVersion"), "Unexpected collection version field");
-        var footer = (DockPanel)w.Status.Parent;
-        Check(footer.Children.OfType<TextBlock>().All(t => t == w.Status || t == w.SystemMode),
-            "Unexpected version indicators in the status bar");
+        Check(w.Surface.RowDefinitions.Count == 2 && w.Toolbar.IsAncestorOf(w.Status)
+            && !w.CanvasScroll.IsAncestorOf(w.Toolbar), "Expected a fixed toolbar and no footer");
         w.Inputs["s1"].Text = "#AACC00";
         w.Cells[("appBackground","s5")].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         w.Inputs["scrimOpacity"].Text = "0";
@@ -194,9 +316,13 @@ internal static class Program
             item["sourceOrder"] == null, "Editor failed");
         w.AskToSave = () => MessageBoxResult.Yes;
         Check(w.CanLeave() && !w.Session.Dirty, "Save prompt failed");
+        Capture(w, folder, "saved");
+        Check(w.Status.Text == "Saved" && w.StatusIcon.IsVisible, "Missing save confirmation");
+        RunOnDispatcher(async () => await Task.Delay(3300));
+        Check(w.Status.Text == "" && !w.StatusIcon.IsVisible, "Saved did not expire");
         w.Start(input);
         Check(w.Themes.Items.Count == 23, "UI reopen failed");
-        Check(w.Status.Text == "Saved   ·   Example.json", "Unexpected status after save");
+        Check(w.Status.Text == "", "Unexpected status after reopen");
         StorageTests.CheckCurrentFile(input, w.Session.Document);
         w.FindTheme.Text = "EVENING";
         Check(w.Themes.SelectedIndex == 22 && w.Inputs["description"].Text == description &&
@@ -282,7 +408,7 @@ internal static class Program
         Capture(gallery, folder, "gallery-light");
         if (!SystemParameters.HighContrast)
         {
-            Check(w.SystemMode.Text == "System light" && ((SolidColorBrush)gallery.Background).Color.R > 128,
+            Check((string)w.AppearanceButton.Content == "\uE706" && ((SolidColorBrush)gallery.Background).Color.R > 128,
                 "Window surfaces did not follow appearance");
             Check(new CollectionSession().Create(-1)["appearance"]!.ToString() == "light", "Starter palette ignored light appearance");
         }
@@ -290,7 +416,7 @@ internal static class Program
         Capture(w, null, "");
         if (!SystemParameters.HighContrast)
         {
-            Check(w.SystemMode.Text == "System dark" && ((SolidColorBrush)gallery.Background).Color.R < 128,
+            Check((string)w.AppearanceButton.Content == "\uE708" && ((SolidColorBrush)gallery.Background).Color.R < 128,
                 "Window surfaces did not follow dark appearance");
             Check(new CollectionSession().Create(-1)["appearance"]!.ToString() == "dark", "Starter palette ignored dark appearance");
         }
@@ -332,10 +458,21 @@ internal static class Program
         w.Close();
         Check(w.IsVisible && w.Floating!.IsVisible, "Cancelled close lost preview");
         w.AskToSave = () => MessageBoxResult.No;
+        w.ChangeAppearance(reset: false);
+        var remembered = recent.LoadAppearance();
+        Check(remembered != AppAppearance.System, "Appearance choice not persisted");
         w.Close();
         var saved = recent.LoadWindows();
         Check(saved.Detached && saved.Main != null && saved.Preview != null, "Detached layout not saved");
         var restored = Launch(null);
+#pragma warning disable WPF0001
+        if (!SystemParameters.HighContrast)
+            Check(Application.Current.ThemeMode == (remembered == AppAppearance.Dark ? ThemeMode.Dark : ThemeMode.Light),
+                "Appearance not restored on restart");
+        restored.ChangeAppearance(reset: true);
+        Check(recent.LoadAppearance() == AppAppearance.System && Application.Current.ThemeMode == ThemeMode.System,
+            "Appearance reset was not remembered");
+#pragma warning restore WPF0001
         Check(restored.Floating is { IsVisible: true } && restored.Inputs["s3"].Text != "#0", "Restart did not restore layout");
         restored.Floating!.Dock.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         restored.Close();
@@ -352,7 +489,7 @@ internal static class Program
 
     private static bool InCorner(MainWindow w, double x, double y)
     {
-        var p = w.TranslatePoint(new Point(x, y), w.CanvasScroll);
+        var p = w.TranslatePoint(new Point(x, y), w.Surface);
         return CornerClick.Contains(p.X, p.Y);
     }
 
@@ -360,13 +497,13 @@ internal static class Program
     {
         foreach (double scale in new[] { 1, 1.25, 1.5, 2 })
         {
-            w.CanvasScroll.LayoutTransform = new ScaleTransform(scale, scale);
+            w.Surface.LayoutTransform = new ScaleTransform(scale, scale);
             Capture(w, null, "");
             Check(InCorner(w, 0, 0) && InCorner(w, 7.99 * scale, 7.99 * scale)
                 && !InCorner(w, -1, 6) && !InCorner(w, 6, 8 * scale),
                 "Corner bounds changed with layout scale");
         }
-        w.CanvasScroll.ClearValue(FrameworkElement.LayoutTransformProperty);
+        w.Surface.ClearValue(FrameworkElement.LayoutTransformProperty);
         Capture(w, null, "");
         foreach (bool closeButton in new[] { true, false })
         {

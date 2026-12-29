@@ -9,51 +9,46 @@ internal sealed partial class MainWindow
 {
     internal readonly ApplicationWindow Window;
     internal readonly CollectionSession Session;
-    internal readonly Appearance Appearance = new();
+    internal readonly Appearance Appearance;
     private readonly RecentCollection recent;
-    private readonly Box toolbar = Row(), body = Row(0), sidebar = Column(8).Inset(10);
+    private readonly Box body = Row(0), sidebar = Column(8).Inset(10);
     private readonly Box transfers = Row(4);
     internal readonly Entry ThemeSearch = Search("Find a theme");
     private readonly Label noThemes = Text("No matching themes", "dim-label");
     private readonly Box workspace = Column(8).Inset(12), actions = Row(), draftActions = Row();
-    private readonly Label count = Text("", "heading", true), file = Text("", null, true);
-    internal readonly Label Status = Text("", null, true);
+    private readonly Label count = Text("", "heading", true);
     internal readonly ListBox Themes = ListBox.New();
     private readonly Label empty = Text(""), multi = Text("", "title-2");
     private readonly Box selected = Column(14);
-    private readonly Button create, exportSelected, cancel;
+    private readonly Button create, exportSelected;
     private bool refreshing, editing, creating;
     private int index = -1;
 
     internal MainWindow(Gtk.Application app, RecentCollection recent)
     {
         this.recent = recent;
+        Appearance = new Appearance(recent, Announce);
         Session = new CollectionSession(recent);
         Window = ApplicationWindow.New(app);
         Compact(Window);
         windows = recent.LoadWindows();
         mainPlacement = new WindowPlacement(Window, windows.Main, 1280, 800);
         Window.OnMap += (_, _) => { if (windows.Detached && PreviewWindow == null) PopOut(); };
-        Window.OnUnrealize += (_, _) => PreviewWindow?.Destroy();
+        Window.OnUnrealize += (_, _) =>
+        {
+            PreviewWindow?.Destroy();
+            Feedback.Dispose();
+            Appearance.Dispose();
+        };
         Window.OnCloseRequest += (_, _) => CloseRequested();
 
         var layout = Column(0);
-        layout.SetSizeRequest(850, 560);
-        var client = Scroll(layout);
-        Window.SetChild(client);
-        WatchCorner(client);
-        layout.Append(toolbar.Inset(8));
-        toolbar.Append(Text("JAM Theme Builder", "title-3"));
-        toolbar.Append(Separator.New(Orientation.Vertical));
-        toolbar.Append(file);
-        toolbar.Append(dockEmpty = Command("Dock preview", Dock));
-        toolbar.Append(transfers);
-        toolbar.Append(Separator.New(Orientation.Vertical));
-        toolbar.Append(Command("Open", Open, "Open a collection (Ctrl+O)"));
-        toolbar.Append(Command("Save as", () => Write(true), "Switch working file (Ctrl+Shift+S)"));
-        toolbar.Append(Command("Save collection", () => Write(false), "Save collection (Ctrl+S)", true));
+        Window.SetChild(layout);
+        WatchCorner(layout);
+        layout.Append(BuildToolbar());
         layout.Append(Separator.New(Orientation.Horizontal));
-        layout.Append(body);
+        body.SetSizeRequest(850, 510);
+        layout.Append(Scroll(body));
         body.Vexpand = true;
         body.Append(sidebar);
         sidebar.WidthRequest = 210;
@@ -63,6 +58,7 @@ internal sealed partial class MainWindow
         create = Command("+  Create", Create, "Start from the selected theme or desktop colors (Ctrl+N)");
         tools.Append(create);
         sidebar.Append(tools);
+        sidebar.Append(dockEmpty = Command("Dock preview", Dock));
         sidebar.Append(ThemeSearch);
         ThemeSearch.OnChanged += (_, _) => { if (!refreshing) FilterThemes(); };
         noThemes.Visible = false;
@@ -105,17 +101,6 @@ internal sealed partial class MainWindow
         body.Append(workspace);
         workspace.Hexpand = true;
         BuildEditor();
-        layout.Append(Separator.New(Orientation.Horizontal));
-        var footer = Row(12).Inset(4);
-        footer.AddCssClass("footer");
-        footer.AddCssClass("compact");
-        footer.Append(Status);
-        cancel = Command("Cancel", CancelTransfer, "Cancel transfer (Escape)");
-        cancel.Visible = false;
-        footer.Append(cancel);
-        footer.Append(Appearance.Status);
-        footer.Append(Command("Shortcuts", Shortcuts));
-        layout.Append(footer);
         var keys = EventControllerKey.New();
         keys.PropagationPhase = PropagationPhase.Capture;
         keys.OnKeyPressed += (_, e) => Shortcut(e.Keyval, e.State);
@@ -134,6 +119,7 @@ internal sealed partial class MainWindow
             Ctrl+Enter    Apply edits
             Escape         Cancel a transfer or close a dialog
 
+            Shift-click the sun or moon to restore System Default.
             Use Ctrl or Shift to select multiple themes.
             Use the arrow keys in the role grid and Space to assign a swatch.
             """, "Close", "License") == 1) ShowLicense();
@@ -167,12 +153,13 @@ internal sealed partial class MainWindow
         try
         {
             if (recent.StartupPath(argument) is string path) Session.Open(path);
+            Feedback.Reset();
             Refresh(0);
         }
         catch (Exception ex) when (FileError(ex))
         {
             Refresh(0);
-            Announce("Could not open the last collection. Choose Open to try again.  ·  " + ex.Message);
+            Feedback.Error("Could not open the last collection. Choose Open to try again.  ·  " + ex.Message);
         }
     }
 
@@ -219,7 +206,6 @@ internal sealed partial class MainWindow
         }
         refreshing = false;
         SelectionChanged();
-        Announce();
     }
 
     private void SelectionChanged()
@@ -237,6 +223,7 @@ internal sealed partial class MainWindow
         workspace.Visible = rows.Length == 1;
         if (index >= 0) Populate(Session.Themes[index]!.DeepClone().AsObject());
         SyncPreview();
+        Announce();
     }
 
     internal void Create()
@@ -249,7 +236,7 @@ internal sealed partial class MainWindow
         Edit();
     }
 
-    private void Edit()
+    internal void Edit()
     {
         editing = true;
         Announce();
@@ -268,17 +255,15 @@ internal sealed partial class MainWindow
         Refresh(next);
     }
 
-    private void Announce(string? note = null)
+    private bool HasChanges => Session.Dirty || creating || editing && draft.HasChanges(Session, index);
+
+    private void Announce()
     {
         string name = Path.GetFileName(Session.Path) ?? "No collection open";
-        Window.Title = $"{(editing || Session.Dirty ? "*" : "")}{name} — JAM Theme Builder";
-        file.SetText(name);
-        file.TooltipText = Session.Path ?? "Choose Save as to create a working file.";
-        string message = note ?? (editing ? "Editing  ·  Apply to keep changes in the collection or Save to write them to disk."
-            : Session.Dirty ? "Unsaved changes  ·  Save to update the collection file."
-            : Session.Path != null ? $"Saved  ·  {name}" : "Choose Open to load a collection or Save as to create one.");
-        Status.SetText(recent.Warning == null ? message : recent.Warning + "  ·  " + message);
-        Status.TooltipText = Status.GetText();
+        bool dirty = HasChanges;
+        Window.Title = $"{(dirty ? "*" : "")}{name} — JAM Theme Builder";
+        Brand.TooltipText = Session.Path ?? "Choose Save as to create a working file.";
+        Feedback.Update(dirty, editing ? draft.ValidationWarning : null, recent.Warning ?? Appearance.Warning);
         sidebar.Sensitive = transfers.Sensitive = !editing;
         actions.Visible = !editing;
         draftActions.Visible = editing;
@@ -289,8 +274,9 @@ internal sealed partial class MainWindow
         string? name = Gdk.Functions.KeyvalName(Gdk.Functions.KeyvalToLower(key));
         if (busy)
         {
-            if (name == "Escape") CancelTransfer();
-            return false;
+            if (name != "Escape" || transfer == null) return false;
+            CancelTransfer();
+            return true;
         }
         state &= Gtk.Functions.AcceleratorGetDefaultModMask();
         if (state == (Gdk.ModifierType.ControlMask | Gdk.ModifierType.ShiftMask) && name == "s") Write(true);

@@ -27,7 +27,7 @@ internal static class ThemeExports
     internal static string DefaultFileName(string name) => CanUseName(name) ? name + ".json" : "theme.json";
 
     internal static void ExportMany(CollectionSession session, string folder, int[] indices,
-        CancellationToken cancellation = default)
+        CancellationToken cancellation = default, IProgress<bool>? publishing = null)
     {
         folder = Path.GetFullPath(folder);
         if (indices.Length == 0) throw new InvalidDataException("Select at least one theme to export.");
@@ -61,10 +61,11 @@ internal static class ThemeExports
             foreach (var file in files)
             {
                 cancellation.ThrowIfCancellationRequested();
-                session.Export(file.Temp, file.Index, null);
+                session.Export(file.Temp, file.Index, null, cancellation);
                 staged++;
             }
             cancellation.ThrowIfCancellationRequested();
+            publishing?.Report(true);
             foreach (var file in files)
             {
                 File.Move(file.Temp, file.Target);
