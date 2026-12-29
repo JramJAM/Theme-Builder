@@ -30,7 +30,7 @@ public partial class MainWindow
         using var source = new CancellationTokenSource();
         transfer = source;
         var focus = System.Windows.Input.Keyboard.FocusedElement as UIElement;
-        FileActions.IsEnabled = ContentArea.IsEnabled = AppearanceButton.IsEnabled = false;
+        FileActions.IsEnabled = ContentArea.IsEnabled = PaletteButton.IsEnabled = AppearanceButton.IsEnabled = false;
         CancelTransfer.Visibility = Visibility.Visible;
         CancelTransfer.IsEnabled = true;
         feedback.Working(message);
@@ -52,7 +52,7 @@ public partial class MainWindow
         finally
         {
             transfer = null;
-            FileActions.IsEnabled = ContentArea.IsEnabled = AppearanceButton.IsEnabled = true;
+            FileActions.IsEnabled = ContentArea.IsEnabled = PaletteButton.IsEnabled = AppearanceButton.IsEnabled = true;
             CancelTransfer.Visibility = Visibility.Collapsed;
             Announce();
             feedback.EndWork();

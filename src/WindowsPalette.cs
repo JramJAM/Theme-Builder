@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 JramJAM
 // SPDX-License-Identifier: LicenseRef-MIT-Plus-Commons-Clause-1.0
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 
@@ -10,8 +11,12 @@ internal sealed partial class CollectionSession
     private static (string Text, string Background, string Accent, string AccentText, string Control, bool Dark) SystemPalette()
     {
         static string Hex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
-        static Color Resource(string key, Color fallback) =>
-            !SystemParameters.HighContrast && Application.Current?.TryFindResource(key) is SolidColorBrush brush
+        // Create uses the underlying Fluent colors, even when the user has
+        // selected a custom palette for the editor.
+        var fluent = Application.Current?.Resources.MergedDictionaries
+            .FirstOrDefault(d => d is not PaletteResources && d.Contains("ApplicationBackgroundBrush"));
+        Color Resource(string key, Color fallback) =>
+            !SystemParameters.HighContrast && fluent?[key] is SolidColorBrush brush
                 ? brush.Color : fallback;
         var background = Resource("ApplicationBackgroundBrush", SystemColors.WindowColor);
         var text = Resource("TextFillColorPrimaryBrush", SystemColors.WindowTextColor);

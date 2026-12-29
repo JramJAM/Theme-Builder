@@ -43,7 +43,7 @@ internal sealed partial class MainWindow
         Window.OnCloseRequest += (_, _) => CloseRequested();
 
         var layout = Column(0);
-        Window.SetChild(layout);
+        PaletteStyle.SetContent(Window, layout);
         WatchCorner(layout);
         layout.Append(BuildToolbar());
         layout.Append(Separator.New(Orientation.Horizontal));
@@ -51,6 +51,7 @@ internal sealed partial class MainWindow
         layout.Append(Scroll(body));
         body.Vexpand = true;
         body.Append(sidebar);
+        sidebar.AddCssClass("sidebar");
         sidebar.WidthRequest = 210;
         sidebar.Hexpand = false;
         var tools = Row();

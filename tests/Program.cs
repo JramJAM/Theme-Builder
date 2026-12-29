@@ -16,7 +16,7 @@ using System.Windows.Threading;
 
 namespace JAMThemeBuilder;
 
-internal static class Program
+internal static partial class Program
 {
     private static void Check(bool value, string message)
     {
@@ -46,6 +46,8 @@ internal static class Program
 #pragma warning restore WPF0001
             ReopenTests.Run();
             Console.WriteLine("Reopen tests passed");
+            TestPalettes(input, args.FirstOrDefault());
+            Console.WriteLine("Palette picker and manager tests passed");
             TestWindow(input, args.FirstOrDefault());
             TestWindows(input, args.FirstOrDefault(), args.ElementAtOrDefault(1));
             app.Shutdown();

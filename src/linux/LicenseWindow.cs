@@ -79,6 +79,7 @@ internal sealed partial class MainWindow
         var dialog = LicenseWindow = Gtk.Window.New();
         dialog.Title = "JAM Theme Builder — License";
         dialog.TransientFor = Window;
+        PaletteStyle.DimParent(dialog, Window);
         dialog.DestroyWithParent = true;
         dialog.Modal = true;
         dialog.Resizable = true;

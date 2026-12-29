@@ -8,6 +8,8 @@ namespace JAMThemeBuilder;
 internal sealed partial class MainWindow
 {
     internal readonly Box ToolbarActions = Row(4);
+    internal readonly Button PaletteButton = Button.New();
+    internal PalettePicker? ColorThemes { get; private set; }
     private Button saveCollection = null!;
     internal readonly ToolbarStatus Feedback = new();
     internal readonly Label Status = Text("");
@@ -22,6 +24,25 @@ internal sealed partial class MainWindow
         var toolbar = Row(6).Inset(8);
         toolbar.AddCssClass("app-toolbar");
         toolbar.Append(Appearance.Toggle);
+        toolbar.Append(PaletteButton);
+        PaletteButton.Valign = Align.Center;
+        PaletteButton.Child = PaletteSample.Icon();
+        PaletteButton.TooltipText = "Color themes";
+        AccessibleName(PaletteButton, "Color themes");
+        PaletteButton.OnClicked += (_, _) =>
+        {
+            if (busy) return;
+            if (ColorThemes == null)
+            {
+                ColorThemes = new PalettePicker(Window, Appearance);
+                ColorThemes.Window.OnUnrealize += (_, _) =>
+                {
+                    ColorThemes = null;
+                    if (Window.GetMapped()) PaletteButton.GrabFocus();
+                };
+            }
+            ColorThemes.Window.Present();
+        };
 
         // This slot never measures its changing contents. Even a multiline file
         // error or a transfer's Cancel button cannot move the toolbar actions.
@@ -31,6 +52,7 @@ internal sealed partial class MainWindow
         slot.AddOverlay(feedbackRow);
         toolbar.Append(slot);
         feedbackRow.AccessibleRole = AccessibleRole.Status;
+        feedbackRow.Halign = Align.Start;
         feedbackRow.Valign = Align.Center;
         feedbackRow.Append(symbol);
         Activity.SetSizeRequest(16, 16);
@@ -107,6 +129,7 @@ internal sealed partial class MainWindow
             StatusKind.Warning or StatusKind.Unsaved => ["notice"],
             StatusKind.Error => ["failure"],
             StatusKind.Success => ["success"],
+            StatusKind.Busy => ["information"],
             _ => []
         };
         DismissButton.Visible = Feedback.CanDismiss;

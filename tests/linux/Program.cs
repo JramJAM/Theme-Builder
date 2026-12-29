@@ -3,7 +3,7 @@
 using System.Text.Json.Nodes;
 using JAMThemeBuilder;
 
-internal static class Program
+internal static partial class Program
 {
     private static void Check(bool ok, string message)
     {
@@ -84,7 +84,7 @@ internal static class Program
 
     private static void CheckCorner(MainWindow w)
     {
-        var client = w.Window.Child!;
+        var client = ((Gtk.Overlay)w.Window.Child!).Child!;
         foreach (double x in new[] { 0d, 7.99 })
         foreach (double y in new[] { 0d, 7.99 })
             Check(client.Pick(x, y, Gtk.PickFlags.Default) == client, "Corner overlaps a widget.");
@@ -99,13 +99,14 @@ internal static class Program
 
     private static async Task TestToolbar(MainWindow w, string? captures, string size)
     {
-        var layout = w.Window.Child!;
+        var layout = ((Gtk.Overlay)w.Window.Child!).Child!;
         var toolbar = layout.GetFirstChild()!;
         Check(toolbar.GetNextSibling() is Gtk.Separator divider &&
             divider.GetNextSibling() is Gtk.ScrolledWindow { } body && body == layout.GetLastChild(),
             "Unexpected footer or reserved space.");
         Check(toolbar.GetFirstChild() == w.Appearance.Toggle &&
-            w.Appearance.Toggle.GetNextSibling() is Gtk.Overlay slot && slot.GetNextSibling() == w.ToolbarActions,
+            w.Appearance.Toggle.GetNextSibling() == w.PaletteButton && w.PaletteButton.Focusable &&
+            w.PaletteButton.GetNextSibling() is Gtk.Overlay slot && slot.GetNextSibling() == w.ToolbarActions,
             "Toolbar order changed.");
         var shortcuts = w.ToolbarActions.GetFirstChild()!;
         var transfers = shortcuts.GetNextSibling()!;
@@ -411,6 +412,7 @@ internal static class Program
         w.AppearanceField.Selected = (uint)Array.IndexOf(ThemeFields.Choices("appearance"), "dark");
         Check(preview.Title == "Live updates (Dark theme) — Live preview — JAM Theme Builder",
             "Detached preview did not update.");
+        await TestPalettes(w, recent, dir, captures);
         foreach (var state in EditorLayout.States)
         {
             var button = w.States[state];
@@ -499,7 +501,7 @@ internal static class Program
         await Inspect(reopened.Window, captures, "small");
         await TestToolbar(reopened, captures, "small");
         CheckCorner(reopened);
-        var client = (Gtk.ScrolledWindow)reopened.Window.Child!.GetLastChild()!;
+        var client = (Gtk.ScrolledWindow)((Gtk.Overlay)reopened.Window.Child!).Child!.GetLastChild()!;
         var location = Actions(reopened);
         client.Hadjustment!.Value = client.Vadjustment!.Value = 20;
         await Task.Delay(100);

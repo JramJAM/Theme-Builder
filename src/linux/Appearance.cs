@@ -33,21 +33,20 @@ internal sealed partial class CollectionSession
 internal sealed class Appearance : IDisposable
 {
     private readonly Gtk.Settings settings = Gtk.Settings.GetDefault()!;
-    private Gtk.CssProvider? fallback;
+    private Gtk.CssProvider? fallback, custom;
     private readonly Gio.Settings? desktop;
-    private readonly RecentCollection recent;
-    private readonly Action announce;
-    internal string? Warning { get; private set; }
+    internal readonly PaletteLibrary Library;
+    internal string? Warning => Library.Warning;
+    internal event Action? Changed;
     internal readonly Gtk.Button Toggle = Gtk.Button.New();
-    internal AppAppearance Choice { get; private set; }
+    internal AppAppearance Choice => Library.Mode;
     internal bool Dark { get; private set; }
     internal bool HighContrast { get; private set; }
 
     internal Appearance(RecentCollection recent, Action announce)
     {
-        this.recent = recent;
-        this.announce = announce;
-        Choice = recent.LoadAppearance();
+        Library = new PaletteLibrary(recent);
+        Library.Changed += () => { Update(); announce(); };
         Toggle.Valign = Gtk.Align.Center;
         Toggle.OnMap += (_, _) => Update();
         Toggle.OnClicked += (_, _) =>
@@ -67,11 +66,7 @@ internal sealed class Appearance : IDisposable
 
     internal void Switch(bool system)
     {
-        Choice = system ? AppAppearance.System : Dark ? AppAppearance.Light : AppAppearance.Dark;
-        Update();
-        Warning = recent.SaveAppearance(Choice) ? null :
-            "Could not remember the app appearance. It will apply for this session.";
-        announce();
+        Library.Switch(system ? AppAppearance.System : Dark ? AppAppearance.Light : AppAppearance.Dark);
     }
 
     private void DesktopChanged(Gio.Settings sender, Gio.Settings.ChangedSignalArgs args)
@@ -87,7 +82,7 @@ internal sealed class Appearance : IDisposable
 
     private void Update()
     {
-        ClearFallback();
+        ClearProviders();
         bool modern = Gtk.Functions.GetMinorVersion() >= 22;
         HighContrast = settings.GtkThemeName?.Contains("HighContrast", StringComparison.OrdinalIgnoreCase) == true ||
             (modern && settings.GtkInterfaceContrast == Gtk.InterfaceContrast.More);
@@ -97,7 +92,8 @@ internal sealed class Appearance : IDisposable
             Gtk.InterfaceColorScheme.Light => "prefer-light",
             _ => desktop?.GetString("color-scheme")
         } : desktop?.GetString("color-scheme");
-        bool? dark = Choice switch
+        var palette = HighContrast ? null : Library.Selected;
+        bool? dark = palette?.Dark ?? Choice switch
         {
             AppAppearance.Light => false,
             AppAppearance.Dark => true,
@@ -111,16 +107,23 @@ internal sealed class Appearance : IDisposable
         // Some desktop themes have only one variant (e.g. Adwaita-dark).
         // Use GTK's bundled theme only when the requested variant is absent.
         // This leaves OS notifications and higher priority user CSS intact.
-        if (!HighContrast && Choice != AppAppearance.System && dark != Dark)
+        if (!HighContrast && (palette != null || Choice != AppAppearance.System) && dark != Dark)
         {
             fallback = Gtk.CssProvider.New();
             fallback.LoadNamed("Adwaita", dark == true ? "dark" : null);
             Gtk.StyleContext.AddProviderForDisplay(Toggle.GetDisplay(), fallback, 401);
             Dark = CollectionSession.DesktopIsDark;
         }
+        if (palette != null)
+        {
+            Dark = palette.Dark;
+            custom = PaletteStyle.Create(palette);
+            // The authored album and color controls have their own rules at 600.
+            Gtk.StyleContext.AddProviderForDisplay(Toggle.GetDisplay(), custom, 599);
+        }
         Toggle.IconName = Dark ? "weather-clear-night-symbolic" : "weather-clear-symbolic";
         string source = HighContrast ? "system high contrast" :
-            Choice == AppAppearance.System ? "System Default" : "app preference";
+            palette?.Name ?? (Choice == AppAppearance.System ? "System Default" : "app preference");
         string state = $"{(Dark ? "Dark" : "Light")} mode ({source})";
         Toggle.TooltipText = $"{state}. Click to switch to {(Dark ? "light" : "dark")} mode. " +
             "Shift-click to restore System Default." + (HighContrast ? " High contrast takes priority." : "");
@@ -129,12 +132,19 @@ internal sealed class Appearance : IDisposable
         {
             window.RemoveCssClass("app-dark");
             window.RemoveCssClass("app-light");
-            if (!HighContrast) window.AddCssClass(Dark ? "app-dark" : "app-light");
+            if (!HighContrast && palette == null) window.AddCssClass(Dark ? "app-dark" : "app-light");
         }
+        Changed?.Invoke();
     }
 
-    private void ClearFallback()
+    private void ClearProviders()
     {
+        if (custom != null)
+        {
+            Gtk.StyleContext.RemoveProviderForDisplay(Toggle.GetDisplay(), custom);
+            custom.Dispose();
+            custom = null;
+        }
         if (fallback == null) return;
         Gtk.StyleContext.RemoveProviderForDisplay(Toggle.GetDisplay(), fallback);
         fallback.Dispose();
@@ -143,7 +153,7 @@ internal sealed class Appearance : IDisposable
 
     public void Dispose()
     {
-        ClearFallback();
+        ClearProviders();
         settings.OnNotify -= SettingsChanged;
         if (desktop != null)
         {

@@ -90,16 +90,18 @@ internal sealed class AlbumCover : FrameworkElement
         Fill(s2, 1, "M0 219l65 16 52 17 60 10 41 19 46 19H0Zm600 17-80 10-39 16-37 6-43 27-36 5h235Z");
     }
 
-    internal void Update(ThemeDraft draft)
+    internal void Update(ThemeDraft draft) => Update(draft.Color, draft.RoleHex);
+
+    internal void Update(Func<string, string> swatch, Func<string, string> role)
     {
         static Color Parse(string hex) => (Color)ColorConverter.ConvertFromString(hex);
-        s1.Color = Parse(draft.Color("s1"));
-        s2.Color = Parse(draft.Color("s2"));
-        s4.Color = Parse(draft.Color("s4"));
-        s5.Color = Parse(draft.Color("s5"));
-        accent.Color = Parse(draft.RoleHex("graphicAccent"));
-        background.Color = Parse(draft.RoleHex("alternateSurface"));
-        snow.Color = Parse(draft.RoleHex("primaryText"));
+        s1.Color = Parse(swatch("s1"));
+        s2.Color = Parse(swatch("s2"));
+        s4.Color = Parse(swatch("s4"));
+        s5.Color = Parse(swatch("s5"));
+        accent.Color = Parse(role("graphicAccent"));
+        background.Color = Parse(role("alternateSurface"));
+        snow.Color = Parse(role("primaryText"));
         dusk.GradientStops[0].Color = background.Color;
         dusk.GradientStops[1].Color = lake.GradientStops[0].Color = s4.Color;
         dusk.GradientStops[2].Color = accent.Color;

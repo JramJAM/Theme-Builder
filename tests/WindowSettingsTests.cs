@@ -14,6 +14,7 @@ internal static class WindowSettingsTests
         {
             if (!condition) throw new Exception(message);
         }
+        PaletteLibraryTests.Run();
         var roles = EditorLayout.Columns.SelectMany(column => column).SelectMany(group => group.Roles);
         Check(roles.Order().SequenceEqual(ThemeFile.Roles.Order()), "Missing or duplicate role in editor");
         Check(EditorLayout.Contrast("#000000", "#FFFFFF") == 21 &&

@@ -105,9 +105,23 @@ internal static class Controls
             .builder scale trough { min-height: 6px; }
             .builder scale highlight { background: transparent; border-color: transparent; min-height: 2px; min-width: 2px; }
             .builder scale.hue trough { background: linear-gradient(to right, red, yellow, lime, cyan, blue, magenta, red); }
+            .palette-dialog .palette-title { font-size: 1.56em; font-weight: bold; }
+            .palette-dialog button { padding: 7px 15px; min-height: 20px; border-radius: 6px; }
+            .palette-dialog button.palette-card, .palette-dialog .palette-item {
+                padding: 10px; border: 1px solid alpha(currentColor, .24); border-radius: 12px;
+                background: transparent; color: inherit; text-shadow: none; box-shadow: none;
+            }
+            .palette-dialog button.palette-card:hover { background: alpha(currentColor, .06); border-color: currentColor; }
+            .palette-dialog button.palette-card:checked { border-color: currentColor; box-shadow: inset 0 0 0 1.5px currentColor; }
+            .palette-dialog button.palette-card:focus-visible { outline: 2px dashed currentColor; outline-offset: -6px; }
+            .palette-dialog .palette-item { background: alpha(currentColor, .04); padding: 8px 11px; }
+            .palette-dialog .palette-name { font-size: 1.08em; font-weight: bold; }
+            .palette-dialog .palette-badge { border: 1px solid alpha(currentColor, .3); border-radius: 5px; padding: 1px 5px; font-size: .87em; }
+            .palette-dialog .palette-check { border: 1px solid currentColor; border-radius: 50%; font-weight: bold; min-width: 20px; min-height: 20px; }
+            .palette-dialog button:checked .palette-check { background: @theme_selected_bg_color; color: @theme_selected_fg_color; }
             """, -1);
 #pragma warning restore CS0618
-        root.OnRealize += (_, _) => StyleContext.AddProviderForDisplay(root.GetDisplay(), css, 600);
+        root.OnRealize += (_, _) => StyleContext.AddProviderForDisplay(root.GetDisplay(), css, 598);
         root.OnUnrealize += (_, _) => StyleContext.RemoveProviderForDisplay(root.GetDisplay(), css);
     }
 

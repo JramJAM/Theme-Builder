@@ -53,7 +53,9 @@ internal sealed partial class RecentCollection
             FileAccessPolicy.RejectLink(settingsDirectory);
             FileAccessPolicy.RejectLink(target);
             using var stream = File.OpenRead(target);
-            return stream.Length <= 64 * 1024 ? JsonSerializer.Deserialize<T>(stream) : null;
+            // The selected ID can be as long as a valid theme ID in the local library.
+            int limit = file == AppearanceFile ? ThemeFile.MaxBytes : 64 * 1024;
+            return stream.Length <= limit ? JsonSerializer.Deserialize<T>(stream) : null;
         }
         catch (Exception ex) when (PreferenceFailure(ex)) { return null; }
     }

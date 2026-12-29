@@ -80,7 +80,7 @@ public partial class MainWindow
     {
         if (license != null) return;
         license = new LicenseWindow { Owner = this };
-        try { license.ShowDialog(); }
+        try { ShowOwned(license); }
         finally { license = null; }
     }
 }

@@ -1,0 +1,159 @@
+// SPDX-FileCopyrightText: 2026 JramJAM
+// SPDX-License-Identifier: LicenseRef-MIT-Plus-Commons-Clause-1.0
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json.Nodes;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace JAMThemeBuilder;
+
+internal static partial class Program
+{
+    private static void TestPalettes(string input, string? captures)
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(input)!, "palettes")).FullName;
+        var profile = new RecentCollection(Path.Combine(dir, "profile"));
+        string source = Path.Combine(dir, "demo.json"), export = Path.Combine(dir, "copy.json");
+        ThemeFile.Save(source, PaletteSamples.Create(), null);
+        var author = new CollectionSession();
+        author.Open(source);
+        author.Export(export, null, null);
+        var bytes = File.ReadAllBytes(input);
+        MainWindow Launch()
+        {
+            var window = new MainWindow(profile) { ShowActivated = false, ShowInTaskbar = false,
+                WindowStartupLocation = WindowStartupLocation.Manual, Left = -8000, Top = 0 };
+            window.ShowCollection(input);
+            return window;
+        }
+        var w = Launch();
+        Capture(w, null, "");
+        Check(w.PaletteButton.Focusable && AutomationProperties.GetName(w.PaletteButton) == "Color themes" &&
+            w.PaletteButton.TranslatePoint(new Point(), w.Toolbar).X < 45, "Palette command is missing or misplaced");
+        w.PopOut(w, new RoutedEventArgs());
+        w.Inputs["name"].Text = "Keep my pending changes";
+        w.Inputs["s2"].Text = "#73664C";
+        var draft = w.Session.Document.DeepClone();
+        var preview = ((SolidColorBrush)w.Preview.Background).Color;
+        int selected = w.Themes.SelectedIndex;
+        string title = w.Title;
+        void CheckDraft()
+        {
+            Check(w.Inputs["name"].Text == "Keep my pending changes" && w.Inputs["s2"].Text == "#73664C" &&
+                w.Title == title && title.StartsWith('*') && !w.Session.Dirty && w.DraftActions.IsVisible &&
+                w.Themes.SelectedIndex == selected && w.Floating != null && JsonNode.DeepEquals(w.Session.Document, draft) &&
+                ((SolidColorBrush)w.Preview.Background).Color == preview && File.ReadAllBytes(input).SequenceEqual(bytes),
+                "An appearance change affected the editor or live sample");
+        }
+        static void KeyPress(UIElement item, Key key)
+        {
+            var args = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(item), 0, key)
+                { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            item.RaiseEvent(args);
+            Check(args.Handled, $"Palette key {key} was ignored");
+        }
+        static void Dialog<T>(Window owner, Button open, Action<T> inspect) where T : Window
+        {
+            var test = owner.Dispatcher.InvokeAsync(() =>
+            {
+                var dialog = owner.OwnedWindows.OfType<T>().Single();
+                try { inspect(dialog); }
+                finally { if (dialog.IsVisible) dialog.Close(); }
+            }, DispatcherPriority.ApplicationIdle);
+            open.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            test.Task.GetAwaiter().GetResult();
+        }
+        Dialog<PalettePicker>(w, w.PaletteButton, picker =>
+        {
+            Capture(picker, captures, "palette-empty");
+            Check(picker.Choices.Children.Count == 1 && picker.Manage.IsEnabled, "Cannot add to an empty library");
+            Dialog<PaletteManager>(picker, picker.Manage, manager =>
+            {
+                Capture(manager, captures, "manager-empty");
+                RunOnDispatcher(() => manager.Import(export));
+                Capture(manager, captures, "palette-manager");
+                Check(manager.Rows.Children.Count == 6 && manager.Status.Text.Contains("Added 6"), "Editor export failed");
+                RunOnDispatcher(() => manager.Import(export));
+                Check(manager.Rows.Children.Count == 6 && manager.Status.Text.Contains("Skipped 6"), "Duplicate IDs added");
+                KeyPress(manager, Key.Escape);
+            });
+            Capture(picker, null, "");
+            var cards = picker.Choices.Children.Cast<RadioButton>().ToArray();
+            Check(cards.Length == 7 && cards[0].IsChecked == true, "Incorrect initial selection");
+            KeyPress(cards[0], Key.Down);
+            Check(cards[1].IsChecked == true && w.Palettes.Selected?.Id == "sample-1", "First theme unavailable");
+            KeyPress(cards[1], Key.Right);
+            Capture(picker, captures, "palette-picker");
+            Capture(w, captures, "palette-applied");
+            Capture(w.Floating!, captures, "palette-preview");
+            Check(picker.Selection.Text == "Midnight selected." && cards[2].IsChecked == true, "Keyboard selection failed");
+            if (!SystemParameters.HighContrast)
+            {
+                static string Hex(Brush brush) => ((SolidColorBrush)brush).Color.ToString()[3..];
+                Check(Hex(w.Background) == "0A1327" && Hex(w.Floating!.Background) == "0A1327" &&
+                    Hex(picker.Background) == "0A1327" && Hex(w.SaveButton.Background) == "70ADFF" &&
+                    Hex(w.FindTheme.Background) == "0A1327" && w.DialogScrim.Opacity == .48,
+                    $"App surface mismatch: {w.Background}, {w.Floating!.Background}, {picker.Background}, {w.SaveButton.Background}, {w.FindTheme.Background}");
+            }
+            CheckDraft();
+            foreach (var (width, columns) in new[] { (380, 1), (745, 2), (1056, 3) })
+            {
+                picker.Width = width;
+                picker.Height = 490;
+                Capture(picker, captures, "palette-" + width);
+                Check(picker.Choices.ColumnDefinitions.Count == columns && Grid.GetColumnSpan(cards[0]) == columns &&
+                    picker.Viewport.ScrollableWidth == 0 && cards.All(x => x.IsVisible && x.Focusable) &&
+                    picker.Done.TranslatePoint(new Point(picker.Done.ActualWidth, 0), picker).X <= picker.ActualWidth,
+                    $"Palette layout at {width}");
+            }
+            KeyPress(cards[2], Key.End);
+            Check(cards[^1].IsChecked == true, "End ignored");
+            KeyPress(cards[^1], Key.Home);
+            Check(w.AppliedPalette == null && cards[0].IsChecked == true, "System reset unavailable");
+            KeyPress(cards[2], Key.Enter);
+            KeyPress(picker, Key.Escape);
+        });
+        CheckDraft();
+        Check(w.DialogScrim.Background == null && w.Palettes.Selected?.Id == "sample-2", "Escape lost selection");
+        w.AskToSave = () => MessageBoxResult.No;
+        w.Close();
+        w = Launch();
+        Capture(w, captures, "palette-editor");
+        Check(w.Palettes.Selected?.Id == "sample-2" && w.Themes.Items.Count == 22, "Selection did not survive restart");
+        w.ChangeAppearance(false);
+        Check(w.Palettes.Selected == null && w.Palettes.Mode != AppAppearance.System, "Manual switch failed");
+        w.Palettes.Select("sample-2");
+        w.ChangeAppearance(true);
+        Check(w.Palettes.Selected == null && w.Palettes.Mode == AppAppearance.System, "System reset failed");
+        w.Palettes.Select("sample-2");
+        Dialog<PalettePicker>(w, w.PaletteButton, picker =>
+        {
+            Dialog<PaletteManager>(picker, picker.Manage, manager =>
+            {
+                var remove = (Button)((FrameworkElement)manager.Rows.Children[1]).FindName("Request");
+                PressSpace(manager, remove);
+                Capture(manager, captures, "palette-confirm");
+                Check(manager.Confirm.IsVisible && !manager.Rows.IsEnabled, "Removal needs confirmation");
+                KeyPress(manager, Key.Escape);
+                Check(!manager.Confirm.IsVisible && manager.Rows.Children.Count == 6, "Cancel removed a palette");
+                PressSpace(manager, remove);
+                PressSpace(manager, manager.Remove);
+                Check(w.Palettes.Selected == null && manager.Rows.Children.Count == 5 && manager.Status.Text.Contains("System Default"),
+                    "Active removal did not restore System Default");
+                PressSpace(manager, manager.Dismiss);
+            });
+            Check(picker.Choices.Children.Count == 6 && ((RadioButton)picker.Choices.Children[0]).IsChecked == true,
+                "Picker did not refresh after removal");
+            PressSpace(picker, picker.Done);
+        });
+        w.Close();
+        Check(new PaletteLibrary(profile).Selected == null && File.ReadAllBytes(input).SequenceEqual(bytes),
+            "Removal altered the working collection or left a stale selection");
+    }
+}

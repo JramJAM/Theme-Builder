@@ -1,0 +1,175 @@
+// SPDX-FileCopyrightText: 2026 JramJAM
+// SPDX-License-Identifier: LicenseRef-MIT-Plus-Commons-Clause-1.0
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading.Tasks;
+
+namespace JAMThemeBuilder;
+
+// A read-only view over a validated local copy, never an editable theme draft.
+internal sealed class AppPalette(JsonObject theme)
+{
+    internal string Id { get; } = theme["id"]!.GetValue<string>();
+    internal string Name { get; } = theme["name"]!.GetValue<string>();
+    internal string Description { get; } = theme["description"]?.GetValue<string>() ?? "";
+    internal bool Dark { get; } = theme["appearance"]!.GetValue<string>() == "dark";
+    internal double ScrimOpacity { get; } = double.Parse(theme["scrimOpacity"]?.ToString() ??
+        ThemeFields.DefaultOpacity, CultureInfo.InvariantCulture);
+    internal string Swatch(string key) => theme["swatches"]![key]!.GetValue<string>();
+    internal string Color(string role) => Swatch(theme["roles"]![role]!.GetValue<string>());
+}
+
+internal sealed partial class RecentCollection
+{
+    internal string PalettePath
+    {
+        get
+        {
+            FileAccessPolicy.RejectLink(settingsDirectory);
+            return Path.Combine(Path.GetDirectoryName(Setting)!, "color-themes.json");
+        }
+    }
+
+    internal byte[] SavePalettes(JsonObject document, byte[]? expected)
+    {
+        var file = PalettePath;
+        CreateSettingsDirectory();
+        return ThemeFile.Save(file, document, expected);
+    }
+
+    // The prefix keeps custom IDs such as "System" distinct from built-in modes.
+    internal string? PaletteId => LoadPreference<string>(AppearanceFile) is string value &&
+        value.StartsWith("theme:", StringComparison.Ordinal) ? value[6..] : null;
+
+    internal bool SavePalette(string id) => SavePreference(AppearanceFile, "theme:" + id);
+}
+
+internal sealed class PaletteLibrary
+{
+    private readonly RecentCollection recent;
+    private JsonObject document = new() { ["themes"] = new JsonArray() };
+    private byte[]? original;
+    private string? unavailable, preferenceWarning;
+    internal IReadOnlyList<AppPalette> Themes { get; private set; } = [];
+    internal AppPalette? Selected { get; private set; }
+    internal AppAppearance Mode { get; private set; }
+    internal string? Warning => unavailable ?? preferenceWarning;
+    internal string CurrentName => Selected?.Name ?? Mode switch
+    {
+        AppAppearance.Light => "Light mode",
+        AppAppearance.Dark => "Dark mode",
+        _ => "System Default"
+    };
+    internal event Action? Changed;
+
+    internal PaletteLibrary(RecentCollection recent)
+    {
+        this.recent = recent;
+        Mode = recent.LoadAppearance();
+        try
+        {
+            document = ThemeFile.Read(recent.PalettePath, out original);
+            Refresh();
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { }
+        catch (Exception ex) when (FileError(ex))
+        {
+            unavailable = "Cannot read saved color themes. Check color-themes.json in the settings folder and restart.";
+        }
+        if (recent.PaletteId is string id)
+        {
+            Selected = Find(id);
+            if (Selected == null) preferenceWarning = "The selected color theme is unavailable. Using System Default.";
+        }
+    }
+
+    private static bool FileError(Exception ex) => ex is IOException or InvalidDataException or
+        UnauthorizedAccessException or ArgumentException or NotSupportedException or JsonException;
+
+    private void Refresh()
+    {
+        var active = Selected?.Id;
+        Themes = document["themes"]!.AsArray().Select(node => new AppPalette(node!.AsObject())).ToArray();
+        Selected = active == null ? null : Find(active);
+    }
+
+    private AppPalette? Find(string id) => Themes.FirstOrDefault(theme =>
+        string.Equals(theme.Id, id, StringComparison.OrdinalIgnoreCase));
+
+    internal void Switch(AppAppearance mode) => Choose(null, mode);
+
+    internal void Select(string id)
+    {
+        if (Find(id) is AppPalette palette) Choose(palette, AppAppearance.System);
+    }
+
+    private void Choose(AppPalette? selected, AppAppearance mode)
+    {
+        Selected = selected;
+        Mode = mode;
+        bool saved = selected == null ? recent.SaveAppearance(mode) : recent.SavePalette(selected.Id);
+        preferenceWarning = saved ? null : "Could not remember the appearance. It applies only to this session.";
+        Changed?.Invoke();
+    }
+
+    // Import just the theme records. Collection-level metadata belongs to the
+    // source collection, and must not conflict across independent sources.
+    private static JsonArray ReadImport(string path) => ThemeFile.Read(path, out _, allowSingle: true)["themes"]!.AsArray();
+
+    internal string Import(string path)
+    {
+        try { return Add(ReadImport(path)); }
+        catch (Exception ex) when (FileError(ex)) { return $"Could not add themes. {ex.Message}"; }
+    }
+
+    internal async Task<string> ImportAsync(string path)
+    {
+        try { return Add(await Task.Run(() => ReadImport(path))); }
+        catch (Exception ex) when (FileError(ex)) { return $"Could not add themes. {ex.Message}"; }
+    }
+
+    private string Add(JsonArray incoming)
+    {
+        if (unavailable != null) return unavailable;
+        if (incoming.Count == 0) return "This collection has no themes.";
+        var next = document.DeepClone().AsObject();
+        var items = next["themes"]!.AsArray();
+        var known = Themes.Select(x => x.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in incoming)
+            if (known.Add(item!["id"]!.GetValue<string>())) items.Add(item.DeepClone());
+        int added = items.Count - Themes.Count;
+        int skipped = incoming.Count - added;
+        if (added == 0) return $"Skipped {skipped}. All theme IDs are already in your library.";
+        Save(next);
+        Changed?.Invoke();
+        return (added == 1 ? "Added 1 theme." : $"Added {added} themes.") +
+            (skipped == 0 ? "" : $" Skipped {skipped} existing {(skipped == 1 ? "ID" : "IDs")}.");
+    }
+
+    internal string Remove(string id)
+    {
+        if (unavailable != null) return unavailable;
+        var match = Find(id);
+        if (match == null) return "Choose a theme in your library.";
+        bool active = match == Selected;
+        var next = document.DeepClone().AsObject();
+        next["themes"]!.AsArray().RemoveAt(Themes.TakeWhile(x => x != match).Count());
+        try { Save(next); }
+        catch (Exception ex) when (FileError(ex)) { return $"Could not remove theme. {ex.Message}"; }
+        if (active) Switch(AppAppearance.System);
+        else Changed?.Invoke();
+        return active ? "Theme removed. System Default selected." : "Theme removed.";
+    }
+
+    private void Save(JsonObject next)
+    {
+        original = recent.SavePalettes(next, original);
+        document = next;
+        Refresh();
+    }
+}

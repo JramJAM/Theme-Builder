@@ -52,7 +52,7 @@ internal sealed partial class MainWindow
         dialog.Detail = detail;
         dialog.Buttons = choices;
         dialog.DefaultButton = dialog.CancelButton = 0;
-        return await dialog.ChooseAsync(Window);
+        return await PaletteStyle.WithScrim(Window, () => dialog.ChooseAsync(Window));
     }
 
     // All file actions enter here. Only the UI thread touches widgets or shows prompts.
@@ -87,7 +87,7 @@ internal sealed partial class MainWindow
         finally
         {
             busy = publishing = false;
-            ToolbarActions.Sensitive = Appearance.Toggle.Sensitive = body.Sensitive = true;
+            ToolbarActions.Sensitive = Appearance.Toggle.Sensitive = PaletteButton.Sensitive = body.Sensitive = true;
             transfer?.Dispose();
             transfer = null;
             Feedback.EndWork();
@@ -132,7 +132,7 @@ internal sealed partial class MainWindow
     private void Open() => Run(async () =>
     {
         fileAction = StatusAction.Open;
-        var path = PathOf(await FilePicker("Open a collection").OpenAsync(Window));
+        var path = PathOf(await PaletteStyle.WithScrim(Window, () => FilePicker("Open a collection").OpenAsync(Window)));
         if (!await CanLeave(AskToSave)) return;
         fileAction = StatusAction.Open;
         Working("Opening collection…");
@@ -160,7 +160,7 @@ internal sealed partial class MainWindow
         var dialog = FilePicker(export ? "Export a copy" : "Save collection as");
         dialog.InitialName = selectedIndex is int i
             ? ThemeExports.DefaultFileName(Session.Themes[i]!["name"]!.GetValue<string>()) : "collection.json";
-        var target = PathOf(await dialog.SaveAsync(Window));
+        var target = PathOf(await PaletteStyle.WithScrim(Window, () => dialog.SaveAsync(Window)));
         if (!Path.HasExtension(target)) target += ".json";
         if (!string.Equals(Path.GetExtension(target), ".json", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Choose a filename ending in .json.");
@@ -192,7 +192,7 @@ internal sealed partial class MainWindow
 
     private void Working(string message)
     {
-        ToolbarActions.Sensitive = Appearance.Toggle.Sensitive = body.Sensitive = false;
+        ToolbarActions.Sensitive = Appearance.Toggle.Sensitive = PaletteButton.Sensitive = body.Sensitive = false;
         Feedback.Working(message);
     }
 
@@ -220,7 +220,8 @@ internal sealed partial class MainWindow
     private void Import() => Run(async () =>
     {
         fileAction = StatusAction.Import;
-        var files = await FilePicker("Import themes or collections").OpenMultipleAsync(Window)
+        var files = await PaletteStyle.WithScrim(Window, () =>
+            FilePicker("Import themes or collections").OpenMultipleAsync(Window))
             ?? throw new OperationCanceledException();
         await ImportFiles(ImportPaths(files), plan => Ask("Matching themes",
             $"Add {plan.Added} new themes. Replace {plan.Conflicts.Count} matching IDs, including any unsaved edits?\n\n" +
@@ -253,7 +254,7 @@ internal sealed partial class MainWindow
         {
             var dialog = FileDialog.New();
             dialog.Title = $"Export {rows.Length} themes as separate JSON files";
-            string folder = PathOf(await dialog.SelectFolderAsync(Window));
+            string folder = PathOf(await PaletteStyle.WithScrim(Window, () => dialog.SelectFolderAsync(Window)));
             await ExportFiles(folder, rows);
         }
         else await WriteCopy(true, useSelection ? rows.Single() : null);

@@ -36,6 +36,21 @@ Opening or importing a legacy file leaves its bytes untouched. Saving over it re
 
 The editor starts in System Default. The toolbar sun indicates light mode and the moon indicates dark mode. Click to switch, or Shift-click to follow the desktop again. High contrast takes precedence. The choice lives in `appearance.dat` in the same private profile directory as the window layout. Never package it. Switching the editor appearance leaves the open theme, its preview colors and the desktop preferences unchanged.
 
+### Using Theme Builder files in an app selector
+
+The palette button opens Color themes. System Default follows the OS. Choosing a card applies it immediately. Clicking the sun or moon leaves the custom theme for a manual mode, and Shift-click always returns to System Default. The picker supports arrow keys, Home, End, Enter, Space and Escape. Removing the selected theme restores System Default.
+
+Use [PaletteLibrary](../src/Core/PaletteLibrary.cs) as a reference for importing editor exports into another app.
+
+1. Read the entire source with `ThemeFile.Read(path, out _, allowSingle: true)`. The same validation and normalization cover single exports, collections, standalone themes and older files. Reject an invalid file before adding anything.
+2. Append independent copies of new themes in array order. Skip IDs already installed, ignoring case. Retain each theme's extension data. Collection metadata stays with the original collection when combining sources. Use `ThemeFile.Save` to store the local library as a normal collection, checking that the file hasn't changed underneath the app.
+3. Give each app its own private library and preference. Here, `color-themes.json` lives alongside `appearance.dat`. The preference holds `System`, `Light`, `Dark` or `theme:` followed by the exact ID. These are private settings. Do not distribute them, write the selection into a theme or depend on another app's profile. A missing selection falls back to System Default. Leave an unreadable library untouched and show a warning.
+4. Resolve colors through the role mappings. Use the theme's light or dark base and its dialog dimming, honor high contrast, and provide readable fallback colors for interface text and focus. Keep the authored colors intact in the data and live sample. Use fixed sample content in the cards, independent of any open file or draft.
+
+For an integration check, export one theme and a collection, then add both files in the manager. The shared tests in [PaletteLibraryTests.cs](../tests/PaletteLibraryTests.cs) cover this round trip, duplicate IDs and file protection. Test a pending edit with a detached preview, change appearance, restart, then remove the active card. The editor selection, source bytes, draft and live colors must stay independent of appearance changes.
+
+### Toolbar and preview checks
+
 Use a disposable profile to check the toolbar at compact and wide sizes. Hover over Save collection for the working file path. Check the preview header at narrow widths, at 880 pixels and on a wide display. All three contrast readings, the five states and the docking control should stay visible above the sample. Verify F1, the keyboard shortcuts and the live preview in both docked and detached layouts. Entering Edit alone should leave the status empty. Change a field, enter an invalid value and correct it. Check the unsaved indicator and title asterisk, then save and verify that the confirmation clears after three seconds. Test Cancel and Escape during a transfer. A cancellation lasts three seconds and a completed import or export lasts five. Existing issues take priority and pending edits remain visible after the temporary message expires.
 
 ## Windows

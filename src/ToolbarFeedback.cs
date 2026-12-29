@@ -68,6 +68,20 @@ public partial class MainWindow
         };
         var brush = SystemParameters.HighContrast ? SystemColors.WindowTextBrush
             : color != null ? BrushFor(color) : (Brush)FindResource("TextFillColorPrimaryBrush");
+        string? severity = kind switch
+        {
+            StatusKind.Error => "error",
+            StatusKind.Warning => "warning",
+            StatusKind.Success => "success",
+            StatusKind.Neutral => "information",
+            _ => null
+        };
+        Feedback.Background = Brushes.Transparent;
+        if (severity != null && colorsInUse != null && !SystemParameters.HighContrast)
+        {
+            Feedback.Background = (Brush)colorsInUse[severity + "Background"];
+            brush = (Brush)colorsInUse[severity + "Foreground"];
+        }
         UnsavedDot.Fill = StatusIcon.Foreground = brush;
         Status.Foreground = kind == StatusKind.Unsaved && !SystemParameters.HighContrast
             ? (Brush)FindResource("TextFillColorPrimaryBrush") : brush;

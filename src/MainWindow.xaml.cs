@@ -346,5 +346,5 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    private void ShowKeys(object sender, RoutedEventArgs e) => new ShortcutsWindow { Owner = this }.ShowDialog();
+    private void ShowKeys(object sender, RoutedEventArgs e) => ShowOwned(new ShortcutsWindow());
 }

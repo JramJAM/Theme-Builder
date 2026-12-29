@@ -176,9 +176,14 @@ internal sealed class AlbumPreview
     private void DrawCover(DrawingArea area, Cairo.Context cr, int width, int height)
     {
         if (draft == null) return;
+        Landscape(cr, width, height, key => ThemeFile.Swatches.Contains(key) ? draft.Color(key) : draft.RoleHex(key));
+    }
+
+    internal static void Landscape(Cairo.Context cr, int width, int height, Func<string, string> getColor)
+    {
         RgbColor Color(string key)
         {
-            RgbColor.TryParse(ThemeFile.Swatches.Contains(key) ? draft.Color(key) : draft.RoleHex(key), out var color);
+            RgbColor.TryParse(getColor(key), out var color);
             return color;
         }
         void Fill(string key, double opacity = 1)

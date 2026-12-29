@@ -13,7 +13,7 @@ public static class ThemeFile
 {
     private static readonly string[] LegacyStates = ["hover", "pressed", "selected", "focus", "disabled"];
     private static readonly JsonNode DefaultOpacity = JsonNode.Parse(ThemeFields.DefaultOpacity)!;
-    private const int MaxBytes = 16 * 1024 * 1024;
+    internal const int MaxBytes = 16 * 1024 * 1024;
     private static readonly JsonSerializerOptions Format = new() { WriteIndented = true };
 
     public static IReadOnlyList<string> Swatches { get; } = ["s1", "s2", "s3", "s4", "s5"];

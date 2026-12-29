@@ -1,0 +1,140 @@
+// SPDX-FileCopyrightText: 2026 JramJAM
+// SPDX-License-Identifier: LicenseRef-MIT-Plus-Commons-Clause-1.0
+using System.Text.Json.Nodes;
+using JAMThemeBuilder;
+
+internal static partial class Program
+{
+    private static string Foreground(Gtk.Widget widget)
+    {
+        widget.GetStyleContext().GetColor(out var c);
+        return $"#{(int)Math.Round(c.Red * 255):X2}{(int)Math.Round(c.Green * 255):X2}{(int)Math.Round(c.Blue * 255):X2}";
+    }
+
+    private static async Task TestPalettes(MainWindow w, RecentCollection recent, string dir, string? captures)
+    {
+        var library = w.Appearance.Library;
+        var original = w.Session.Document.DeepClone();
+        var draft = w.Fields.ToDictionary(p => p.Key, p => p.Value.GetText());
+        var contrast = w.SaveContrast.GetText();
+        var selection = w.Selection();
+        var album = Foreground(w.Preview.Widget);
+        var preview = w.PreviewWindow!;
+        string source = Path.Combine(dir, "sample.json"), single = Path.Combine(dir, "one.json");
+        ThemeFile.Save(source, PaletteSamples.Create(), null);
+        var editor = new CollectionSession();
+        editor.Open(source);
+        editor.Export(single, 0, null);
+        var bytes = File.ReadAllBytes(single);
+        Check(w.PaletteButton.GrabFocus() && w.PaletteButton.Activate(), "Palette button inaccessible.");
+        await WaitUntil(() => w.ColorThemes?.Window.GetMapped() == true, "Missing palette picker.");
+        var picker = w.ColorThemes!;
+        var window = picker.Window;
+        Check(window.Modal && window.TransientFor == w.Window && library.Themes.Count == 0 &&
+            window.GetFocus() is Gtk.ToggleButton { Active: true }, "Empty picker or initial focus incorrect.");
+        await Inspect(window, captures, "palette-empty");
+        picker.Manage.Activate();
+        await WaitUntil(() => picker.Manager?.Window.GetMapped() == true, "Missing palette manager.");
+        var manager = picker.Manager!;
+        Check(manager.Window.Modal && manager.Window.TransientFor == window, "Manager does not belong to picker.");
+        await manager.Import(single);
+        Check(library.Themes.Single().Name == "Clear Sky" && File.ReadAllBytes(single).SequenceEqual(bytes),
+            "Editor export was changed or not imported.");
+        await manager.Import(source);
+        Check(library.Themes.Count == 6 && manager.Status.GetText().Contains("Skipped 1"), "Duplicate import failed.");
+        await Inspect(manager.Window, captures, "palette-manager");
+        manager.Window.Close();
+        await WaitUntil(() => picker.Manager == null && window.GetFocus() == picker.Manage, "Manager lost focus.");
+        var cards = VisibleChildren(window).OfType<Gtk.ToggleButton>().ToArray();
+        Check(cards.Length == 7 && cards[0].GrabFocus(), "Missing color theme cards.");
+        async Task Resize(int width, int count)
+        {
+            window.SetDefaultSize(width, width > 800 ? 680 : 500);
+            await WaitUntil(() => picker.Columns == count && Math.Abs(window.GetWidth() - width) <= 16 &&
+                cards[1].GetWidth() > 0 && cards[0].GetWidth() / cards[1].GetWidth() == count,
+                $"Palette did not fit {width} pixels.");
+            Check(cards.All(b => b.ComputeBounds(window, out var r) && r.GetX() >= 0 &&
+                r.GetX() + r.GetWidth() <= window.GetWidth()), "Palette outside window.");
+        }
+        await Resize(1040, 3);
+        Check(picker.Key(Gdk.Constants.KEY_Down) && picker.Key(Gdk.Constants.KEY_Right) &&
+            library.Selected?.Id == "sample-2" && cards[2].Active && picker.Status.GetText().Contains("Midnight"),
+            "Arrow navigation failed.");
+        await WaitUntil(() => Foreground(w.Window) == "#E3EFFF" && Foreground(preview) == "#E3EFFF" &&
+            Foreground(window) == "#E3EFFF", "Application and preview chrome did not change colors.");
+        Check(new PaletteLibrary(recent).Selected?.Id == "sample-2" && w.Appearance.Dark, "Selection did not persist.");
+        await Inspect(window, captures, "palette-picker");
+        await Resize(720, 2);
+        await Resize(416, 1);
+        Check(window.GetFocus() == cards[2], "Reflow lost card focus.");
+        var viewport = VisibleChildren(window).OfType<Gtk.Viewport>().Single();
+        await WaitUntil(() => cards[2].ComputeBounds(viewport, out var r) &&
+            r.GetY() >= -1 && r.GetY() + r.GetHeight() <= viewport.GetHeight() + 1,
+            "Reflow left focused card outside viewport.");
+        await Inspect(window, captures, "palette-compact");
+        Check(picker.Key(Gdk.Constants.KEY_End) && library.Selected?.Id == "sample-6" &&
+            picker.Key(Gdk.Constants.KEY_Home) && library.Selected == null && cards[0].Active,
+            "Home or End failed.");
+        Check(cards[1].GrabFocus() && cards[1].Activate(), "Cannot activate a palette card.");
+        await WaitUntil(() => cards[1].Active && library.Selected?.Id == "sample-1", "Card click did not apply.");
+        Check(picker.Key(Gdk.Constants.KEY_Return) &&
+            picker.Key(Gdk.Constants.KEY_Escape), "Palette keyboard controls missing.");
+        await WaitUntil(() => w.ColorThemes == null && w.Window.GetFocus() == w.PaletteButton,
+            "Cannot return to toolbar.");
+        await WaitUntil(() => Foreground(w.Window) == "#112B4C", "Escape did not keep the applied palette.");
+        await Inspect(w.Window, captures, "palette-editor");
+        await Inspect(preview, captures, "palette-preview");
+        var settings = Gtk.Settings.GetDefault()!;
+        var prior = settings.GtkThemeName;
+        settings.GtkThemeName = "HighContrast";
+        await WaitUntil(() => w.Appearance.HighContrast && Foreground(w.Window) != "#112B4C",
+            "Palette overrode high contrast.");
+        settings.GtkThemeName = prior;
+        await WaitUntil(() => Foreground(w.Window) == "#112B4C", "Palette lost after high contrast.");
+        w.Appearance.Switch(false);
+        Check(library.Selected == null && library.Mode == AppAppearance.Dark, "Manual mode did not leave custom colors.");
+        library.Select("sample-1");
+        w.Appearance.Switch(true);
+        Check(new PaletteLibrary(recent).Selected == null && library.Mode == AppAppearance.System, "Reset failed.");
+        library.Select("sample-2");
+        await RemovePalette(w, library);
+        Check(library.Themes.Count == 5 && new PaletteLibrary(recent).Selected == null &&
+            library.Mode == AppAppearance.System && library.Selected == null, "Active removal did not restore defaults.");
+        Check(JsonNode.DeepEquals(w.Session.Document, original) && draft.All(p => w.Fields[p.Key].GetText() == p.Value) &&
+            w.Window.Title!.StartsWith('*') && w.Feedback.Current.Kind == StatusKind.Unsaved &&
+            w.SaveContrast.GetText() == contrast && w.Selection().SequenceEqual(selection) &&
+            w.PreviewWindow == preview && Foreground(w.Preview.Widget) == album,
+            "Application colors changed the open draft or detached preview.");
+        Console.WriteLine("Palette import, selection, responsive layout, keyboard, contrast and removal passed.");
+    }
+
+    private static async Task RemovePalette(MainWindow w, PaletteLibrary library)
+    {
+        w.PaletteButton.Activate();
+        await WaitUntil(() => w.ColorThemes?.Window.GetMapped() == true, "Picker did not reopen.");
+        var picker = w.ColorThemes!;
+        picker.Manage.Activate();
+        await WaitUntil(() => picker.Manager?.Window.GetMapped() == true, "Manager did not reopen.");
+        var manager = picker.Manager!.Window;
+        Gtk.Window? Prompt()
+        {
+            var windows = Gtk.Window.GetToplevels();
+            for (uint i = 0; i < windows.GetNItems(); i++)
+                if (windows.GetObject(i) is Gtk.Window { Modal: true } dialog && dialog.TransientFor == manager &&
+                    dialog.GetMapped()) return dialog;
+            return null;
+        }
+        var remove = VisibleChildren(manager).OfType<Gtk.Button>().Where(b => b.Label == "Remove…").ElementAt(1);
+        remove.Activate();
+        await WaitUntil(() => Prompt() != null, "Removal skipped confirmation.");
+        Prompt()!.Close();
+        await WaitUntil(() => Prompt() == null && remove.IsSensitive(), "Cancel left manager disabled.");
+        Check(library.Selected?.Id == "sample-2" && library.Themes.Count == 6, "Cancel removed a palette.");
+        remove.Activate();
+        await WaitUntil(() => Prompt() != null, "Removal confirmation did not reopen.");
+        VisibleChildren(Prompt()!).OfType<Gtk.Button>().Single(b => b.Label == "Remove").Activate();
+        await WaitUntil(() => library.Selected == null, "Confirmed removal did not reset selection.");
+        manager.Close();
+        picker.Window.Close();
+    }
+}
