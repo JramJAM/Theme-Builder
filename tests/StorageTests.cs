@@ -26,6 +26,9 @@ internal static class StorageTests
     {
         // Inspect the actual JSON before the compatibility reader can normalize it.
         var root = JsonNode.Parse(File.ReadAllBytes(path))!.AsObject();
+        Check(root["Source"]?.GetValue<string>() == "https://github.com/JramJAM/Theme-Builder",
+            "Saved JSON must identify Theme Builder as its source.");
+        root.Remove("Source");
         static bool NoVersions(JsonObject obj) => !obj.ContainsKey("schemaVersion") && !obj.ContainsKey("collectionVersion");
         Check(NoVersions(root) && root["themes"]!.AsArray().All(t => NoVersions(t!.AsObject())),
             "Saved legacy version fields.");
@@ -40,8 +43,10 @@ internal static class StorageTests
         var expected = new CollectionSession();
         expected.Themes.Add(expected.Create(-1));
         expected.Document["author"] = "Example";
-        expected.Themes[0]!["extra"] = new JsonObject { ["schemaVersion"] = 7, ["collectionVersion"] = "keep" };
+        expected.Document["source"] = "case-sensitive extension";
+        expected.Themes[0]!["extra"] = new JsonObject { ["schemaVersion"] = 7, ["collectionVersion"] = "keep", ["Source"] = "nested" };
         var legacy = expected.Document.DeepClone().AsObject();
+        legacy["Source"] = "Another editor";
         legacy["collectionVersion"] = "2.0.0";
         legacy["schemaVersion"] = 2;
         var theme = legacy["themes"]![0]!.AsObject();
@@ -153,6 +158,7 @@ internal static class StorageTests
 
             var path = Path.Combine(dir.FullName, "My café.json");
             var saved = ThemeFile.Save(path, starter, null);
+            CheckCurrentFile(path, starter);
             var opened = ThemeFile.Read(path, out var original);
             Check(JsonNode.DeepEquals(starter, opened) && saved.SequenceEqual(original), "Lost metadata.");
             Reject<IOException>(() => ThemeFile.Save(path, starter, null));
@@ -236,6 +242,7 @@ internal static class StorageTests
             var onePath = Path.Combine(dir.FullName, "One.json");
             ThemeFile.Save(onePath, single, null);
             Check(JsonNode.DeepEquals(ThemeFile.Read(onePath, out _), single), "Single export changed data.");
+            single["Source"] = "Other editor";
             var skipped = ThemeFile.Merge(opened, single, false);
             Check(JsonNode.DeepEquals(skipped, opened), "Skipped conflict changed data.");
             var replaced = ThemeFile.Merge(opened, single, true);

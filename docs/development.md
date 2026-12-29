@@ -4,7 +4,18 @@ Both targets compile the same C# sources from `src/Core/`. These handle the docu
 
 ## Theme JSON for app integration
 
-Save, Save As and Export write a UTF-8 JSON object with a `themes` array. An empty collection is `{"themes":[]}`. Each single-theme export, including each file in a batch, uses the same object with one array entry and the collection metadata. Open expects a collection. Import also accepts a standalone theme object with `swatches` and no `themes` key.
+Save, Save As and Export write a UTF-8 JSON object with a `themes` array. Each single-theme export, including each file in a batch, uses the same object with one array entry and the collection metadata. Open expects a collection. Import also accepts a standalone theme object with `swatches` and no `themes` key.
+
+Theme Builder automatically writes the case-sensitive `Source` field once per file. It identifies the app that wrote the file. An empty collection looks like this.
+
+```json
+{
+  "Source": "https://github.com/JramJAM/Theme-Builder",
+  "themes": []
+}
+```
+
+Accept files with or without `Source`. Ignore this top-level field when merging collections. Theme Builder sets it on every save and export, even when the input came from another editor. It is independent of theme IDs and has no editing control. Preserve unrelated metadata, including nested fields with the same name.
 
 Readers should validate the contents even when there are no version fields. Use [ThemeFile.Validate](../src/Core/ThemeFile.cs) as the reference for required fields and the complete list of role names. Field names are case-sensitive. Reject duplicate properties and files larger than 16 MiB.
 

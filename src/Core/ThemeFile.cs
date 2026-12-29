@@ -11,6 +11,7 @@ namespace JAMThemeBuilder;
 
 public static class ThemeFile
 {
+    private const string RepositoryUrl = "https://github.com/JramJAM/Theme-Builder";
     private static readonly string[] LegacyStates = ["hover", "pressed", "selected", "focus", "disabled"];
     private static readonly JsonNode DefaultOpacity = JsonNode.Parse(ThemeFields.DefaultOpacity)!;
     internal const int MaxBytes = 16 * 1024 * 1024;
@@ -204,7 +205,7 @@ public static class ThemeFile
     {
         foreach (var (key, value) in incoming)
         {
-            if (key is "themes" or "collectionVersion" or "schemaVersion") continue;
+            if (key is "themes" or "Source" or "collectionVersion" or "schemaVersion") continue;
             if (!result.TryGetPropertyValue(key, out var old)) result[key] = value?.DeepClone();
             else if (!JsonNode.DeepEquals(old, value))
                 throw new InvalidDataException("Collection metadata conflicts. Use Open to work on that file separately.");
@@ -216,6 +217,8 @@ public static class ThemeFile
     private static void Normalize(JsonObject document)
     {
         Validate(document);
+        // Source identifies the writer of a file and is independent of the editable collection.
+        document.Remove("Source");
         document.Remove("schemaVersion");
         document.Remove("collectionVersion");
         foreach (var theme in document["themes"]!.AsArray()) NormalizeTheme(theme!.AsObject());
@@ -242,6 +245,7 @@ public static class ThemeFile
     {
         var copy = document.DeepClone().AsObject();
         Normalize(copy);
+        copy.Insert(0, "Source", RepositoryUrl);
         var bytes = JsonSerializer.SerializeToUtf8Bytes(copy, Format);
         if (bytes.Length > MaxBytes)
             throw new InvalidDataException("The collection exceeds 16 MiB. Export individual themes or reduce its size.");
