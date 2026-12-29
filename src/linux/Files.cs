@@ -110,10 +110,10 @@ internal sealed partial class MainWindow
     private bool CloseRequested()
     {
         if (busy) { CancelTransfer(); return true; }
-        if (!editing && !Session.Dirty) return false;
+        if (!editing && !Session.Dirty) { SavePlacement(); return false; }
         Run(async () =>
         {
-            if (await CanLeave(AskToSave)) Window.Destroy();
+            if (await CanLeave(AskToSave)) { SavePlacement(); Window.Destroy(); }
         });
         return true;
     }

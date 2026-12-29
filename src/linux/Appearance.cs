@@ -34,8 +34,7 @@ internal sealed class Appearance
 {
     private readonly Gtk.Settings settings = Gtk.Settings.GetDefault()!;
     private readonly Gio.Settings? desktop;
-    private bool? preference;
-    internal readonly Gtk.Button Toggle = Gtk.Button.New();
+    internal readonly Gtk.Label Status = Controls.Text("", "dim-label");
 
     public Appearance()
     {
@@ -53,11 +52,6 @@ internal sealed class Appearance
             if (args.Pspec.GetName() is "gtk-theme-name" or "gtk-interface-color-scheme"
                 or "gtk-interface-contrast") Update();
         };
-        Toggle.OnClicked += (_, _) =>
-        {
-            preference = !CollectionSession.DesktopIsDark;
-            Update();
-        };
         Update();
     }
 
@@ -72,15 +66,11 @@ internal sealed class Appearance
             Gtk.InterfaceColorScheme.Light => "prefer-light",
             _ => desktop?.GetString("color-scheme")
         } : desktop?.GetString("color-scheme");
-        bool? dark = preference ?? scheme switch { "prefer-dark" => true, "prefer-light" => false, _ => null };
+        bool? dark = scheme switch { "prefer-dark" => true, "prefer-light" => false, _ => null };
         if (contrast || dark == null)
             settings.ResetProperty("gtk-application-prefer-dark-theme");
         else
             settings.GtkApplicationPreferDarkTheme = dark.Value;
-        Toggle.Sensitive = !contrast;
-        var active = CollectionSession.DesktopIsDark;
-        Toggle.IconName = active ? "weather-clear-night-symbolic" : "weather-clear-symbolic";
-        Toggle.TooltipText = contrast ? "Desktop contrast theme is active" :
-            active ? "Dark mode. Switch to light mode" : "Light mode. Switch to dark mode";
+        Status.SetText(contrast ? "System contrast" : CollectionSession.DesktopIsDark ? "System dark" : "System light");
     }
 }

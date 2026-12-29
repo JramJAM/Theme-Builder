@@ -4,6 +4,7 @@ using Microsoft.Win32;
 using System;
 using System.ComponentModel;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -16,7 +17,7 @@ public partial class MainWindow : Window
     private const string Filter = "Theme collections (*.json)|*.json";
     internal readonly CollectionSession Session;
     private readonly RecentCollection recent;
-    private bool editing, creating;
+    private bool editing, creating, refreshing;
     private bool HasChanges => editing || Session.Dirty;
     private int Index => Themes.SelectedIndex;
 
@@ -29,8 +30,8 @@ public partial class MainWindow : Window
         InitializeComponent();
         WatchCorner();
         WatchAppearance();
-        Height = Math.Min(Height, SystemParameters.WorkArea.Height);
-        Width = Math.Min(Width, SystemParameters.WorkArea.Width);
+        InitializeEditor();
+        InitializeWindows();
     }
 
     internal void ShowCollection(string? argument)
@@ -38,6 +39,7 @@ public partial class MainWindow : Window
         // Prepare the working file, sidebar selection and preview before the first frame.
         Start(argument);
         Show();
+        if (settings.Detached) PopOut(this, new RoutedEventArgs());
     }
 
     internal void Start(string? argument)
@@ -86,41 +88,76 @@ public partial class MainWindow : Window
         Status.Text = recent.Warning == null ? status : $"{recent.Warning}   ·   {status}";
         Status.ToolTip = Session.Path ?? Status.Text;
         Sidebar.IsEnabled = !editing;
+        Transfers.IsEnabled = !editing;
+        VersionText.Text = "Collection " + (editing ? draft["collectionVersion"] : Session.Document["collectionVersion"]!.ToString());
         Actions.Visibility = editing ? Visibility.Collapsed : Visibility.Visible;
         DraftActions.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
     }
 
     internal void RefreshList(int selection)
     {
+        refreshing = true;
         editing = creating = false;
+        FindTheme.Clear();
         Themes.Items.Clear();
-        Count.Text = $"Themes ({Session.Themes.Count})";
+        Count.Text = $"Themes  {Session.Themes.Count}";
         foreach (var theme in Session.Themes)
         {
-            var strip = new UniformGrid { Rows = 1, Height = 10, Margin = new Thickness(0, 5, 0, 2) };
+            var strip = new UniformGrid { Rows = 1, Height = 12, Width = 74, Margin = new Thickness(4, 0, 0, 0) };
             foreach (var key in ThemeFile.Swatches)
                 strip.Children.Add(new Border { Background = BrushFor(theme!["swatches"]![key]!.ToString()),
                     Margin = new Thickness(0, 0, 2, 0), CornerRadius = new CornerRadius(2) });
             var name = theme!["name"]!.ToString();
-            var row = new StackPanel { Margin = new Thickness(2, 3, 2, 3) };
-            row.Children.Add(new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis });
+            var row = new DockPanel();
+            DockPanel.SetDock(strip, Dock.Right);
             row.Children.Add(strip);
-            var item = new ListBoxItem { Padding = new Thickness(10, 4, 10, 4), Content = row, ToolTip = theme["id"]!.ToString(), HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            row.Children.Add(new TextBlock { Text = name, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis });
+            var item = new ListBoxItem { Padding = new Thickness(7, 2, 4, 2), MinHeight = 27, Margin = new Thickness(0),
+                Content = row, Tag = name + " " + theme["id"] + " " + theme["description"],
+                ToolTip = name + " · " + theme["id"], HorizontalContentAlignment = HorizontalAlignment.Stretch };
             System.Windows.Automation.AutomationProperties.SetName(item, name);
             Themes.Items.Add(item);
         }
-        if (Themes.Items.Count == 0) ShowSelection();
-        else
+        if (Themes.Items.Count > 0)
         {
             Themes.SelectedIndex = Math.Clamp(selection, 0, Themes.Items.Count - 1);
             Themes.ScrollIntoView(Themes.SelectedItem);
         }
+        refreshing = false;
+        ShowSelection();
         Announce();
+    }
+
+    private void SearchThemes(object sender, TextChangedEventArgs e)
+    {
+        ThemeHint.Visibility = VisibleWhen(FindTheme.Text.Length == 0);
+        if (refreshing) return;
+        refreshing = true;
+        string query = FindTheme.Text.Trim();
+        int visible = 0;
+        foreach (ListBoxItem item in Themes.Items)
+        {
+            bool match = ((string)item.Tag).Contains(query, StringComparison.OrdinalIgnoreCase);
+            item.Visibility = VisibleWhen(match);
+            if (match) visible++;
+            else item.IsSelected = false;
+        }
+        Count.Text = $"Themes  {visible}";
+        if (visible > 0 && Themes.SelectedIndex < 0)
+            Themes.SelectedItem = Themes.Items.Cast<ListBoxItem>().First(item => item.Visibility == Visibility.Visible);
+        refreshing = false;
+        ShowSelection();
+        if (visible == 0 && query != "") Empty.Text = "No matching themes. Clear the search to see all themes.";
     }
 
     private void SelectTheme(object sender, SelectionChangedEventArgs e)
     {
-        if (!editing) ShowSelection();
+        if (editing || refreshing) return;
+        refreshing = true;
+        foreach (ListBoxItem item in e.AddedItems)
+            if (item.Visibility != Visibility.Visible) item.IsSelected = false;
+        refreshing = false;
+        ShowSelection();
     }
 
     private void ShowSelection()
@@ -135,6 +172,7 @@ public partial class MainWindow : Window
         Empty.Text = Themes.Items.Count == 0 ? "Choose Create or Import to add a theme." : "Select a theme to preview or edit it.";
         if (count > 1) SelectionTitle.Text = $"{count} themes selected";
         if (count == 1) Populate(Session.Themes[Index]!.DeepClone().AsObject());
+        UpdatePreviewWindow();
     }
 
     internal void Create(object sender, RoutedEventArgs e)
@@ -151,7 +189,7 @@ public partial class MainWindow : Window
     {
         editing = true;
         Announce();
-        Tabs.SelectedIndex = 1;
+        SelectTab(1);
         nameField.Focus();
         nameField.SelectAll();
     }
@@ -202,6 +240,7 @@ public partial class MainWindow : Window
             return;
         }
         e.Cancel = !CanLeave();
+        if (!e.Cancel) SaveAndCloseWindows();
     }
 
     private string? ChooseInput(string title)
@@ -276,16 +315,24 @@ public partial class MainWindow : Window
             if (e.Key == Key.Escape) CancelPendingTransfer();
             return;
         }
-        if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.S) Save(true);
+        if (e.Key == Key.F1) ShowKeys(sender, e);
+        else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.S) Save(true);
         else if (Keyboard.Modifiers == ModifierKeys.Control)
         {
             if (e.Key == Key.S) Save(false);
             else if (e.Key == Key.O) Open(sender, e);
             else if (e.Key == Key.N && !editing) Create(sender, e);
+            else if (e.Key == Key.F && !editing) { FindTheme.Focus(); FindTheme.SelectAll(); }
             else if (e.Key == Key.Enter && editing) Apply();
             else return;
         }
         else return;
         e.Handled = true;
     }
+
+    private void ShowKeys(object sender, RoutedEventArgs e) => MessageBox.Show(this,
+        "Ctrl+O   Open collection\nCtrl+S   Save collection\nCtrl+Shift+S   Save as\nCtrl+N   Create theme\n" +
+        "Ctrl+F   Find a theme\nCtrl+Enter   Apply changes\nF1   Keyboard shortcuts\n\n" +
+        "Use Ctrl or Shift to select multiple themes.\nIn Color roles, use the arrow keys to move and Space to assign a color.",
+        "Keyboard shortcuts", MessageBoxButton.OK, MessageBoxImage.Information);
 }

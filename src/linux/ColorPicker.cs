@@ -1,55 +1,34 @@
 // SPDX-FileCopyrightText: 2026 JramJAM
 // SPDX-License-Identifier: LicenseRef-MIT-Plus-Commons-Clause-1.0
 using Gtk;
+using static JAMThemeBuilder.Controls;
 
 namespace JAMThemeBuilder;
 
 internal sealed class ColorPicker
 {
-    internal Gtk.Window Window { get; } = Gtk.Window.New();
-    internal Entry HexInput { get; } = Entry.New();
-    internal Button Accept { get; } = Button.NewWithLabel("Use color");
-
-    private readonly TaskCompletionSource<string?> completion = new();
-    private readonly Action<string> preview;
-    private readonly DrawingArea field = DrawingArea.New();
-    private readonly DrawingArea sample = DrawingArea.New();
-    private readonly Label sampleHex = Label.New("");
-    private readonly Label hint = Label.New("Use #RRGGBB");
-    private readonly Scale hue = Scale.NewWithRange(Orientation.Horizontal, 0, 360, 1);
+    internal readonly Box Widget = Row(12), Comparison = Column(4), Summary = Row(6);
+    internal event Action<string>? Changed;
+    internal event Action? Reset;
+    internal readonly Scale Hue = Scale.NewWithRange(Orientation.Horizontal, 0, 360, 1);
     private readonly Scale saturation = Scale.NewWithRange(Orientation.Horizontal, 0, 100, 1);
     private readonly Scale brightness = Scale.NewWithRange(Orientation.Horizontal, 0, 100, 1);
-    private RgbColor current;
+    private readonly DrawingArea field = DrawingArea.New();
+    private readonly Label slot = Text("", "heading", true), compactSlot = Text("", "heading");
+    private readonly List<(Label Label, DrawingArea Area, bool Original)> chips = [];
+    private readonly CssProvider css = CssProvider.New();
+    private readonly string scope = $"picker-{Guid.NewGuid():N}";
+    private string original = "#000000", current = "#000000";
     private bool updating;
-    private string? result;
 
-    internal ColorPicker(Gtk.Window owner, string hex, Action<string> preview)
+    internal ColorPicker()
     {
-        this.preview = preview;
-        if (!RgbColor.TryParse(hex, out var original)) throw new ArgumentException("Invalid color", nameof(hex));
-        current = original;
-        Window.Title = "Choose a color";
-        Window.TransientFor = owner;
-        Window.DestroyWithParent = true;
-        Window.Modal = true;
-        Window.SetDefaultSize(430, -1);
-        Window.OnUnrealize += (_, _) => completion.TrySetResult(result);
-
-        var scroll = ScrolledWindow.New();
-        scroll.PropagateNaturalHeight = true;
-        scroll.SetPolicy(PolicyType.Never, PolicyType.Automatic);
-        Window.Child = scroll;
-        var body = Box.New(Orientation.Vertical, 12);
-        body.MarginTop = body.MarginBottom = body.MarginStart = body.MarginEnd = 18;
-        scroll.Child = body;
-
-        var samples = Box.New(Orientation.Horizontal, 16);
-        samples.Homogeneous = true;
-        samples.Append(Swatch("Original", DrawingArea.New(), Label.New(original.Hex), () => original));
-        samples.Append(Swatch("New color", sample, sampleHex, () => current));
-        body.Append(samples);
-
-        field.ContentHeight = 164;
+        Widget.SetName(scope);
+        Widget.OnRealize += (_, _) => StyleContext.AddProviderForDisplay(Widget.GetDisplay(), css, 600);
+        Widget.OnUnrealize += (_, _) => StyleContext.RemoveProviderForDisplay(Widget.GetDisplay(), css);
+        field.ContentHeight = 90;
+        field.ContentWidth = 110;
+        field.Hexpand = true;
         field.SetCursorFromName("crosshair");
         field.TooltipText = "Drag right for more saturation or up for more brightness, or use the sliders below.";
         field.SetDrawFunc(DrawField);
@@ -60,73 +39,55 @@ internal sealed class ColorPicker
             if (drag.GetStartPoint(out var x, out var y)) Pick(x + args.OffsetX, y + args.OffsetY);
         };
         field.AddController(drag);
-        body.Append(field);
-
-        var spectrum = DrawingArea.New();
-        spectrum.ContentHeight = 9;
-        spectrum.SetDrawFunc(DrawSpectrum);
-        body.Append(spectrum);
-
+        Widget.Append(field);
         var grid = Grid.New();
-        grid.ColumnSpacing = 10;
-        AddScale(grid, 0, "_Hue", hue, "°");
+        grid.RowHomogeneous = true;
+        grid.Hexpand = true;
+        Hue.AddCssClass("hue");
+        saturation.AddCssClass("saturation");
+        brightness.AddCssClass("brightness");
+        AddScale(grid, 0, "_Hue", Hue, "°");
         AddScale(grid, 1, "_Saturation", saturation, "%");
         AddScale(grid, 2, "_Brightness", brightness, "%");
-        grid.Attach(Mnemonic("He_x", HexInput), 0, 3, 1, 1);
-        var input = Box.New(Orientation.Horizontal, 10);
-        input.Append(HexInput);
-        input.Append(hint);
-        grid.Attach(input, 1, 3, 1, 1);
-        body.Append(grid);
-        HexInput.ActivatesDefault = true;
-        HexInput.OnChanged += (_, _) => EnterHex();
-        HexInput.SetText(current.Hex);
+        Widget.Append(grid);
 
-        var buttons = Box.New(Orientation.Horizontal, 10);
-        buttons.Homogeneous = true;
-        var cancel = Button.NewWithLabel("Cancel");
-        cancel.OnClicked += (_, _) => Window.Close();
-        Accept.AddCssClass("suggested-action");
-        Accept.OnClicked += (_, _) =>
+        var top = Row();
+        top.Append(slot);
+        top.Append(ResetButton());
+        Comparison.Append(top);
+        var pair = Row(8);
+        pair.Homogeneous = true;
+        Comparison.Append(pair);
+        Summary.Append(compactSlot);
+        foreach (bool old in new[] { true, false })
         {
-            if (!Accept.Sensitive) return;
-            result = current.Hex;
-            Window.Close();
-        };
-        buttons.Append(cancel);
-        buttons.Append(Accept);
-        body.Append(buttons);
-        Window.DefaultWidget = Accept;
-        var keys = EventControllerKey.New();
-        keys.OnKeyPressed += (_, args) =>
-        {
-            if (args.Keyval != Gdk.Constants.KEY_Escape) return false;
-            Window.Close();
-            return true;
-        };
-        Window.AddController(keys);
+            var box = Column(4);
+            Swatch(box, old, false);
+            pair.Append(box);
+            Swatch(Summary, old, true);
+        }
+        Summary.Append(ResetButton());
+        Widget.Append(Comparison);
     }
 
-    internal Task<string?> ShowAsync()
+    private Button ResetButton()
     {
-        Window.Present();
-        return completion.Task;
+        var button = Command("↶", () => Reset?.Invoke(), "Restore this swatch's original color");
+        button.AddCssClass("flat");
+        return button;
     }
 
-    private static Box Swatch(string title, DrawingArea area, Label hex, Func<RgbColor> color)
+    private void Swatch(Box box, bool old, bool small)
     {
-        var column = Box.New(Orientation.Vertical, 6);
-        column.Append(Label.New(title));
-        area.ContentHeight = 40;
-        area.SetDrawFunc((_, context, _, _) =>
-        {
-            var rgb = color();
-            context.SetSourceRgb(rgb.R / 255d, rgb.G / 255d, rgb.B / 255d);
-            context.Paint();
-        });
-        column.Append(area);
-        column.Append(hex);
-        return column;
+        box.Append(Text(old ? "Original" : small ? "New" : "New color", "dim-label"));
+        var area = Chip(() => old ? original : current, small ? 16 : 40);
+        area.WidthRequest = small ? 18 : 95;
+        area.Vexpand = !small;
+        area.Hexpand = !small;
+        var hex = Text("", "monospace");
+        box.Append(area);
+        box.Append(hex);
+        chips.Add((hex, area, old));
     }
 
     private static Label Mnemonic(string caption, Widget control)
@@ -149,21 +110,22 @@ internal sealed class ColorPicker
         grid.Attach(scale, 1, row, 1, 1);
     }
 
-    private void EnterHex()
+    internal void SetColor(string key, string initial, string value)
     {
-        if (updating) return;
-        if (!RgbColor.TryParse(HexInput.GetText(), out var color))
+        slot.SetText($"{key} color");
+        compactSlot.SetText(key);
+        original = initial;
+        if (!updating && RgbColor.TryParse(value, out var rgb))
         {
-            hint.Visible = true;
-            Accept.Sensitive = false;
-            return;
+            updating = true;
+            var hsv = rgb.ToHsv(Hue.GetValue());
+            Hue.SetValue(hsv.Hue);
+            saturation.SetValue(hsv.Saturation * 100);
+            brightness.SetValue(hsv.Brightness * 100);
+            updating = false;
         }
-        updating = true;
-        var hsv = color.ToHsv(hue.GetValue());
-        hue.SetValue(hsv.Hue);
-        saturation.SetValue(hsv.Saturation * 100);
-        brightness.SetValue(hsv.Brightness * 100);
-        Display(color, typing: true);
+        current = value;
+        Paint();
     }
 
     private void Pick(double x, double y)
@@ -174,39 +136,36 @@ internal sealed class ColorPicker
         Slide();
     }
 
-    private void Slide() => Display(RgbColor.FromHsv(hue.GetValue(), saturation.GetValue() / 100,
-        brightness.GetValue() / 100));
-
-    private void Display(RgbColor color, bool typing = false)
+    private void Slide()
     {
         updating = true;
-        bool changed = current != color;
-        current = color;
-        field.QueueDraw();
-        sample.QueueDraw();
-        sampleHex.SetText(current.Hex);
-        if (!typing) HexInput.SetText(current.Hex);
-        hint.Visible = false;
-        Accept.Sensitive = true;
+        var next = RgbColor.FromHsv(Hue.GetValue(), saturation.GetValue() / 100, brightness.GetValue() / 100);
+        if (current != next.Hex) Changed?.Invoke(next.Hex);
+        else Paint();
         updating = false;
-        if (changed) preview(current.Hex);
     }
 
-    private static void DrawSpectrum(DrawingArea _, Cairo.Context context, int width, int height)
+    private void Paint()
     {
-        using var rainbow = new Cairo.LinearGradient(0, 0, width, 0);
-        for (int i = 0; i <= 6; i++)
+        field.QueueDraw();
+        foreach (var (label, area, old) in chips)
         {
-            var rgb = RgbColor.FromHsv(i * 60, 1, 1);
-            rainbow.AddColorStopRgb(i / 6d, rgb.R / 255d, rgb.G / 255d, rgb.B / 255d);
+            label.SetText(old ? original : current);
+            area.QueueDraw();
         }
-        context.SetSource(rainbow);
-        context.Paint();
+        var hue = Hue.GetValue();
+        var light = RgbColor.FromHsv(hue, saturation.GetValue() / 100, 1);
+#pragma warning disable CS0618 // GTK 4.10
+        css.LoadFromData($$"""
+            #{{scope}} .saturation trough { background: linear-gradient(to right, white, {{RgbColor.FromHsv(hue, 1, 1).Hex}}); }
+            #{{scope}} .brightness trough { background: linear-gradient(to right, black, {{light.Hex}}); }
+            """, -1);
+#pragma warning restore CS0618
     }
 
     private void DrawField(DrawingArea _, Cairo.Context context, int width, int height)
     {
-        var rgb = RgbColor.FromHsv(hue.GetValue(), 1, 1);
+        var rgb = RgbColor.FromHsv(Hue.GetValue(), 1, 1);
         using var tint = new Cairo.LinearGradient(0, 0, width, 0);
         tint.AddColorStopRgb(0, 1, 1, 1);
         tint.AddColorStopRgb(1, rgb.R / 255d, rgb.G / 255d, rgb.B / 255d);

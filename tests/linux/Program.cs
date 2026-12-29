@@ -28,6 +28,7 @@ internal static class Program
                 try
                 {
                     CornerClickTests.Run();
+                    WindowSettingsTests.Run();
                     StorageTests.Run();
                     var input = Path.Combine(dir, "Collection é.json");
                     ThemeFile.Save(input, TestCollection.Create(), null);
@@ -135,7 +136,7 @@ internal static class Program
         Check(w.Session.Themes.Count == 0 && !w.Session.Dirty && !w.Preview.Widget.GetMapped() &&
             recent.StartupPath(null) == null, "Expected empty startup.");
         w.Shortcut(Gdk.Constants.KEY_n, Gdk.ModifierType.ControlMask);
-        Check(w.Tabs.Page == 1 && w.Choices.Count == 41 && w.Tabs.GetNPages() == 4, "Editor incomplete.");
+        Check(w.Tab == 1 && w.Cells.Count == 200 && w.RoleRows.Count == 40, "Editor incomplete.");
         w.Fields["name"].SetText("Fjord");
         w.Fields["s1"].SetText("#22");
         try { w.Apply(); throw new Exception("Accepted invalid hex."); }
@@ -150,7 +151,9 @@ internal static class Program
         w.Fields["sourceOrder"].SetText("42");
         w.Description.Buffer!.Text = "Morning light";
         w.Fields["scrimOpacity"].SetText("0.64");
-        w.Choices["appBackground"].Selected = 4;
+        w.SelectTab(2);
+        w.Cells[("appBackground", "s5")].Activate();
+        await WaitUntil(() => w.Cells[("appBackground", "s5")].Active, "Role assignment failed.");
         w.Shortcut(Gdk.Constants.KEY_Return, Gdk.ModifierType.ControlMask);
         var theme = w.Session.Themes[0]!;
         Check(w.Session.Dirty && theme["sourceOrder"]!.GetValue<int>() == 42 &&
@@ -169,35 +172,48 @@ internal static class Program
         w.CancelEdit();
         Check(!w.Session.Dirty && w.Session.Themes.Count == 1, "Cancelled edit changed session.");
         await Inspect(w.Window, captures, "collection");
-        w.Tabs.Page = 2;
+        w.SelectTab(2);
         await Inspect(w.Window, captures, "roles");
-        bool dark = CollectionSession.DesktopIsDark;
-        w.Appearance.Toggle.Activate();
-        await WaitUntil(() => dark != CollectionSession.DesktopIsDark, "Appearance toggle timed out.");
-        Check(dark != CollectionSession.DesktopIsDark && !w.Session.Dirty, "Appearance toggle failed.");
+        w.RoleSearch.SetText("App background");
+        w.RoleFilter.Selected = 5;
+        Check(w.RoleRows.Values.Count(row => row.Visible) == 1, "Role filters failed.");
+        w.RoleSearch.SetText("");
+        w.RoleFilter.Selected = 0;
+        w.ThemeSearch.SetText("xyz");
+        Check(!w.Themes.GetRowAtIndex(0)!.Visible && w.Selection().Length == 0, "Theme filter failed.");
+        w.ThemeSearch.SetText("");
         var settings = Gtk.Settings.GetDefault()!;
         string? originalTheme = settings.GtkThemeName;
         settings.GtkThemeName = "HighContrast";
-        Check(!w.Appearance.Toggle.Sensitive, "High contrast override allowed.");
+        Check(w.Appearance.Status.GetText() == "System contrast", "System contrast ignored.");
         settings.GtkThemeName = originalTheme;
-        Check(w.Appearance.Toggle.Sensitive && dark != CollectionSession.DesktopIsDark,
-            "Appearance choice lost when contrast ended.");
-        w.Tabs.Page = 1;
+        w.SelectTab(1);
         await Inspect(w.Window, captures, "details");
-        string? callback = null;
-        var picker = new ColorPicker(w.Window, "#C97C5D", hex => callback = hex);
-        var result = picker.ShowAsync();
-        picker.HexInput.SetText("bad");
-        Check(!picker.Accept.Sensitive, "Invalid picker input accepted.");
-        picker.HexInput.SetText("3366cc");
-        Check(picker.Accept.Sensitive && callback == "#3366CC", "No live picker update.");
-        await Inspect(picker.Window, captures, "picker");
-        picker.Accept.Activate();
-        Check(await result == "#3366CC", "Picker failed.");
-        var cancel = new ColorPicker(w.Window, "#123456", _ => { });
-        var cancelled = cancel.ShowAsync();
-        cancel.Window.Close();
-        Check(await cancelled == null, "Picker cancel failed.");
+        w.SelectTab(0);
+        w.Picker.Hue.SetValue(112);
+        var color = w.Fields["s3"].GetText();
+        Check(color != "#236BB5" && ThemeFields.IsHex(color), "No inline picker update.");
+        w.PopOut();
+        var preview = w.PreviewWindow!;
+        await Inspect(preview, captures, "detached");
+        await Inspect(w.Window, captures, "editor");
+        Check(w.Fields["name"].GetMapped() && w.Fields["disabled"].GetMapped() && w.Picker.Widget.GetMapped()
+            && w.RoleRows["inputText"].GetMapped(), "Detached editor hid tools.");
+        w.PopOut();
+        Check(w.PreviewWindow == preview, "Show preview created a duplicate.");
+        w.Fields["name"].SetText("Live updates");
+        Check(preview.Title!.StartsWith("Live updates"), "Detached preview did not update.");
+        foreach (var state in EditorLayout.States)
+        {
+            w.States[state].Active = true;
+            Check(w.SaveContrast.GetText().Contains(":1"), "Save contrast missing.");
+        }
+        preview.Close();
+        await WaitUntil(() => w.PreviewWindow == null && w.Preview.Widget.GetMapped(), "Close did not dock.");
+        Check(w.Fields["s3"].GetText() == color && w.Fields["name"].GetText() == "Live updates",
+            "Docking lost the current draft.");
+        w.CancelEdit();
+        Check(w.Fields["s3"].GetText() == "#236BB5" && !w.Session.Dirty, "Cancel lost the original color.");
         await w.RunAsync(() => w.ImportFiles([input], _ => throw new Exception("Unexpected conflicts.")));
         Check(w.Session.Themes.Count == 23 && w.Selection().SequenceEqual([1]), "Batch import failed.");
         var snapshot = w.Session.Document.DeepClone();
@@ -208,17 +224,30 @@ internal static class Program
         await pending;
         Check(w.Status.GetText() == "Cancelled", "Missing cancellation status.");
         w.Themes.SelectRow(w.Themes.GetRowAtIndex(0)!);
+        w.ThemeSearch.SetText("Fjord");
+        Check(w.Selection().SequenceEqual([0]), "Hidden selections survived the search.");
+        w.ThemeSearch.SetText("Test Theme 1");
+        Check(w.Selection().SequenceEqual([1]), "First visible search match was not selected.");
+        w.ThemeSearch.SetText("");
+        w.Themes.SelectRow(w.Themes.GetRowAtIndex(0)!);
         var output = Directory.CreateDirectory(Path.Combine(dir, "copies")).FullName;
         await w.RunAsync(() => w.ExportFiles(output, w.Selection()));
         Check(Directory.GetFiles(output).Length == 2 && w.Session.Path == save, "Selection export failed.");
         await Inspect(w.Window, captures, "multiple");
         Check(await w.CanLeave(() => Task.FromResult(2)), "Close and save failed.");
+        w.PopOut();
+        await Inspect(w.PreviewWindow!, null, "");
+        Check(!w.Preview.Widget.GetMapped(), "Multiple selection showed a stale preview.");
         w.Window.Close();
+        var savedLayout = recent.LoadWindows();
+        Check(savedLayout is { Detached: true, Main: not null, Preview: not null }, "Window settings missing.");
         var reopened = new MainWindow(app, RecentCollection.ForCurrentUser());
         reopened.Start(null);
         reopened.Window.Present();
         Check(JsonNode.DeepEquals(reopened.Session.Document, snapshot) && !reopened.Session.Dirty,
             "Restart lost unsaved changes.");
+        await WaitUntil(() => reopened.PreviewWindow?.GetMapped() == true, "Preview did not reopen.");
+        reopened.Dock();
         reopened.Window.SetDefaultSize(700, 490);
         await Inspect(reopened.Window, captures, "small");
         CheckCorner(reopened);
@@ -227,6 +256,7 @@ internal static class Program
         await WaitUntil(() => client.Pick(6, 6, Gtk.PickFlags.Default) != ((Gtk.Viewport)client.Child!).Child,
             "Expected scrolled toolbar content under the pointer.");
         reopened.Window.Close();
+        Check(!recent.LoadWindows().Detached, "Docked state was lost.");
         var missing = new MainWindow(app, RecentCollection.ForCurrentUser());
         missing.Start(Path.Combine(dir, "missing.json"));
         Check(missing.Status.GetText().Contains("Could not open") && recent.StartupPath(null) == save,

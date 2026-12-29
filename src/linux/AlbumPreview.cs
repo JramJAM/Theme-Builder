@@ -11,6 +11,16 @@ internal sealed class AlbumPreview
     private readonly CssProvider css = CssProvider.New();
     private readonly string scope = $"album-{Guid.NewGuid():N}";
     private ThemeDraft? draft;
+    private readonly Button save = Button.NewWithLabel("Save");
+    private readonly Box panel = Box.New(Orientation.Horizontal, 14);
+    private readonly Box fields = Box.New(Orientation.Vertical, 5);
+    private readonly Box actions = Box.New(Orientation.Horizontal, 8);
+    private readonly Box links = Box.New(Orientation.Vertical, 4);
+    private string state = "Normal";
+    internal event Action<string>? StateChanged;
+    private string ActualState => state == "Disabled" ? state :
+        state == "Pressed" || save.GetStateFlags().HasFlag(StateFlags.Active) ? "Pressed" :
+        save.GetStateFlags().HasFlag(StateFlags.Prelight) ? "Hover" : state;
     internal Widget Widget { get; }
 
     internal AlbumPreview()
@@ -27,7 +37,7 @@ internal sealed class AlbumPreview
         var navigation = Box.New(Orientation.Vertical, 0);
         navigation.AddCssClass("navigation");
         album.Append(navigation);
-        var links = Box.New(Orientation.Vertical, 4);
+        navigation.WidthRequest = 152;
         links.SetVexpand(true);
         links.SetValign(Align.Center);
         navigation.Append(links);
@@ -49,7 +59,6 @@ internal sealed class AlbumPreview
         synced.SetValign(Align.Center);
         heading.Append(synced);
 
-        var panel = Box.New(Orientation.Horizontal, 16);
         panel.AddCssClass("album-panel");
         panel.SetVexpand(true);
         content.Append(panel);
@@ -57,20 +66,42 @@ internal sealed class AlbumPreview
         cover.SetSizeRequest(80, 100);
         cover.SetDrawFunc(DrawCover);
         panel.Append(cover);
-        var fields = Box.New(Orientation.Vertical, 5);
         fields.SetValign(Align.Center);
         fields.SetHexpand(true);
         panel.Append(fields);
         fields.Append(Text("Album name", "field-caption"));
-        fields.Append(Text("Weekend away", "album-name"));
-        var actions = Box.New(Orientation.Horizontal, 8);
+        var input = Text("Weekend away", "album-name");
+        input.Hexpand = true;
+        fields.Append(input);
         actions.SetHalign(Align.End);
         actions.SetMarginTop(8);
         fields.Append(actions);
         actions.Append(Text("Cancel", "sample-cancel"));
-        var save = Button.NewWithLabel("Save");
+        save.OnStateFlagsChanged += (_, _) => StateChanged?.Invoke(ActualState);
         save.SetTooltipText("Sample only. Press and hold to preview the pressed colors.");
         actions.Append(save);
+    }
+
+    internal void Detach(bool full)
+    {
+        Widget.Vexpand = full;
+        Widget.HeightRequest = full ? 185 : 235;
+        panel.SetOrientation(full ? Orientation.Vertical : Orientation.Horizontal);
+        fields.SetOrientation(full ? Orientation.Horizontal : Orientation.Vertical);
+        fields.Spacing = full ? 10 : 5;
+        actions.MarginTop = full ? 0 : 8;
+        links.Valign = full ? Align.Start : Align.Center;
+        links.MarginTop = full ? 10 : 0;
+        cover.Vexpand = full;
+        if (full) Widget.AddCssClass("detached");
+        else Widget.RemoveCssClass("detached");
+    }
+
+    internal void SetState(string value)
+    {
+        state = value;
+        save.Sensitive = value != "Disabled";
+        if (draft != null) Update(draft);
     }
 
     private static Label Text(string text, string style)
@@ -88,6 +119,13 @@ internal sealed class AlbumPreview
         var hover = theme.UnderlineHover ? "underline" : "none";
         var outline = theme.OutlinePressed;
         var root = "#" + scope;
+        var (bg, fg) = EditorLayout.ButtonRoles(state);
+        var border = state switch
+        {
+            "Pressed" when outline => "2px solid currentColor",
+            "Disabled" when theme["disabled"] == "dashed-border" => "2px dashed currentColor",
+            _ => "2px solid transparent"
+        };
         var styles = $$"""
             {{root}} { background: {{Color("appBackground")}}; color: {{Color("primaryText")}};
                 border: 1px solid {{Color("decorativeBorder")}}; border-radius: 9px; }
@@ -108,12 +146,16 @@ internal sealed class AlbumPreview
                 border: 1px solid {{Color("inputBorder")}}; border-radius: 4px; padding: 6px 10px; }
             {{root}} .sample-cancel { background: {{Color("secondaryAction")}}; color: {{Color("onSecondaryAction")}};
                 border: 1px solid {{Color("controlBorder")}}; border-radius: 5px; padding: 6px 16px; }
-            {{root}} button { background: {{Color("primaryAction")}}; color: {{Color("onPrimaryAction")}};
-                border: 2px solid transparent; border-radius: 5px; padding: 5px 20px; font-weight: bold;
+            {{root}}.detached .album-panel { border: none; padding: 0; background: transparent; }
+            {{root}} button { background: {{Color(bg)}}; color: {{Color(fg)}}; opacity: 1;
+                border: {{border}}; border-radius: 5px; padding: 5px 20px; font-weight: bold;
                 min-height: 0; min-width: 0; box-shadow: none; text-shadow: none; transition: none; }
-            {{root}} button:hover { background: {{Color("primaryHover")}}; color: {{Color("onPrimaryHover")}}; }
-            {{root}} button:hover label { text-decoration-line: {{hover}}; }
-            {{root}} button:active { background: {{Color("primaryPressed")}}; color: {{Color("onPrimaryPressed")}};
+            {{root}} button label { text-decoration-line: {{(state == "Hover" ? hover : "none")}}; }
+            {{root}} button:focus-visible {{(state == "Focus" && theme["focus"] == "outline" ? ", " + root + " button" : "")}}
+                { outline: 2px solid {{Color("focusIndicator")}}; outline-offset: 2px; }
+            {{root}} button:hover:not(:disabled) { background: {{Color("primaryHover")}}; color: {{Color("onPrimaryHover")}}; }
+            {{root}} button:hover:not(:disabled) label { text-decoration-line: {{hover}}; }
+            {{root}} button:active:not(:disabled) {{(state == "Pressed" ? ", " + root + " button:hover" : "")}} { background: {{Color("primaryPressed")}}; color: {{Color("onPrimaryPressed")}};
                 border-color: {{(outline ? "currentColor" : "transparent")}}; }
             {{root}} button:active label { text-decoration-line: none; }
             """;
@@ -121,54 +163,110 @@ internal sealed class AlbumPreview
         css.LoadFromData(styles, -1);
 #pragma warning restore CS0618
         cover.QueueDraw();
+        StateChanged?.Invoke(ActualState);
     }
 
     private void DrawCover(DrawingArea area, Cairo.Context cr, int width, int height)
     {
-        void Fill(string role, double opacity = 1)
+        if (draft == null) return;
+        RgbColor Color(string key)
         {
-            if (draft?.RoleHex(role) is string hex)
-            {
-                var rgb = Convert.ToInt32(hex[1..], 16);
-                cr.SetSourceRgba((rgb >> 16) / 255d, (rgb >> 8 & 255) / 255d, (rgb & 255) / 255d, opacity);
-            }
-            else cr.SetSourceRgba(0, 0, 0, 0);
+            RgbColor.TryParse(ThemeFile.Swatches.Contains(key) ? draft.Color(key) : draft.RoleHex(key), out var color);
+            return color;
+        }
+        void Fill(string key, double opacity = 1)
+        {
+            var c = Color(key);
+            cr.SetSourceRgba(c.R / 255d, c.G / 255d, c.B / 255d, opacity);
             cr.Fill();
+        }
+        void Gradient(int top, int bottom, params (double Offset, string Key)[] stops)
+        {
+            using var gradient = new Cairo.LinearGradient(0, top, 0, bottom);
+            foreach (var (offset, key) in stops)
+            {
+                var c = Color(key);
+                gradient.AddColorStopRgb(offset, c.R / 255d, c.G / 255d, c.B / 255d);
+            }
+            cr.SetSource(gradient);
+            cr.Rectangle(0, top, 600, bottom - top);
+            cr.Fill();
+        }
+        void Ridge(string key, double opacity, params double[] points)
+        {
+            cr.MoveTo(points[0], points[1]);
+            for (var i = 2; i < points.Length; i += 2) cr.LineTo(points[i], points[i + 1]);
+            Fill(key, opacity);
+        }
+
+        // The same seeded landscape is redrawn in the current palette at any scale.
+        var random = new Random(1945);
+        double Next() => random.NextDouble();
+        void Pines(int x, int count, int step, int y, double scale)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                cr.Save();
+                cr.Translate(x + step * i, y + i * .48);
+                double size = scale * (.25 + Next() * .8) * (1 - .63 * i / count);
+                cr.Scale(size, size);
+                Ridge("s2", 1, 0,-75, 6,-55, 3,-56, 9,-41, 5,-42, 12,-26, 7,-27, 15,-11,
+                    9,-12, 17,0, -17,0, -10,-11, -16,-10, -7,-29, -11,-29, -5,-45, -8,-45, -3,-57, -5,-57);
+                cr.Restore();
+            }
         }
 
         cr.Save();
-        cr.Arc(width - 5, 5, 5, -Math.PI / 2, 0);
-        cr.Arc(width - 5, height - 5, 5, 0, Math.PI / 2);
-        cr.Arc(5, height - 5, 5, Math.PI / 2, Math.PI);
-        cr.Arc(5, 5, 5, Math.PI, 1.5 * Math.PI);
-        cr.Clip();
         cr.Rectangle(0, 0, width, height);
-        Fill("alternateSurface");
-        cr.Arc(width * .74, height * .28, Math.Min(width, height) * .17, 0, Math.Tau);
-        Fill("graphicAccent");
-
-        cr.Scale(width / 200d, height / 120d);
-        cr.MoveTo(0, 68);
-        cr.LineTo(40, 25);
-        cr.LineTo(66, 52);
-        cr.LineTo(85, 40);
-        cr.LineTo(129, 78);
-        cr.LineTo(180, 45);
-        cr.LineTo(200, 65);
-        Ridge(.25);
-        cr.MoveTo(0, 69);
-        cr.CurveTo(75, 113, 140, 20, 200, 53);
-        Ridge(.47);
-        cr.MoveTo(0, 72);
-        cr.CurveTo(65, 76, 120, 112, 200, 83);
-        Ridge(1);
-        cr.Restore();
-
-        void Ridge(double opacity)
+        cr.Clip();
+        cr.Scale(width / 600d, height / 300d);
+        Gradient(0, 211, (0, "alternateSurface"), (.63, "s4"), (1, "graphicAccent"));
+        for (int i = 0; i < 43; i++)
         {
-            cr.LineTo(200, 120);
-            cr.LineTo(0, 120);
-            Fill("primaryText", opacity);
+            cr.Arc(Next() * 600, Next() * 108, Next() * .95 + .4, 0, Math.Tau);
+            Fill("s1", .4 + Next() * .45);
         }
+        cr.Save();
+        cr.Translate(410, 94);
+        cr.Scale(600d / width, 300d / height);
+        cr.Arc(0, 0, Math.Min(width * .069, height * .17), 0, Math.Tau);
+        Fill("graphicAccent");
+        cr.Restore();
+        Ridge("s1", .37, 308,107, 345,104, 366,100, 387,102, 463,107);
+        Ridge("s1", .37, 38,83, 95,76, 123,79, 172,83);
+        Ridge("s4", 1, 0,156, 61,116, 128,158, 188,118, 231,144, 319,89, 356,126, 374,116, 408,141,
+            487,90, 509,101, 557,66, 600,83, 600,207, 0,207);
+        Ridge("s5", .54, 0,164, 80,136, 148,171, 211,118, 234,139, 312,100, 292,134, 315,127,
+            345,161, 407,145, 468,111, 487,90, 501,121, 543,101, 600,53, 600,207, 0,207);
+        Ridge("s5", 1, 0,178, 45,133, 73,141, 115,102, 137,119, 213,56, 238,81, 259,87,
+            292,120, 307,113, 387,170, 413,161, 458,191, 458,208, 0,208);
+        Ridge("primaryText", 1, 82,132, 115,102, 137,119, 213,56, 238,81, 259,87, 292,120, 253,96,
+            249,106, 234,97, 221,81, 214,100, 205,94, 190,116, 191,105, 159,127, 157,116, 134,131,
+            118,113, 111,125, 106,121);
+        Ridge("s4", .56, 213,56, 185,100, 157,116, 134,131, 163,98);
+        Ridge("s2", .58, 0,130, 92,160, 128,151, 198,176, 220,168, 307,200, 325,205, 0,205);
+        Ridge("s2", .58, 600,106, 562,99, 487,147, 464,142, 369,178, 332,196, 302,206, 600,206);
+        Gradient(203, 300, (0, "s4"), (1, "s5"));
+        Ridge("s5", .55, 0,203, 600,203, 547,218, 481,214, 388,241, 404,224, 358,219, 307,207,
+            272,226, 223,248, 180,229, 115,228, 0,274);
+        for (int i = 0; i < 65; i++)
+        {
+            cr.Rectangle(Next() * 600, 204 + Next() * 94, Next() * 52, Next() * 1.5);
+            Fill("s1", .3);
+        }
+        for (int i = 0; i < 24; i++)
+        {
+            cr.Rectangle(386 + Next() * 34, 205 + i * 3, Next() * 50, 2.3 - i * .07);
+            Fill("graphicAccent", .9);
+        }
+        Ridge("s2", 1, 0,171, 54,177, 99,193, 132,192, 186,203, 257,209, 0,215);
+        Ridge("s2", 1, 600,139, 558,151, 533,166, 507,170, 466,186, 409,191, 361,200, 310,204, 600,205);
+        Pines(0, 52, 4, 182, .9);
+        Pines(600, 58, -4, 172, 1.05);
+        Pines(0, 40, 4, 250, 1.13);
+        Pines(600, 36, -4, 254, 1.22);
+        Ridge("s2", 1, 0,214, 71,222, 153,254, 203,259, 277,288, 321,300, 0,300);
+        Ridge("s2", 1, 600,226, 534,240, 501,264, 454,271, 388,300, 600,300);
+        cr.Restore();
     }
 }

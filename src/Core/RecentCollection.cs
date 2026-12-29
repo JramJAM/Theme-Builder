@@ -6,7 +6,7 @@ using System.Text;
 
 namespace JAMThemeBuilder;
 
-internal sealed class RecentCollection(string settingsDirectory, string? legacySetting = null)
+internal sealed partial class RecentCollection(string settingsDirectory, string? legacySetting = null)
 {
     public string? Warning { get; private set; }
 
@@ -54,6 +54,12 @@ internal sealed class RecentCollection(string settingsDirectory, string? legacyS
     public string? StartupPath(string? argument) =>
         argument ?? Read(Setting) ?? (legacySetting == null ? null : Read(legacySetting));
 
+    private void CreateSettingsDirectory()
+    {
+        if (OperatingSystem.IsWindows()) Directory.CreateDirectory(settingsDirectory);
+        else Directory.CreateDirectory(settingsDirectory, FileAccessPolicy.PrivateFile | UnixFileMode.UserExecute);
+    }
+
     // A preference failure must never undo a successful Open or Save as.
     public void Remember(string path)
     {
@@ -73,8 +79,7 @@ internal sealed class RecentCollection(string settingsDirectory, string? legacyS
             string target = Setting;
             if (FileAccessPolicy.SamePath(target, path))
                 throw new IOException("The settings file cannot also be the collection.");
-            if (OperatingSystem.IsWindows()) Directory.CreateDirectory(settingsDirectory);
-            else Directory.CreateDirectory(settingsDirectory, FileAccessPolicy.PrivateFile | UnixFileMode.UserExecute);
+            CreateSettingsDirectory();
             string temp = Path.Combine(settingsDirectory, Path.GetRandomFileName());
             bool created = false;
             try

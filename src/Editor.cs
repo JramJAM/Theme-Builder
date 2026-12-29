@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 JramJAM
 // SPDX-License-Identifier: LicenseRef-MIT-Plus-Commons-Clause-1.0
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Automation;
@@ -14,38 +16,58 @@ public partial class MainWindow
     private ThemeDraft draft = null!;
     private TextBox nameField = null!;
     private readonly Dictionary<string, SolidColorBrush> colors = new();
+    private readonly Dictionary<string, string> originals = new();
+    private readonly Dictionary<string, Button> usage = new();
+    private readonly Dictionary<string, Border> chips = new();
+    internal readonly Dictionary<string, TextBox> Inputs = new();
+    private string selectedColor = "s3";
+    private bool sliding;
     private static SolidColorBrush BrushFor(string hex) => new((Color)ColorConverter.ConvertFromString(hex));
+    private static Visibility VisibleWhen(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
 
     private void Populate(JsonObject theme)
     {
         draft = new ThemeDraft(Session, theme);
-        Tabs.SelectedIndex = 0;
-        foreach (Panel panel in new Panel[] { Palette, Identity, DescriptionPanel, Metadata, Roles, Treatments })
-            panel.Children.Clear();
-        colors.Clear();
+        Palette.Children.Clear();
+        Identity.Children.Clear();
+        Treatments.Children.Clear();
+        Inputs.Clear();
         foreach (string key in ThemeFile.Swatches) AddSwatch(key);
-
         nameField = Field(Identity, "name");
         Field(Identity, "id");
-        var description = Field(DescriptionPanel, "description");
+        var description = Field(Identity, "description");
         description.TextWrapping = TextWrapping.Wrap;
-        description.MaxLines = 3;
         description.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
-        Choice(Metadata, "appearance");
-        Field(Metadata, "sourceOrder");
-        Field(Metadata, "collectionVersion");
-        foreach (string key in ThemeFile.Roles) Choice(Roles, key);
+        var appearance = new ComboBox
+        {
+            ItemsSource = new[] { "Light", "Dark" }, SelectedIndex = draft["appearance"] == "light" ? 0 : 1,
+            MinHeight = 25, Padding = new Thickness(6, 1, 6, 1), FontSize = 13,
+            VerticalContentAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        Labeled(Identity, "Theme appearance", appearance);
+        appearance.SelectionChanged += (_, _) =>
+        {
+            if (appearance.SelectedItem is string value) { draft["appearance"] = value.ToLowerInvariant(); Changed(); }
+        };
+        Field(Identity, "sourceOrder");
+        Field(Identity, "collectionVersion");
         foreach (string key in ThemeFields.TreatmentFields) Field(Treatments, key);
+        SelectColor("s3");
+        SelectTab(0);
+        ClearRoles(this, new RoutedEventArgs());
+        UpdateAssignments();
         UpdateSample();
     }
 
     private void UpdateSample()
     {
         ThemeName.Text = draft["name"];
+        ThemeName.ToolTip = ThemeName.Text;
         Summary.Text = draft["description"];
         Summary.ToolTip = Summary.Text;
         Appearance.Text = draft.Appearance;
         Preview.Update(draft);
+        UpdatePreviewWindow();
     }
 
     private void Changed()
@@ -57,82 +79,109 @@ public partial class MainWindow
 
     private static void Labeled(Panel parent, string label, Control input)
     {
-        var group = new StackPanel { Margin = new Thickness(6, 2, 6, 8) };
-        group.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 0, 0, 4) });
+        var group = new Grid { Margin = new Thickness(1, 1, 2, 1) };
+        group.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(.83, GridUnitType.Star),
+            MinWidth = parent.Name == "Identity" ? 108 : 88, MaxWidth = 120 });
+        group.ColumnDefinitions.Add(new ColumnDefinition());
+        var text = new TextBlock { Text = label, FontSize = 12, Margin = new Thickness(0, 0, 5, 0),
+            ToolTip = label, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+        text.SetResourceReference(ForegroundProperty, "TextFillColorSecondaryBrush");
+        group.Children.Add(text);
         AutomationProperties.SetName(input, label);
+        input.MaxHeight = label == "Description" ? 86 : 32;
+        input.VerticalAlignment = VerticalAlignment.Stretch;
+        Grid.SetColumn(input, 1);
         group.Children.Add(input);
         parent.Children.Add(group);
     }
 
     private TextBox Field(Panel parent, string key)
     {
-        var box = new TextBox { Text = draft[key], MinHeight = 32 };
-        Labeled(parent, ThemeFields.Words(key), box);
-        box.TextChanged += (_, _) => { draft[key] = box.Text; Changed(); };
-        return box;
-    }
-
-    private void Choice(Panel parent, string key)
-    {
-        var combo = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 32 };
-        foreach (var option in ThemeFields.Choices(key))
+        var box = Inputs[key] = new TextBox { Text = draft[key], FontSize = 13, MinHeight = 25,
+            VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(6, 1, 5, 1) };
+        Labeled(parent, key == "scrimOpacity" ? "Scrim opacity" : ThemeFields.Words(key), box);
+        if (key == "scrimOpacity") box.ToolTip = ThemeFields.Words(key);
+        if (key == "description") box.ToolTip = box.Text;
+        box.TextChanged += (_, _) =>
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal };
-            if (colors.TryGetValue(option, out var brush))
-                row.Children.Add(new Border { Width = 32, Height = 16, Background = brush,
-                    CornerRadius = new CornerRadius(3), Margin = new Thickness(0, 0, 10, 0) });
-            row.Children.Add(new TextBlock { Text = option });
-            var item = new ComboBoxItem { Content = row, Tag = option };
-            AutomationProperties.SetName(item, option);
-            combo.Items.Add(item);
-            if (option == draft[key]) combo.SelectedItem = item;
-        }
-        Labeled(parent, ThemeFields.Words(key), combo);
-        combo.SelectionChanged += (_, _) =>
-        {
-            if (combo.SelectedItem is ComboBoxItem item) { draft[key] = (string)item.Tag; Changed(); }
+            draft[key] = box.Text;
+            if (key == "description") box.ToolTip = box.Text;
+            Changed();
         };
+        return box;
     }
 
     private void AddSwatch(string key)
     {
-        var group = new StackPanel { Margin = new Thickness(5, 0, 5, 0) };
+        var group = new DockPanel { Margin = new Thickness(1, 0, 1, 0) };
         Palette.Children.Add(group);
-        var hex = draft[key];
+        string hex = originals[key] = draft[key];
         var brush = colors[key] = BrushFor(hex);
-        var sample = new Border { Height = 84, CornerRadius = new CornerRadius(5), Background = brush };
-        var button = new Button
+        var title = new DockPanel { Margin = new Thickness(4, 0, 2, 0) };
+        DockPanel.SetDock(title, Dock.Top);
+        group.Children.Add(title);
+        var roles = usage[key] = new Button { Padding = new Thickness(1, 0, 1, 0), Margin = new Thickness(0),
+            MinHeight = 19, FontSize = 11, Background = Brushes.Transparent, BorderThickness = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Right, ToolTip = $"Show roles assigned to {key}" };
+        DockPanel.SetDock(roles, Dock.Right);
+        title.Children.Add(roles);
+        title.Children.Add(new TextBlock { Text = key, FontWeight = FontWeights.SemiBold, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+        roles.Click += (_, _) =>
         {
-            HorizontalAlignment = HorizontalAlignment.Stretch, Content = sample, Padding = new Thickness(2), Margin = new Thickness(0),
-            HorizontalContentAlignment = HorizontalAlignment.Stretch, ToolTip = $"Choose color for {key}"
+            SelectTab(2);
+            FindRole.Clear();
+            RoleFilter.SelectedItem = RoleFilter.SelectedItem as string == key ? "All colors" : key;
         };
+        var box = Inputs[key] = new TextBox { Text = hex, FontFamily = new FontFamily("Consolas"), FontSize = 12,
+            VerticalContentAlignment = VerticalAlignment.Center, MinWidth = 0, Margin = new Thickness(3, 0, 3, 0),
+            Padding = new Thickness(4, 1, 1, 1), MinHeight = 25, ToolTip = "Enter #RRGGBB" };
+        AutomationProperties.SetName(box, $"{key} hex color");
+        DockPanel.SetDock(box, Dock.Bottom);
+        group.Children.Add(box);
+        var sample = chips[key] = new Border { CornerRadius = new CornerRadius(4), Background = brush };
+        var button = new Button { Style = (Style)FindResource("Chip"), Content = sample,
+            ToolTip = $"Choose color for {key}", HorizontalAlignment = HorizontalAlignment.Stretch };
         AutomationProperties.SetName(button, $"Choose color for {key}");
         group.Children.Add(button);
-        group.Children.Add(new TextBlock { Text = key, Margin = new Thickness(1, 5, 0, 4), FontWeight = FontWeights.SemiBold });
-        var box = new TextBox { Text = hex, FontFamily = new FontFamily("Consolas"), FontSize = 14,
-            Padding = new Thickness(6, 5, 4, 5), MinHeight = 32, ToolTip = "Enter #RRGGBB" };
-        AutomationProperties.SetName(box, $"{key} hex color");
-        group.Children.Add(box);
-
+        box.GotKeyboardFocus += (_, _) => SelectColor(key);
         box.TextChanged += (_, _) =>
         {
             draft[key] = box.Text;
             brush.Color = BrushFor(draft.Color(key)).Color;
+            if (!sliding) SelectColor(key);
+            else UpdateCompare();
+            UpdateCellContrast(key);
             Changed();
         };
         button.Click += (_, _) =>
         {
-            var old = draft.Color(key);
-            void PreviewColor(string value)
-            {
-                draft.PreviewColor(key, value);
-                brush.Color = BrushFor(value).Color;
-                UpdateSample();
-            }
-            var picker = new ColorPicker(old, PreviewColor) { Owner = this };
-            bool accepted = picker.ShowDialog() == true;
-            PreviewColor(old);
-            if (accepted) box.Text = picker.Hex;
+            if (!Detached && !pickerVisible) ToggleInline(this, new RoutedEventArgs());
+            SelectColor(key);
+            Picker.Hue.Focus();
         };
     }
+
+    private void SelectColor(string key)
+    {
+        selectedColor = key;
+        foreach (var (swatch, chip) in chips)
+        {
+            chip.BorderThickness = new Thickness(swatch == key ? 2 : 0);
+            chip.SetResourceReference(Border.BorderBrushProperty, "AccentTextFillColorPrimaryBrush");
+        }
+        Picker.SetColor(draft.Color(key));
+        UpdateCompare();
+    }
+
+    private void UpdateCompare()
+    {
+        SwatchTitle.Text = selectedColor + " color";
+        BeforeChip.Background = BrushFor(originals[selectedColor]);
+        AfterChip.Background = colors[selectedColor];
+        BeforeChip.ToolTip = BeforeValue.Text = originals[selectedColor];
+        AfterChip.ToolTip = AfterValue.Text = draft.Color(selectedColor);
+        ResetButton.IsEnabled = !string.Equals(originals[selectedColor], draft[selectedColor], StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void ResetColor(object sender, RoutedEventArgs e) => Inputs[selectedColor].Text = originals[selectedColor];
 }

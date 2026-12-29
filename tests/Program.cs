@@ -25,6 +25,8 @@ internal static class Program
     private static void Main(string[] args)
     {
         CornerClickTests.Run();
+        WindowSettingsTests.Run();
+        PlacementTests.Run();
         StorageTests.Run();
         Console.WriteLine("Storage tests passed");
         var dir = Directory.CreateTempSubdirectory("JAM Theme Builder é ");
@@ -43,6 +45,7 @@ internal static class Program
             ReopenTests.Run();
             Console.WriteLine("Reopen tests passed");
             TestWindow(input, args.FirstOrDefault());
+            TestWindows(input, args.FirstOrDefault(), args.ElementAtOrDefault(1));
             app.Shutdown();
             Console.WriteLine("Window tests passed");
         }
@@ -73,27 +76,7 @@ internal static class Program
 #pragma warning disable WPF0001
         var app = Application.Current;
         Check(app.ThemeMode == ThemeMode.System, "Did not start in Windows mode");
-        if (SystemParameters.HighContrast)
-        {
-            Check(!w.ModeButton.IsEnabled, "Contrast override allowed");
-            return;
-        }
-        bool startedDark = w.Moon.IsVisible;
-        void Toggle() => w.ModeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Toggle();
-        Capture(w, null, "");
-        Check(app.ThemeMode == (startedDark ? ThemeMode.Light : ThemeMode.Dark) &&
-            w.Sun.IsVisible == startedDark && w.Moon.IsVisible != startedDark, "Wrong current mode icon");
-        Check(AutomationProperties.GetName(w.ModeButton).StartsWith(startedDark ? "Light" : "Dark"),
-            "Toggle accessible name");
-        Toggle();
-        Capture(w, null, "");
-        var choice = app.ThemeMode;
-        Check(w.Moon.IsVisible == startedDark && w.Sun.IsVisible != startedDark, "Second toggle failed");
-        w.RespectContrast(true);
-        Check(!w.ModeButton.IsEnabled && app.ThemeMode == ThemeMode.System, "Windows contrast not prioritized");
-        w.RespectContrast(false);
-        Check(w.ModeButton.IsEnabled && app.ThemeMode == choice && !w.Session.Dirty, "Appearance changed session");
+        Check(w.SystemMode.Text.StartsWith("System ") && !w.Session.Dirty, "System appearance changed session");
 #pragma warning restore WPF0001
     }
 
@@ -154,17 +137,18 @@ internal static class Program
             "Import into an unsaved collection failed");
         w.Start(input);
         Check(w.Status.Text == "Saved   ·   Example.json", "Unexpected status on first load");
-        Check(w.Themes.Items.Count == 22 && w.Palette.Children.Count == 5 && w.Roles.Children.Count == 40, "Fields missing");
+        Check(w.Themes.Items.Count == 22 && w.Palette.Children.Count == 5 && w.Cells.Count == 200, "Fields missing");
         Capture(w, folder, "collection");
         TestAppearance(w);
         RunOnDispatcher(() => TestTransfers(w, input, folder));
         Console.WriteLine("Appearance and sidebar transfer tests passed");
-        Check(((Button)((StackPanel)w.Palette.Children[0]).Children[0]).ActualWidth > 80, "Swatch too small");
+        Capture(w, null, "");
+        Check(w.Inputs["s1"].ActualWidth > 80, "Swatch too small");
 #pragma warning disable WPF0001
         Application.Current.ThemeMode = ThemeMode.Light;
         for (int i = 0; i < 22; i++) w.Themes.SelectedIndex = i;
         w.Themes.SelectedIndex = 1;
-        w.Tabs.SelectedIndex = 2;
+        w.SelectTab(2);
         Capture(w, folder, "roles");
         Application.Current.ThemeMode = ThemeMode.Dark;
 #pragma warning restore WPF0001
@@ -177,16 +161,11 @@ internal static class Program
         w.CancelEdit(w, new RoutedEventArgs());
         Check(!w.Session.Dirty && w.Themes.Items.Count == 22, "Cancel leaked");
         w.Create(w, new RoutedEventArgs());
-        var name = (TextBox)((StackPanel)w.Identity.Children[0]).Children[1];
-        name.Text = "Sample";
-        var version = (TextBox)((StackPanel)w.Metadata.Children[2]).Children[1];
-        version.Text = "3.4.5";
-        var color = (TextBox)((StackPanel)w.Palette.Children[0]).Children[2];
-        color.Text = "#AACC00";
-        var role = (ComboBox)((StackPanel)w.Roles.Children[0]).Children[1];
-        role.SelectedIndex = 4;
-        var opacity = (TextBox)((StackPanel)w.Treatments.Children[5]).Children[1];
-        opacity.Text = "0.61";
+        w.Inputs["name"].Text = "Sample";
+        w.Inputs["collectionVersion"].Text = "3.4.5";
+        w.Inputs["s1"].Text = "#AACC00";
+        w.Cells[("appBackground","s5")].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        w.Inputs["scrimOpacity"].Text = "0.61";
         w.ApplyEdit(w, new RoutedEventArgs());
         var item = w.Session.Themes[22]!;
         Check(item["name"]!.ToString() == "Sample" && item["swatches"]!["s1"]!.ToString() == "#AACC00"
@@ -198,23 +177,20 @@ internal static class Program
         Check(w.Themes.Items.Count == 23, "UI reopen failed");
         Check(w.Session.Document["collectionVersion"]!.ToString() == "3.4.5"
             && w.Status.Text == "Saved   ·   Example.json", "Version editing or status changed");
-        string? callback = null;
-        var picker = new ColorPicker("#C97C5D", hex => callback = hex)
-        {
-            ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -8000
-        };
-        picker.Show();
-        picker.Hue.Value = 200;
-        Check(callback == picker.Hex, "No picker preview");
-        Capture(picker, folder, "picker");
-        picker.HexInput.Text = "bad";
-        Check(!picker.Accept.IsEnabled, "Invalid hex accepted");
-        picker.HexInput.Text = "3366cc";
-        Check(picker.Accept.IsEnabled && picker.Hex == "#3366CC", "Hex entry failed");
-        picker.Close();
+        w.Picker.Hue.Value = 200;
+        w.Picker.Saturation.Value = 77;
+        w.Picker.Brightness.Value = 64;
+        Check(w.Inputs["s3"].Text == w.Picker.Hex, "No picker preview");
+        Capture(w, folder, "picker");
+        string valid = w.Picker.Hex;
+        w.Inputs["s3"].Text = "#33";
+        Check(w.Picker.Hex == valid && w.Status.Text.Contains("six-digit"), "Invalid hex must preserve last color");
+        w.Inputs["s3"].Text = "#3366cc";
+        Check(w.Picker.Hex == "#3366cc", "Hex entry failed");
+        w.CancelEdit(w, new RoutedEventArgs());
         w.Width = 880;
         w.Height = 600;
-        w.Tabs.SelectedIndex = 1;
+        w.SelectTab(1);
         Capture(w, folder, "small");
         w.Width = 700;
         w.Height = 490;
@@ -223,13 +199,120 @@ internal static class Program
         Check(InCorner(w, 6, 6), "Corner is unavailable at small window sizes");
         w.Width = w.MinWidth;
         Capture(w, null, "");
-        var button = w.ModeButton.TranslatePoint(new Point(w.ModeButton.ActualWidth / 2,
-            w.ModeButton.ActualHeight / 2), w.CanvasScroll);
+        var button = w.SaveButton.TranslatePoint(new Point(w.SaveButton.ActualWidth / 2,
+            w.SaveButton.ActualHeight / 2), w.CanvasScroll);
         w.CanvasScroll.ScrollToHorizontalOffset(button.X - 6);
         w.CanvasScroll.ScrollToVerticalOffset(button.Y - 6);
         Capture(w, null, "scrolled");
         Check(InCorner(w, 6, 6), "Corner moved with the toolbar");
         w.Close();
+    }
+
+    private static void TestWindows(string input, string? folder, string? sample)
+    {
+        var recent = new RecentCollection(Path.Combine(Path.GetDirectoryName(input)!, "layout-tests"));
+        MainWindow Launch(string? argument)
+        {
+            var win = new MainWindow(recent) { ShowInTaskbar = false, ShowActivated = false,
+                WindowStartupLocation = WindowStartupLocation.Manual, Left = -8000, Top = 0 };
+            win.ShowCollection(argument);
+            return win;
+        }
+        var w = Launch(input);
+        w.FindTheme.Text = "test-theme-12";
+        Check(w.Themes.SelectedIndex == 11 && w.ThemeName.Text == "Test Theme 12", "Filter lost original index");
+        w.FindTheme.Text = "no matches";
+        Check(w.Themes.SelectedIndex == -1 && !w.ExportOne.IsEnabled, "Hidden selection");
+        w.FindTheme.Clear();
+        w.Themes.SelectedIndex = 0;
+        if (folder != null && sample != null)
+        {
+            w.Start(sample);
+            w.Themes.SelectedIndex = Math.Min(2, w.Themes.Items.Count - 1);
+        }
+        Capture(w, folder, "docked");
+        w.PopOut(w, new RoutedEventArgs());
+        var gallery = w.Floating!;
+        w.PopOut(w, new RoutedEventArgs());
+        Check(gallery == w.Floating && Window.GetWindow(w.Preview) == gallery, "Duplicate or misplaced preview");
+        foreach (var (width, height) in new[] { (1024, 700), (1920, 1080), (1280, 800) })
+        {
+            w.Width = width;
+            w.Height = height;
+            Capture(w, folder, "editor-" + width);
+            Check(w.Cells.Values.All(c => c.IsVisible && c.ActualWidth > 12 && c.ActualHeight > 12)
+                && w.Inputs.Values.All(t => t.IsVisible) && w.Picker.IsVisible, "Detached controls missing");
+            Check(w.CanvasScroll.ScrollableHeight == 0 && w.CanvasScroll.ScrollableWidth == 0 &&
+                w.RoleScroll.ScrollableHeight == 0, $"Scroll at {width}: {w.RoleScroll.ScrollableHeight}");
+        }
+        Capture(gallery, folder, "gallery");
+#pragma warning disable WPF0001
+        Application.Current.ThemeMode = ThemeMode.Light;
+        Capture(w, folder, "editor-light");
+        Capture(gallery, folder, "gallery-light");
+        if (!SystemParameters.HighContrast)
+        {
+            Check(w.SystemMode.Text == "System light" && ((SolidColorBrush)gallery.Background).Color.R > 128,
+                "Window surfaces did not follow appearance");
+            Check(new CollectionSession().Create(-1)["appearance"]!.ToString() == "light", "Starter palette ignored light appearance");
+        }
+        Application.Current.ThemeMode = ThemeMode.Dark;
+        Capture(w, null, "");
+        if (!SystemParameters.HighContrast)
+        {
+            Check(w.SystemMode.Text == "System dark" && ((SolidColorBrush)gallery.Background).Color.R < 128,
+                "Window surfaces did not follow dark appearance");
+            Check(new CollectionSession().Create(-1)["appearance"]!.ToString() == "dark", "Starter palette ignored dark appearance");
+        }
+        Application.Current.ThemeMode = ThemeMode.System;
+#pragma warning restore WPF0001
+        Check(!w.Session.Dirty && w.DraftActions.Visibility == Visibility.Collapsed, "System change edited collection");
+        w.Themes.SelectedItems.Add(w.Themes.Items[w.Themes.SelectedIndex == 0 ? 1 : 0]);
+        Capture(gallery, folder, "multi-preview");
+        Check(!gallery.Gallery.IsVisible && gallery.Empty.IsVisible,
+            $"Stale preview with {w.Themes.SelectedItems.Count} themes, gallery {gallery.Gallery.Visibility}, empty {gallery.Empty.Visibility}");
+        w.Themes.UnselectAll();
+        w.Themes.SelectedIndex = 0;
+        Capture(gallery, null, "");
+        Check(gallery.Gallery.IsVisible, "Preview missing after selection");
+        w.TogglePicker.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(w.Picker.IsVisible, "Full editor did not keep picker visible");
+        w.StateButtons["Pressed"].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        w.FindRole.Text = "primary action";
+        Check(w.RoleCount.Text.Contains("2 of 40"), "Role search");
+        w.FindRole.Clear();
+        w.Inputs["name"].Text = "Updated";
+        w.Inputs["s3"].Text = "#51C4BC";
+        w.Cells[("primaryAction", "s3")].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(gallery.Heading.Text.StartsWith("Updated") && w.StateButtons["Pressed"].IsChecked == true, "Preview not synchronized");
+        w.ResetButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(w.Inputs["s3"].Text != "#51C4BC", "Reset failed");
+        w.Inputs["s3"].Text = "#0";
+        gallery.Close();
+        Capture(w, null, "");
+        Check(w.Floating == null && w.Preview.IsVisible && w.Inputs["s3"].Text == "#0" && w.DraftActions.IsVisible,
+            "Window close lost draft");
+        w.PopOut(w, new RoutedEventArgs());
+        w.AskToSave = () => MessageBoxResult.Cancel;
+        w.Close();
+        Check(w.IsVisible && w.Floating!.IsVisible, "Cancelled close lost preview");
+        w.AskToSave = () => MessageBoxResult.No;
+        w.Close();
+        var saved = recent.LoadWindows();
+        Check(saved.Detached && saved.Main != null && saved.Preview != null, "Detached layout not saved");
+        var restored = Launch(null);
+        Check(restored.Floating is { IsVisible: true } && restored.Inputs["s3"].Text != "#0", "Restart did not restore layout");
+        restored.Floating!.Dock.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        restored.Close();
+        Check(!recent.LoadWindows().Detached && recent.LoadWindows().Preview != null, "Docking lost preview placement");
+        var docked = Launch(null);
+        Check(docked.Floating == null, "Docked preference ignored");
+        docked.FindTheme.Text = "no matches";
+        while (docked.Session.Themes.Count > 0) docked.Session.Remove(0);
+        docked.RefreshList(0);
+        Check(!docked.Workspace.IsVisible && docked.Empty.IsVisible, "Clearing the last filtered theme");
+        docked.AskToSave = () => MessageBoxResult.No;
+        docked.Close();
     }
 
     private static bool InCorner(MainWindow w, double x, double y)

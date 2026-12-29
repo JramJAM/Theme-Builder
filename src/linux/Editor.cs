@@ -9,153 +9,237 @@ namespace JAMThemeBuilder;
 internal sealed partial class MainWindow
 {
     private ThemeDraft draft = null!;
-    private readonly Label title = Text("", "title-1", true), summary = Text("", "dim-label", true);
-    private readonly Label appearanceLabel = Text("");
-    internal readonly Notebook Tabs = Notebook.New();
+    private readonly Label title = Text("", "title-2", true), summary = Text("", "dim-label", true);
+    private readonly Label appearanceLabel = Text("", "dim-label");
     internal readonly AlbumPreview Preview = new();
     internal readonly Dictionary<string, Entry> Fields = new();
-    internal readonly Dictionary<string, DropDown> Choices = new();
+    internal readonly DropDown AppearanceField = DropDown.NewFromStrings(ThemeFields.Choices("appearance"));
     internal readonly TextView Description = TextView.New();
-    private readonly Dictionary<string, DrawingArea> samples = new();
-    private bool loading;
+    private readonly Dictionary<string, ToggleButton> samples = new();
+    private readonly Dictionary<string, Button> usages = new();
+    private readonly Dictionary<string, string> originals = new();
+    private readonly Box tabs = Row(4), palette = Column(6), swatches = Row(6), paletteHead = Row();
+    private readonly Box properties = Row(10), details = Column(5), treatments = Column(5);
+    private readonly Box detailFields = Column(4), effectFields = Column(4);
+    private readonly List<ToggleButton> tabButtons = [];
+    private readonly ScrolledWindow description = ScrolledWindow.New();
+    private readonly Button togglePicker = Button.New();
+    private readonly Separator fieldDivider = Separator.New(Orientation.Vertical);
+    internal readonly ColorPicker Picker = new();
+    private readonly List<Label> fieldLabels = [];
+    private bool loading, pickerShown = true, narrow;
+    private string current = "s3";
+    internal int Tab { get; private set; }
 
     private void BuildEditor()
     {
         var heading = Row();
         var info = Column(3);
-        info.Append(title);
+        var identity = Row();
+        identity.Append(title);
+        identity.Append(appearanceLabel);
+        info.Append(identity);
         info.Append(summary);
         heading.Append(info);
         actions.Append(Command("Edit", Edit));
         actions.Append(Command("Remove", Remove));
         draftActions.Append(Command("Cancel", CancelEdit));
         draftActions.Append(Command("Apply", ApplyDraft, "Apply to the collection (Ctrl+Enter)", true));
+        heading.Append(previewTools);
         heading.Append(actions);
         heading.Append(draftActions);
         workspace.Append(heading);
-        var caption = Row();
-        caption.Append(Text("Live preview", "heading", true));
-        caption.Append(appearanceLabel);
-        workspace.Append(caption);
-        Preview.Widget.Vexpand = false;
-        workspace.Append(Preview.Widget);
-        Tabs.Vexpand = true;
-        Tabs.Scrollable = true;
-        Tabs.HeightRequest = 188;
-        workspace.Append(Tabs);
-        var palette = Column(14);
-        var swatches = Row(10);
-        swatches.Homogeneous = true;
-        foreach (var key in ThemeFile.Swatches)
-        {
-            var group = Column(6);
-            var button = Button.New();
-            button.TooltipText = $"Choose color for {key}";
-            button.Child = samples[key] = Chip(() => draft.Color(key), 78);
-            button.OnClicked += (_, _) => ChooseColor(key);
-            group.Append(button);
-            group.Append(Field(key));
-            Fields[key].AddCssClass("monospace");
-            Fields[key].TooltipText = $"{key} hex color (#RRGGBB)";
-            swatches.Append(group);
-        }
-        palette.Append(swatches);
-        palette.Append(Text("Choose a color or type its hex value to update every role using it."));
-        Page("Colors", palette);
+        BuildPreview();
 
-        var details = Form();
-        details.Attach(Field("name"), 0, 0, 3, 1);
-        details.Attach(Field("id"), 3, 0, 3, 1);
+        workspace.Append(tabs);
+        ToggleButton? first = null;
+        foreach (var (i, label) in new[] { "Colors", "Details", "Color roles  40", "Treatments" }.Index())
+        {
+            var tab = ToggleButton.NewWithLabel(label);
+            if (first == null) first = tab;
+            else tab.Group = first;
+            tab.OnToggled += (_, _) => { if (tab.Active) SelectTab(i); };
+            tabs.Append(tab);
+            tabButtons.Add(tab);
+        }
+        tabs.Append(Text("", null, true));
+        togglePicker.OnClicked += (_, _) => { pickerShown = !pickerShown; ArrangeEditor(); };
+        tabs.Append(togglePicker);
+        workspace.Append(Separator.New(Orientation.Horizontal));
+        workspace.Append(properties);
+        properties.Append(palette);
+        palette.Append(paletteHead);
+        paletteHead.Append(Text("Colors", "heading", true));
+        paletteHead.Append(Picker.Summary);
+        palette.Append(swatches);
+        swatches.Homogeneous = true;
+        BuildSwatches();
+        palette.Append(Picker.Widget);
+        Picker.Changed += color => Fields[current].SetText(color);
+        Picker.Reset += () => Fields[current].SetText(originals[current]);
+        properties.Append(fieldDivider);
+        properties.Append(details);
+        details.Append(Text("Details", "heading"));
+        details.Append(detailFields);
+        AddField(detailFields, "name");
+        AddField(detailFields, "id");
         Description.WrapMode = WrapMode.WordChar;
         Description.Buffer!.OnChanged += (_, _) => Change("description", Description.Buffer.Text ?? "");
-        var description = Scroll(Description);
+        description.Child = Description;
         description.HasFrame = true;
-        description.MinContentHeight = 48;
-        details.Attach(Labeled("Description", Description, description), 0, 1, 6, 1);
-        details.Attach(Choice("appearance"), 0, 2, 2, 1);
-        details.Attach(Field("sourceOrder"), 2, 2, 2, 1);
-        details.Attach(Field("collectionVersion"), 4, 2, 2, 1);
-        details.Attach(Text("Theme and collection use schema version 2.", "dim-label"), 0, 3, 6, 1);
-        Page("Details", details);
-
-        var roles = Form();
-        foreach (var (i, key) in ThemeFile.Roles.Index())
-            roles.Attach(Choice(key), i % 2, i / 2, 1, 1);
-        Page("Color roles", roles);
-        var treatments = Form();
-        foreach (var (i, key) in ThemeFields.TreatmentFields.Index())
-            treatments.Attach(Field(key), i % 3, i / 3, 1, 1);
-        Page("Treatments", treatments);
+        description.HscrollbarPolicy = PolicyType.Never;
+        description.MinContentHeight = 24;
+        AddField(detailFields, "description", description);
+        AppearanceField.OnNotify += (_, args) =>
+        {
+            var options = ThemeFields.Choices("appearance");
+            if (args.Pspec.GetName() == "selected" && AppearanceField.Selected < options.Length)
+                Change("appearance", options[AppearanceField.Selected]);
+        };
+        AddField(detailFields, "appearance", AppearanceField);
+        AddField(detailFields, "sourceOrder");
+        AddField(detailFields, "collectionVersion");
+        properties.Append(effectDivider);
+        properties.Append(treatments);
+        treatments.Append(Text("Treatments", "heading"));
+        treatments.Append(effectFields);
+        foreach (var key in ThemeFields.TreatmentFields) AddField(effectFields, key);
+        BuildRoles();
+        workspace.Append(contrast);
+        SelectTab(0);
+        Window.OnRealize += (_, _) => Window.GetSurface()!.OnLayout += (_, args) =>
+        {
+            if (narrow == (args.Width < 1160)) return;
+            narrow = args.Width < 1160;
+            ArrangeEditor();
+        };
     }
 
-    private static Grid Form()
+    private readonly Separator effectDivider = Separator.New(Orientation.Vertical);
+
+    private void BuildSwatches()
     {
-        var grid = Grid.New();
-        grid.ColumnHomogeneous = true;
-        grid.ColumnSpacing = 14;
-        grid.RowSpacing = 10;
-        return grid;
+        ToggleButton? first = null;
+        foreach (var key in ThemeFile.Swatches)
+        {
+            var group = Column(4);
+            var row = Row(2);
+            row.Append(Text(key, "heading"));
+            row.Append(Text("", null, true));
+            row.Spacing = 0;
+            var usage = usages[key] = Command("", () =>
+            {
+                RoleSearch.SetText("");
+                uint index = (uint)Array.IndexOf(ThemeFields.Choices("role"), key) + 1;
+                RoleFilter.Selected = RoleFilter.Selected == index && (PreviewWindow != null || Tab == 2) ? 0 : index;
+                if (PreviewWindow == null) SelectTab(2);
+                RoleSearch.GrabFocus();
+            }, $"Find roles assigned to {key}");
+            usage.AddCssClass("flat");
+            usage.AddCssClass("usage");
+            row.Append(usage);
+            group.Append(row);
+            var button = samples[key] = ToggleButton.New();
+            if (first == null) first = button;
+            else button.Group = first;
+            button.TooltipText = $"Choose color for {key}";
+            button.AddCssClass("swatch");
+            button.Child = Chip(() => draft.Color(key), 30);
+            button.Vexpand = true;
+            button.OnClicked += (_, _) => ChooseColor(key, true);
+            group.Append(button);
+            var entry = Field(key);
+            entry.AddCssClass("monospace");
+            entry.TooltipText = $"{key} hex color (#RRGGBB)";
+            var focus = EventControllerFocus.New();
+            focus.OnEnter += (_, _) => ChooseColor(key, false);
+            entry.AddController(focus);
+            group.Append(entry);
+            swatches.Append(group);
+        }
     }
 
-    private void Page(string label, Widget content)
+    internal void SelectTab(int page)
     {
-        content.Valign = Align.Start;
-        Tabs.AppendPage(Scroll(content.Inset(14)), Text(label));
+        Tab = page;
+        if (!tabButtons[page].Active) tabButtons[page].Active = true;
+        ArrangeEditor();
     }
 
-    private static Box Labeled(string label, Widget widget, Widget? container = null)
+    private void ArrangeEditor()
     {
-        var group = Column(4);
-        var caption = Text(label);
-        caption.MnemonicWidget = widget;
-        group.Append(caption);
-        group.Append(container ?? widget);
-        return group;
+        bool full = PreviewWindow != null;
+        tabs.Visible = dockedPreview.Visible = !full;
+        properties.Visible = full || Tab != 2;
+        palette.Visible = full || Tab == 0;
+        details.Visible = full || Tab == 1;
+        treatments.Visible = full || Tab == 3;
+        assignments.Visible = full || Tab == 2;
+        fieldDivider.Visible = effectDivider.Visible = paletteHead.Visible = previewTools.Visible = full;
+        togglePicker.Visible = Tab == 0;
+        togglePicker.Label = pickerShown ? "Hide picker" : "Show picker";
+        Picker.Widget.Visible = full || pickerShown;
+        Picker.Comparison.Visible = !full;
+        description.HeightRequest = full ? 26 : 78;
+        summary.Visible = !full;
+        workspace.Spacing = full ? 6 : 8;
+        sidebar.WidthRequest = narrow ? 164 : full ? 200 : 220;
+        properties.Spacing = narrow ? 5 : 10;
+        foreach (var label in fieldLabels) label.WidthRequest = full && narrow ? 88 : 118;
+        foreach (var cell in Cells.Values) cell.WidthRequest = narrow ? 19 : 27;
+        foreach (var label in roleLabels) label.WidthRequest = narrow ? 19 : 27;
+        if (narrow) Window.AddCssClass("narrow");
+        else Window.RemoveCssClass("narrow");
+        swatches.HeightRequest = full ? 88 : 110;
+        properties.Vexpand = !full;
+        detailFields.Spacing = effectFields.Spacing = full ? 4 : 8;
+        if (full) properties.AddCssClass("compact");
+        else properties.RemoveCssClass("compact");
+        SyncPreview();
     }
 
-    private Box Field(string key)
+    private void AddField(Box box, string key, Widget? control = null)
+    {
+        var row = Row(4);
+        var label = Text(key switch
+        {
+            "appearance" => "Theme appearance",
+            "scrimOpacity" => "Scrim opacity",
+            _ => ThemeFields.Words(key)
+        });
+        fieldLabels.Add(label);
+        control ??= Field(key);
+        control.Hexpand = true;
+        label.MnemonicWidget = key == "description" ? Description : control;
+        control.TooltipText = ThemeFields.Words(key);
+        row.Append(label);
+        row.Append(control);
+        box.Append(row);
+    }
+
+    private Entry Field(string key)
     {
         var entry = Fields[key] = Entry.New();
-        entry.SetWidthChars(8);
+        entry.SetWidthChars(7);
+        entry.SetMaxWidthChars(9);
         entry.Hexpand = true;
         entry.OnChanged += (_, _) => Change(key, entry.GetText());
-        return Labeled(ThemeFields.Words(key), entry);
-    }
-
-    private Box Choice(string key)
-    {
-        var options = ThemeFields.Choices(key);
-        var choice = Choices[key] = DropDown.NewFromStrings(options);
-        if (key != "appearance")
-        {
-            var factory = SignalListItemFactory.New();
-            factory.OnBind += (_, args) =>
-            {
-                var item = (ListItem)args.Object;
-                var value = options[item.GetPosition()];
-                var row = Row(10);
-                var chip = Chip(() => draft.Color(value), 16);
-                chip.Hexpand = false;
-                chip.WidthRequest = 32;
-                row.Append(chip);
-                row.Append(Text(value));
-                item.Child = row;
-            };
-            choice.Factory = factory;
-        }
-        choice.OnNotify += (_, args) =>
-        {
-            if (args.Pspec.GetName() == "selected" && choice.Selected < options.Length)
-                Change(key, options[choice.Selected]);
-        };
-        return Labeled(ThemeFields.Words(key), choice);
+        return entry;
     }
 
     private void Change(string key, string value)
     {
-        if (loading || draft == null) return;
+        if (loading || draft == null || draft[key] == value) return;
         draft[key] = value;
-        if (samples.TryGetValue(key, out var sample)) sample.QueueDraw();
+        if (samples.TryGetValue(key, out var sample))
+        {
+            sample.QueueDraw();
+            if (ThemeFields.IsHex(value)) Fields[key].RemoveCssClass("error");
+            else Fields[key].AddCssClass("error");
+            if (current == key) ChooseColor(key, false);
+            RefreshCells(key);
+        }
+        if (ThemeFile.Roles.Contains(key)) RefreshRoles();
         editing = true;
         UpdateSample();
         Announce(draft.ColorWarning);
@@ -165,38 +249,46 @@ internal sealed partial class MainWindow
     {
         loading = true;
         draft = new ThemeDraft(Session, theme);
-        foreach (var (key, field) in Fields) field.SetText(draft[key]);
-        foreach (var sample in samples.Values) sample.QueueDraw();
+        foreach (var (key, field) in Fields)
+        {
+            field.SetText(draft[key]);
+            field.RemoveCssClass("error");
+        }
+        foreach (var (key, sample) in samples)
+        {
+            originals[key] = draft.Color(key);
+            sample.QueueDraw();
+        }
         Description.Buffer!.Text = draft["description"];
-        foreach (var (key, choice) in Choices)
-            choice.Selected = (uint)Array.IndexOf(ThemeFields.Choices(key), draft[key]);
-        Tabs.Page = 0;
+        AppearanceField.Selected = (uint)Array.IndexOf(ThemeFields.Choices("appearance"), draft["appearance"]);
+        ChooseColor(current, false);
+        RefreshCells(null);
+        RefreshRoles();
+        SelectTab(0);
         loading = false;
         UpdateSample();
     }
 
-    private async void ChooseColor(string key)
+    private void ChooseColor(string key, bool reveal)
     {
-        var old = draft.Color(key);
-        var original = Fields[key].GetText();
-        void PreviewColor(string value)
+        current = key;
+        samples[key].Active = true;
+        Picker.SetColor(key, originals[key], draft.Color(key));
+        if (reveal)
         {
-            draft.PreviewColor(key, value);
-            samples[key].QueueDraw();
-            UpdateSample();
+            pickerShown = true;
+            ArrangeEditor();
         }
-        var picker = new ColorPicker(Window, old, PreviewColor);
-        string? accepted = await picker.ShowAsync();
-        PreviewColor(old);
-        if (accepted != null && accepted != original) Fields[key].SetText(accepted);
     }
 
     private void UpdateSample()
     {
         title.SetText(draft["name"]);
+        title.TooltipText = draft["name"];
         summary.SetText(draft["description"].ReplaceLineEndings(" "));
-        summary.TooltipText = draft["description"];
+        description.TooltipText = summary.TooltipText = draft["description"];
         appearanceLabel.SetText(draft.Appearance);
         Preview.Update(draft);
+        SyncPreview();
     }
 }
