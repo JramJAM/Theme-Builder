@@ -76,11 +76,14 @@ internal sealed partial class MainWindow
             stateButtons.Append(toggle);
         }
         States["Normal"].Active = true;
-        var placement = Row(0);
-        placement.Append(popOut = Command("Pop out", PopOut, "Show all controls and open a separate live preview"));
-        placement.Append(dock = Command("Dock preview", Dock));
+        // Keep the action next to the states as one unit. GTK 4.14 can place
+        // the last child of a nested FlowBox outside its allocated width.
+        var commands = Row(10);
+        commands.Append(stateButtons);
+        commands.Append(popOut = Command("Pop out", PopOut, "Show all controls and open a separate live preview"));
+        commands.Append(dock = Command("Dock preview", Dock));
         dock.Visible = false;
-        previewPanel.Append(WrapHeader(info, WrapHeader(stateButtons, placement)));
+        previewPanel.Append(WrapHeader(info, commands));
         previewSample.Child = Preview.Widget;
         previewSample.VscrollbarPolicy = PolicyType.Never;
         previewSample.Vexpand = true;
@@ -136,7 +139,10 @@ internal sealed partial class MainWindow
         dock.Visible = true;
         Preview.Detach(true);
         detachedLayout.Append(previewPanel);
-        preview.Child = Scroll(detachedLayout);
+        var client = Scroll(detachedLayout);
+        // Respect the minimum width of a single group at the current text size.
+        client.HscrollbarPolicy = PolicyType.Never;
+        preview.Child = client;
         ArrangeEditor();
         preview.Present();
     }
