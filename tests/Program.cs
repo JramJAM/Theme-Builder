@@ -58,11 +58,25 @@ internal static partial class Program
         Check(!Directory.Exists(dir.FullName), "Temporary directory remains");
     }
 
+    private static bool Fading(Window window) =>
+        window.Content is Grid root && root.Children.OfType<AppearanceFade>().Any();
+
+    private static void WaitForFade(Window window)
+    {
+        if (!Fading(window)) return;
+        RunOnDispatcher(async () =>
+        {
+            for (int i = 0; i < 100 && Fading(window); i++) await Task.Delay(20);
+        });
+        Check(!Fading(window), "The previous theme stayed over the live window.");
+    }
+
     private static void Capture(Window window, string? folder, string name, bool pump = true)
     {
         window.UpdateLayout();
         if (pump) window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
         if (folder == null) return;
+        WaitForFade(window);
         var root = (FrameworkElement)window.Content;
         var image = new RenderTargetBitmap((int)(root.ActualWidth + root.Margin.Left + root.Margin.Right),
             (int)(root.ActualHeight + root.Margin.Top + root.Margin.Bottom), 96, 96, PixelFormats.Pbgra32);
@@ -90,12 +104,14 @@ internal static partial class Program
             var preview = ((SolidColorBrush)w.Preview.Background).Color;
             var icon = (string)w.AppearanceButton.Content;
             w.AppearanceButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(Fading(w) == SystemParameters.ClientAreaAnimation, "Toolbar ignored the animation preference.");
             Capture(w, null, "");
             Check((string)w.AppearanceButton.Content != icon && app.ThemeMode != ThemeMode.System &&
                 preview == ((SolidColorBrush)w.Preview.Background).Color && !w.Session.Dirty,
                 "Appearance did not switch independently of the preview");
             w.ChangeAppearance(reset: true);
             Capture(w, null, "");
+            WaitForFade(w);
             Check((string)w.AppearanceButton.Content == icon && app.ThemeMode == ThemeMode.System, "System reset failed");
         }
 #pragma warning restore WPF0001

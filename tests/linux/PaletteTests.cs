@@ -56,7 +56,15 @@ internal static partial class Program
             defaults[0].Active && defaults[0].GrabFocus(), "Preview changed selection, saved preference or focus.");
         Check(picker.Key(Gdk.Constants.KEY_End) && library.Selected is { Name: "Sky", Dark: true } && sky.Active &&
             picker.Status.GetText().Contains("Sky (Dark)"), "Default navigation failed.");
+        Check(w.Appearance.IsFading == Gtk.Settings.GetDefault()!.GtkEnableAnimations,
+            "Picker ignored the animation preference.");
+        await WaitUntil(() => !w.Appearance.IsFading && Foreground(w.Window) == "#E0EBF5" &&
+            Foreground(picker.Window) == "#E0EBF5" && Foreground(preview) == "#E0EBF5",
+            "The editor, picker and detached preview did not finish the fade.");
+        Check(Foreground(w.Preview.Widget) == album, "Appearance changed the authored preview.");
         var applied = recent.PaletteId;
+        library.Select(applied!);
+        Check(!w.Appearance.IsFading, "Reselecting the active theme restarted the fade.");
         Check(applied != null && variant.Activate(), "Cannot preview the other version of the active theme.");
         await WaitUntil(() => !sky.Active && sky.TooltipText!.StartsWith("Sky (Light)"), "Active indicator did not clear.");
         Check(library.Selected?.Id == applied && recent.PaletteId == applied && picker.Status.GetText().Contains("Sky (Dark)"),

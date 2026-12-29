@@ -41,6 +41,7 @@ internal static class PaletteSample
     internal static Widget Create(AppPalette theme)
     {
         var sample = DrawingArea.New();
+        sample.AddCssClass("palette-sample");
         sample.ContentHeight = 116 + 24;
         sample.Hexpand = true;
         sample.SetDrawFunc((_, cr, width, height) => Draw(cr, width, height, theme));

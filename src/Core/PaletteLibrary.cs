@@ -11,6 +11,11 @@ using System.Threading.Tasks;
 
 namespace JAMThemeBuilder;
 
+internal static class AppearanceTransition
+{
+    internal const int DurationMs = 200;
+}
+
 // A read-only view over a validated local copy, never an editable theme draft.
 internal sealed class AppPalette(JsonObject theme)
 {
@@ -84,6 +89,9 @@ internal sealed class PaletteLibrary
         AppAppearance.Dark => "Dark mode",
         _ => "System Default"
     };
+    // Capture the current display before Changed restyles any windows.
+    // Library-only changes (such as imports) should not start a transition.
+    internal event Action? AppearanceChanging;
     internal event Action? Changed;
 
     internal PaletteLibrary(RecentCollection recent)
@@ -199,12 +207,14 @@ internal sealed class PaletteLibrary
         if (Find(id) is AppPalette palette) Choose(palette, AppAppearance.System);
     }
 
-    private void Choose(AppPalette? selected, AppAppearance mode)
+    private void Choose(AppPalette? selected, AppAppearance mode, bool replaced = false)
     {
+        bool changed = replaced || Selected != selected || Mode != mode;
         Selected = selected;
         Mode = mode;
         bool saved = selected == null ? recent.SaveAppearance(mode) : recent.SavePalette(selected.Id);
         preferenceWarning = saved ? null : "Could not remember the appearance. It applies only to this session.";
+        if (changed) AppearanceChanging?.Invoke();
         Changed?.Invoke();
     }
 
@@ -238,7 +248,7 @@ internal sealed class PaletteLibrary
         foreach (var theme in copy.Themes)
             ThemeLinks.ClearReferences(next["themes"]!.AsArray(), theme!["id"]!.ToString(), theme["pairedThemeId"]?.ToString());
         Save(next);
-        Select(copy.Themes[0]!["id"]!.ToString());
+        Choose(Find(copy.Themes[0]!["id"]!.ToString()), AppAppearance.System, replaced: true);
     }
 
     private string Add(JsonArray incoming)
@@ -269,7 +279,7 @@ internal sealed class PaletteLibrary
         next["themes"]!.AsArray().RemoveAt(Themes.TakeWhile(x => x != match).Count());
         try { Save(next); }
         catch (Exception ex) when (FileError(ex)) { return $"Could not remove theme. {ex.Message}"; }
-        if (active) Switch(AppAppearance.System);
+        if (active) Choose(null, AppAppearance.System, replaced: true);
         else Changed?.Invoke();
         return active ? "Theme removed. System Default selected." : "Theme removed.";
     }

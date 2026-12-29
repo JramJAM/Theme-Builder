@@ -29,6 +29,7 @@ public partial class MainWindow
     private void WatchAppearance()
     {
         Palettes = new PaletteLibrary(recent);
+        Palettes.AppearanceChanging += AppearanceFade.Start;
         Palettes.Changed += PaletteChanged;
         SystemParameters.StaticPropertyChanged += SystemAppearanceChanged;
         Closed += (_, _) =>
@@ -60,7 +61,9 @@ public partial class MainWindow
     private void SystemAppearanceChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName == nameof(SystemParameters.HighContrast))
-            Dispatcher.InvokeAsync(ApplyAppearance);
+            Dispatcher.InvokeAsync(() => { AppearanceFade.Stop(); ApplyAppearance(); });
+        else if (args.PropertyName == nameof(SystemParameters.ClientAreaAnimation))
+            Dispatcher.InvokeAsync(AppearanceFade.Stop);
     }
 
     private void ApplyAppearance()
@@ -71,12 +74,13 @@ public partial class MainWindow
         var mode = SystemParameters.HighContrast ? AppAppearance.System : palette == null
             ? Palettes.Mode : palette.Dark ? AppAppearance.Dark : AppAppearance.Light;
 #pragma warning disable WPF0001
-        Application.Current.ThemeMode = mode switch
+        var nextMode = mode switch
         {
             AppAppearance.Light => ThemeMode.Light,
             AppAppearance.Dark => ThemeMode.Dark,
             _ => ThemeMode.System
         };
+        if (Application.Current.ThemeMode != nextMode) Application.Current.ThemeMode = nextMode;
 #pragma warning restore WPF0001
         if (colorsInUse?.Theme != palette)
         {

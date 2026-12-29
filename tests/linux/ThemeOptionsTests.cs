@@ -18,13 +18,16 @@ internal static partial class Program
             w.DraftOptions.GetPopover()!.Autohide = false;
         }
         var bytes = File.ReadAllBytes(w.Session.Path!);
-        async Task Apply(Gtk.Popover menu)
+        async Task Apply(Gtk.Popover menu, bool checkFade = false)
         {
             await WaitUntil(() => menu.GetMapped(), "Theme options did not open.");
             var labels = VisibleChildren(menu).OfType<Gtk.Label>().Select(l => l.GetText()).ToArray();
             Check(labels.Contains("Apply to Theme Builder") && labels.Contains("Export theme…"),
                 "Missing theme commands.");
             Check(menu.ActivateAction("theme.apply", null), "Apply command unavailable.");
+            if (checkFade)
+                Check(w.Appearance.IsFading == Gtk.Settings.GetDefault()!.GtkEnableAnimations,
+                    "Reapplying the edited draft ignored the animation preference.");
             menu.Popdown();
             await WaitUntil(() => !menu.GetMapped(), "Theme options did not close.");
         }
@@ -55,8 +58,9 @@ internal static partial class Program
             library.Selected.Swatch("s1") == "#123456" && w.SaveContrast.GetText() == contrast &&
             w.Window.Title!.StartsWith('*'), "Apply changed or ignored the current draft.");
         w.Fields["s1"].SetText("#223344");
+        await WaitUntil(() => !w.Appearance.IsFading, "Previous draft fade did not finish.");
         w.DraftOptions.Popup();
-        await Apply(w.DraftOptions.GetPopover()!);
+        await Apply(w.DraftOptions.GetPopover()!, checkFade: true);
         Check(library.Selected?.Swatch("s1") == "#223344" && library.Themes.Count == count,
             "Reapplying a draft duplicated its ID or left old colors.");
         var path = Path.Combine(dir, "draft-copy.json");

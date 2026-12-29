@@ -92,12 +92,23 @@ internal static partial class Program
                 AutomationProperties.GetName(sky.Toggle).Contains("Dark"), "Missing preview target");
             sky.Toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Capture(picker, null, "");
-            Check(sky.Preview.Current.Dark && w.Palettes.Selected == null && profile.PaletteId == null &&
+            Check(!Fading(picker) && !Fading(w) && sky.Preview.Current.Dark && w.Palettes.Selected == null && profile.PaletteId == null &&
                 cards[0].IsChecked == true && cards[^1].IsChecked == false &&
                 AutomationProperties.GetName(sky.Toggle).Contains("Light"), "Preview applied or failed to update");
             KeyPress(cards[0], Key.End);
             Check(w.Palettes.Selected is { Name: "Sky", Dark: true } && cards[^1].IsChecked == true, "Last default inaccessible");
+            bool animate = SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
+            Check(Fading(picker) == animate && Fading(w) == animate && Fading(w.Floating!) == animate,
+                "Picker did not switch all open windows together.");
+            // The scroll viewer may still be bringing the last card into view.
+            Check(Hit(picker.Done) == picker.Done, "The fade blocked picker controls.");
+            WaitForFade(picker);
+            WaitForFade(w);
+            WaitForFade(w.Floating!);
+            w.Palettes.Select(w.Palettes.Selected!.Id);
+            Check(!Fading(picker) && !Fading(w), "Reselecting the current card started another fade.");
             Capture(picker, captures, "palette-sky");
+            Check(Hit(sky.Toggle) == sky.Toggle, "The selected preview was not scrolled into view.");
             sky.Toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(!sky.Preview.Current.Dark && sky.Option.IsChecked == false && w.Palettes.Selected is { Dark: true } &&
                 profile.PaletteId == w.Palettes.Selected.Id && picker.Selection.Text.Contains("Sky (Dark)"),

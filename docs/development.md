@@ -50,6 +50,8 @@ Opening or importing a legacy file leaves its bytes untouched. Saving over it re
 
 The editor starts in System Default. The toolbar sun indicates light mode and the moon indicates dark mode. Left-click to switch between linked variants, such as the light and dark versions of Sky. With no active pair, left-click switches to the opposite manual mode. Right-click or Shift-click to return to System Default and follow the desktop again. High contrast takes precedence. The choice lives in `appearance.dat` in the same private profile directory as the window layout. Never package it. Switching the editor appearance leaves the open theme, its preview colors and the desktop preferences unchanged.
 
+The toolbar, Color themes picker and **Apply to Theme Builder** use the same 200 ms fade when changing the app appearance. Returning to System Default also fades. High contrast and disabled desktop animations skip the effect. Previewing a card or editing a swatch leaves the app appearance alone. For screenshots, let the transition finish before capturing the window.
+
 ### Using Theme Builder files in an app selector
 
 Both packages include [Default Themes.json](../assets/Default%20Themes.json) under `app/assets/`. The collection pairs light and dark variants of Strawberry, Apple, Orange, Pineapple, Chocolate, Vanilla, Grape and Sky. Both variants share one name. Use `appearance` for the mode and `id` for identity. Where a name covers both modes, the sidebar shows sun and moon icons and individual exports use distinct filenames such as `Sky Light.json` and `Sky Dark.json`. For README captures, use an isolated profile and select a dark variant in Color themes.

@@ -33,7 +33,8 @@ internal sealed partial class CollectionSession
 internal sealed class Appearance : IDisposable
 {
     private readonly Gtk.Settings settings = Gtk.Settings.GetDefault()!;
-    private Gtk.CssProvider? fallback, custom;
+    private Gtk.CssProvider? fallback, custom, fade;
+    private long fadeStart;
     private readonly Gio.Settings? desktop;
     internal readonly PaletteLibrary Library;
     internal string? Warning => Library.Warning;
@@ -42,13 +43,16 @@ internal sealed class Appearance : IDisposable
     internal AppAppearance Choice => Library.Mode;
     internal bool Dark { get; private set; }
     internal bool HighContrast { get; private set; }
+    internal bool IsFading => fade != null;
 
     internal Appearance(RecentCollection recent, Action announce)
     {
         Library = new PaletteLibrary(recent);
+        Library.AppearanceChanging += BeginFade;
         Library.Changed += () => { Update(); announce(); };
         Toggle.Valign = Gtk.Align.Center;
         Toggle.OnMap += (_, _) => Update();
+        Toggle.OnUnmap += (_, _) => EndFade();
         Toggle.OnClicked += (_, _) =>
         {
             var modifiers = Toggle.GetDisplay().GetDefaultSeat()?.GetKeyboard()?.GetModifierState() ?? 0;
@@ -82,16 +86,46 @@ internal sealed class Appearance : IDisposable
 
     private void SettingsChanged(GObject.Object sender, GObject.Object.NotifySignalArgs args)
     {
+        if (args.Pspec.GetName() == "gtk-enable-animations" && !settings.GtkEnableAnimations) EndFade();
         if (args.Pspec.GetName() is "gtk-theme-name" or "gtk-interface-color-scheme"
             or "gtk-interface-contrast") Update();
     }
 
+    private void BeginFade()
+    {
+        if (HighContrast || !settings.GtkEnableAnimations || !Toggle.GetMapped()) return;
+        // GTK retargets a running CSS transition from its displayed colors.
+        // Keep the temporary rules until the last change has had a full fade.
+        fadeStart = 0;
+        if (fade != null) return;
+        var provider = fade = PaletteStyle.CreateFade();
+        Gtk.StyleContext.AddProviderForDisplay(Toggle.GetDisplay(), provider, 599);
+        Toggle.AddTickCallback((_, clock) =>
+        {
+            if (!ReferenceEquals(fade, provider)) return false;
+            long now = clock.GetFrameTime();
+            if (fadeStart == 0) fadeStart = now;
+            if (now - fadeStart < AppearanceTransition.DurationMs * 1000L) return true;
+            EndFade();
+            return false;
+        });
+    }
+
+    private void EndFade()
+    {
+        if (fade == null) return;
+        Gtk.StyleContext.RemoveProviderForDisplay(Toggle.GetDisplay(), fade);
+        fade.Dispose();
+        fade = null;
+    }
+
     private void Update()
     {
-        ClearProviders();
         bool modern = Gtk.Functions.GetMinorVersion() >= 22;
         HighContrast = settings.GtkThemeName?.Contains("HighContrast", StringComparison.OrdinalIgnoreCase) == true ||
             (modern && settings.GtkInterfaceContrast == Gtk.InterfaceContrast.More);
+        if (HighContrast || !settings.GtkEnableAnimations) EndFade();
+        ClearProviders();
         var scheme = modern ? settings.GtkInterfaceColorScheme switch
         {
             Gtk.InterfaceColorScheme.Dark => "prefer-dark",
@@ -159,6 +193,7 @@ internal sealed class Appearance : IDisposable
 
     public void Dispose()
     {
+        EndFade();
         ClearProviders();
         settings.OnNotify -= SettingsChanged;
         if (desktop != null)

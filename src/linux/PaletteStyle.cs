@@ -34,6 +34,28 @@ internal static class PaletteStyle
         finally { shade.Visible = false; }
     }
 
+    internal static CssProvider CreateFade()
+    {
+        var css = CssProvider.New();
+        // Transition the surfaces that own each color. Animating inherited
+        // colors on labels too would delay them by another full transition.
+#pragma warning disable CS0618 // Support GTK 4.10
+        css.LoadFromData($$"""
+            window.builder, window.palette-dialog, window headerbar, window .sidebar,
+            window .app-toolbar, window .app-toolbar .notice, window .app-toolbar .success,
+            window .app-toolbar .failure, window .app-toolbar .information, window .role-heading,
+            window button, window entry, window textview text, window row:selected,
+            window .palette-check, window .palette-item, window .modal-shade, window separator,
+            window scrollbar, window scrollbar trough, window scrollbar slider, window scale slider {
+                transition-property: color, background-color, background-image, border-color, box-shadow;
+                transition-duration: {{AppearanceTransition.DurationMs}}ms;
+                transition-timing-function: ease-out;
+            }
+            """, -1);
+#pragma warning restore CS0618
+        return css;
+    }
+
     internal static CssProvider Create(AppPalette palette)
     {
         string C(string role) => palette.Color(role);

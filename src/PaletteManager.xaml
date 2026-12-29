@@ -5,6 +5,7 @@
  WindowStartupLocation="CenterOwner" ShowInTaskbar="False" UseLayoutRounding="True" FontSize="14"
  Background="{DynamicResource ApplicationBackgroundBrush}" Foreground="{DynamicResource TextFillColorPrimaryBrush}"
  Title="Add/remove themes" Width="560" Height="560" MinWidth="340" MinHeight="405" PreviewKeyDown="Escape">
+ <Grid>
  <DockPanel Margin="20">
   <StackPanel DockPanel.Dock="Top">
    <TextBlock Text="Your themes" FontSize="22" FontWeight="SemiBold"/>
@@ -47,4 +48,5 @@
    </StackPanel>
   </ScrollViewer>
  </DockPanel>
+ </Grid>
 </Window>

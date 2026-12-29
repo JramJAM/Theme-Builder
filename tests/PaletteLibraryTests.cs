@@ -346,9 +346,11 @@ internal static class PaletteLibraryTests
         draft["s3"] = "#ABCDEF";
         copy.Themes[0]!["swatches"]!["s3"] = "#FFFFFF";
         Check(library.Selected?.Swatch("s3") == "#123456", "Applied palette still references editable colors.");
-        bool notified = false;
+        bool notified = false, transitioning = false;
+        library.AppearanceChanging += () => transitioning = true;
         library.Changed += () => notified = library.Selected?.Swatch("s3") == "#ABCDEF";
         library.Apply(session.ThemeCopy(1, draft));
+        Check(transitioning, "Reapplying edited colors with the same ID did not trigger a transition.");
         library = new PaletteLibrary(settings);
         Check(notified && library.Themes.Count == 1 && library.Selected is { Id: "test-theme-2", ScrimOpacity: 0 } &&
             library.Selected.Swatch("s3") == "#ABCDEF", "Reapplying the active ID lost the update or added a duplicate.");
@@ -405,9 +407,13 @@ internal static class PaletteLibraryTests
         editor.Remove(1);
         var draft = editor.Document.DeepClone();
 
+        int transitions = 0;
+        library.AppearanceChanging += () => transitions++;
         Check(library.Import(single).Contains("Added 1 theme"), "Single editor export rejected.");
         library.Select("system");
         var result = library.Import(all);
+        library.Select("System");
+        Check(transitions == 1, "Imports or repeated selection triggered extra transitions.");
         Check(result.Contains("Added 21") && result.Contains("Skipped 1") &&
             library.Selected is { Id: "System", Name: "Test Theme 1", Description: "Example", ScrimOpacity: 0 } &&
             library.Themes[1].ScrimOpacity == .48, "Mixed import lost selection or replaced an existing ID.");

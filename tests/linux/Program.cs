@@ -218,13 +218,23 @@ internal static partial class Program
         await WaitUntil(() => CollectionSession.DesktopIsDark != before, "Toggle did not change app colors.");
         Check(appearance.Dark != before && recent.LoadAppearance() == appearance.Choice,
             "Appearance was not remembered.");
+        bool animations = settings.GtkEnableAnimations;
+        settings.GtkEnableAnimations = true;
         appearance.Switch(false);
+        Check(appearance.IsFading, "Switching the toolbar appearance did not start a fade.");
         Check(appearance.Dark == before && appearance.Toggle.IconName ==
             (before ? "weather-clear-night-symbolic" : "weather-clear-symbolic"), "Incorrect appearance icon.");
+        settings.GtkEnableAnimations = false;
+        Check(!appearance.IsFading, "Disabling animations left an active fade.");
+        appearance.Switch(false);
+        Check(!appearance.IsFading, "Reduced motion started a fade.");
+        settings.GtkEnableAnimations = true;
+        appearance.Switch(false);
         if (!appearance.Dark) appearance.Switch(false);
         settings.GtkThemeName = "HighContrast";
-        Check(appearance.HighContrast && appearance.Toggle.TooltipText!.Contains("high contrast") &&
+        Check(appearance.HighContrast && !appearance.IsFading && appearance.Toggle.TooltipText!.Contains("high contrast") &&
             appearance.Choice == AppAppearance.Dark, "Contrast did not override the app preference.");
+        settings.GtkEnableAnimations = animations;
         settings.GtkThemeName = originalTheme;
         Check(appearance.Dark && !appearance.HighContrast, "Preference was lost after high contrast.");
         appearance.Switch(true);
