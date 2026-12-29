@@ -19,6 +19,7 @@ internal sealed class AppPalette(JsonObject theme)
     internal string Name { get; } = theme["name"]!.GetValue<string>();
     internal string Description { get; } = theme["description"]?.GetValue<string>() ?? "";
     internal bool Dark { get; } = theme["appearance"]!.GetValue<string>() == "dark";
+    internal string Mode => Dark ? "Dark" : "Light";
     internal double ScrimOpacity { get; } = double.Parse(theme["scrimOpacity"]?.ToString() ??
         ThemeFields.DefaultOpacity, CultureInfo.InvariantCulture);
     internal string Swatch(string key) => theme["swatches"]![key]!.GetValue<string>();
@@ -84,7 +85,7 @@ internal sealed class PaletteLibrary
         {
             unavailable = "Cannot read saved color themes. Check color-themes.json in the settings folder and restart.";
         }
-        if (unavailable == null && !document.ContainsKey("jamThemeLinks"))
+        if (unavailable == null && !document.ContainsKey("jamThemeNames"))
         {
             try
             {
@@ -95,15 +96,22 @@ internal sealed class PaletteLibrary
                     document = ThemeFile.Merge(document, defaults, replace: false);
                     document["jamDefaultThemes"] = true;
                 }
-                // Migrate old profiles once, in memory. After the next library
-                // save, a missing link means the user explicitly unlinked it.
-                var pairs = defaults["themes"]!.AsArray().ToDictionary(t => t!["id"]!.ToString(),
-                    t => t!["pairedThemeId"]?.ToString(), StringComparer.OrdinalIgnoreCase);
+                // Migrate only recognized defaults. Keep custom names and
+                // explicit unlinks, and persist changes with the next library edit.
+                var bundled = defaults["themes"]!.AsArray().ToDictionary(t => t!["id"]!.ToString(),
+                    StringComparer.OrdinalIgnoreCase);
+                bool migrateLinks = !document.ContainsKey("jamThemeLinks");
                 foreach (var theme in document["themes"]!.AsArray())
-                    if (theme!["pairedThemeId"] == null &&
-                        pairs.GetValueOrDefault(theme["id"]!.ToString()) is string partner)
+                {
+                    if (bundled.GetValueOrDefault(theme!["id"]!.ToString()) is not JsonNode original) continue;
+                    if (migrateLinks && theme["pairedThemeId"] == null && original["pairedThemeId"]?.ToString() is string partner)
                         theme["pairedThemeId"] = partner;
+                    var name = original["name"]!.ToString();
+                    if (theme["name"]!.ToString() == $"{name} {ThemeFields.Mode(original)}")
+                        theme["name"] = name;
+                }
                 document["jamThemeLinks"] = true;
+                document["jamThemeNames"] = true;
             }
             catch (Exception ex) when (FileError(ex))
             {
@@ -151,7 +159,7 @@ internal sealed class PaletteLibrary
 
     internal string ToggleHelp(bool dark)
     {
-        string target = Partner?.Name ?? (dark ? "light mode" : "dark mode");
+        string target = Partner is { } partner ? $"{partner.Name} ({partner.Mode})" : dark ? "light mode" : "dark mode";
         return $"Click to switch to {target}. Right-click or Shift-click to restore System Default.";
     }
 

@@ -31,17 +31,17 @@ internal static partial class Program
         var picker = w.ColorThemes!;
         Check(library.Themes.Count == 16 && library.Selected == null, "Missing default themes.");
         await Inspect(picker.Window, captures, "palette-defaults");
-        Check(picker.Key(Gdk.Constants.KEY_End) && library.Selected?.Name == "Sky Dark", "Default navigation failed.");
+        Check(picker.Key(Gdk.Constants.KEY_End) && library.Selected is { Name: "Sky", Dark: true }, "Default navigation failed.");
         picker.Window.Close();
         await WaitUntil(() => w.ColorThemes == null, "Default picker did not close.");
         var toggle = w.Appearance.Toggle;
-        Check(toggle.TooltipText!.Contains("Sky Light") && toggle.TooltipText.Contains("Right-click"),
+        Check(toggle.TooltipText!.Contains("Sky (Light)") && toggle.TooltipText.Contains("Right-click"),
             "Missing toggle instructions.");
         toggle.Activate();
-        await WaitUntil(() => library.Selected?.Name == "Sky Light" && !w.Appearance.Dark &&
+        await WaitUntil(() => library.Selected is { Name: "Sky", Dark: false } && !w.Appearance.Dark &&
             Foreground(w.Window) == "#203448" && Foreground(preview) == "#203448", "Click lost Sky Light.");
         toggle.Activate();
-        await WaitUntil(() => library.Selected?.Name == "Sky Dark" && w.Appearance.Dark &&
+        await WaitUntil(() => library.Selected is { Name: "Sky", Dark: true } && w.Appearance.Dark &&
             Foreground(w.Window) == "#E0EBF5", "Click lost Sky Dark.");
         using (var controllers = toggle.ObserveControllers())
             Check(Enumerable.Range(0, (int)controllers.GetNItems()).Select(i => controllers.GetObject((uint)i))

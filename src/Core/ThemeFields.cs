@@ -15,6 +15,14 @@ internal static class ThemeFields
     private static readonly string[] Appearances = ["light", "dark"];
     private static readonly string[] SwatchChoices = [.. ThemeFile.Swatches];
 
+    internal static string Mode(JsonNode theme) => theme["appearance"]!.ToString() == "dark" ? "Dark" : "Light";
+
+    // A family name can identify both modes. Only disambiguate where needed.
+    internal static HashSet<string> VariantNames(JsonArray themes) =>
+        themes.GroupBy(t => t!["name"]!.ToString(), StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.Select(t => Mode(t!)).Distinct().Count() > 1)
+            .Select(group => group.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
     internal static string Words(string key) => key switch
     {
         "scrimOpacity" => "Dialog background dimming",

@@ -69,11 +69,11 @@ internal sealed class PaletteManager
             row.AddCssClass("palette-item");
             var title = Column(3);
             title.Append(Text(theme.Name.ReplaceLineEndings(" "), "heading", true));
-            title.Append(Text(theme.Id.ReplaceLineEndings(" "), "dim-label", true));
-            title.TooltipText = $"{theme.Name}\n{theme.Id}";
+            title.Append(Text($"{theme.Mode} · {theme.Id.ReplaceLineEndings(" ")}", "dim-label", true));
+            title.TooltipText = $"{theme.Name}, {theme.Mode}\n{theme.Id}";
             row.Append(title);
             var remove = Command("Remove…", async () => await Run(() => Confirm(theme)));
-            AccessibleName(remove, $"Remove {theme.Name} ({theme.Id})");
+            AccessibleName(remove, $"Remove {theme.Name}, {theme.Mode} ({theme.Id})");
             row.Append(remove);
             rows.Append(row);
         }
@@ -96,7 +96,7 @@ internal sealed class PaletteManager
     private async Task Confirm(AppPalette theme)
     {
         var dialog = AlertDialog.NewWithProperties([]);
-        dialog.Message = $"Remove {theme.Name}?";
+        dialog.Message = $"Remove {theme.Name} ({theme.Mode})?";
         dialog.Detail = $"{theme.Id}\nThe original file stays unchanged." +
             (library.Selected == theme ? " Theme Builder will use System Default." : "");
         dialog.Buttons = ["Cancel", "Remove"];

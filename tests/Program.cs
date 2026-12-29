@@ -314,7 +314,7 @@ internal static partial class Program
         w.SelectTab(1);
         Capture(w, folder, "linked");
         Check(w.LinkField.IsVisible && w.LinkField.Items.Count == 2 && w.LinkField.SelectedIndex == 1 &&
-            w.LinkField.Text == "Strawberry Dark" && AutomationProperties.GetName(w.LinkField) == "Linked dark theme",
+            w.LinkField.Text == "Strawberry" && AutomationProperties.GetName(w.LinkField) == "Linked dark theme",
             "Missing link selector or wrong opposite theme.");
         w.LinkField.SelectedIndex = 0;
         Check(w.Title.StartsWith('*') && JsonNode.DeepEquals(original, w.Session.Document), "Unlink escaped the draft.");

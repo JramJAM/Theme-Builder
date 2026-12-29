@@ -98,7 +98,7 @@ internal sealed partial class MainWindow
 
     private void Remove() => Run(async () =>
     {
-        if (await Ask($"Remove “{title.GetText()}” from this collection?",
+        if (await Ask($"Remove “{title.GetText()}” ({draft.Appearance}) from this collection?",
             "The file will change when you save.", "Cancel", "Remove") != 1) return;
         Session.Remove(index);
         Refresh(index);
@@ -160,7 +160,7 @@ internal sealed partial class MainWindow
         var source = snapshot ?? Session;
         var dialog = FilePicker(export ? "Export a copy" : "Save collection as");
         dialog.InitialName = selectedIndex is int i
-            ? ThemeExports.DefaultFileName(source.Themes[i]!["name"]!.GetValue<string>()) : "collection.json";
+            ? ThemeExports.DefaultFileName(source.Themes[i]!, Session.Themes) : "collection.json";
         var target = PathOf(await PaletteStyle.WithScrim(Window, () => dialog.SaveAsync(Window)));
         return await WriteTarget(source, export, selectedIndex, target);
     }

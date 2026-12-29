@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 
 namespace JAMThemeBuilder;
@@ -26,11 +27,21 @@ internal static class ThemeExports
 
     internal static string DefaultFileName(string name) => CanUseName(name) ? name + ".json" : "theme.json";
 
+    private static string FileStem(JsonNode theme, HashSet<string> variants)
+    {
+        string name = theme["name"]!.GetValue<string>();
+        return variants.Contains(name) ? $"{name} {ThemeFields.Mode(theme)}" : name;
+    }
+
+    internal static string DefaultFileName(JsonNode theme, JsonArray collection) =>
+        DefaultFileName(FileStem(theme, ThemeFields.VariantNames(collection)));
+
     internal static void ExportMany(CollectionSession session, string folder, int[] indices,
         CancellationToken cancellation = default, IProgress<bool>? publishing = null)
     {
         folder = Path.GetFullPath(folder);
         if (indices.Length == 0) throw new InvalidDataException("Select at least one theme to export.");
+        var variants = ThemeFields.VariantNames(session.Themes);
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var files = new List<(int Index, string Target, string Temp)>();
         foreach (int index in indices)
@@ -38,7 +49,7 @@ internal static class ThemeExports
             cancellation.ThrowIfCancellationRequested();
             if (index < 0 || index >= session.Themes.Count)
                 throw new InvalidDataException("Select the themes again before exporting.");
-            string name = session.Themes[index]!["name"]!.GetValue<string>();
+            string name = FileStem(session.Themes[index]!, variants);
             if (!CanUseName(name))
                 throw new InvalidDataException($"Theme {index + 1} needs a valid file name. Rename it or export it individually.");
             string filename = name + ".json";

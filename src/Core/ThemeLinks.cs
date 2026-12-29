@@ -22,7 +22,8 @@ internal static class ThemeLinks
     internal static ThemeLinkChoice[] Choices(JsonObject theme, JsonArray themes)
     {
         var choices = new List<ThemeLinkChoice> { new(null, "Unlinked") };
-        var names = themes.GroupBy(t => t!["name"]!.ToString(), StringComparer.OrdinalIgnoreCase)
+        var names = themes.Where(t => Eligible(theme, t!.AsObject()))
+            .GroupBy(t => t!["name"]!.ToString(), StringComparer.OrdinalIgnoreCase)
             .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         for (int i = 0; i < themes.Count; i++)
         {

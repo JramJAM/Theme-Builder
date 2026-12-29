@@ -75,20 +75,20 @@ internal static partial class Program
             Check(cards.Length == 17 && cards[0].IsChecked == true, "Missing default themes");
             Capture(picker, captures, "palette-defaults");
             KeyPress(cards[0], Key.End);
-            Check(w.Palettes.Selected?.Name == "Sky Dark" && cards[^1].IsChecked == true, "Last default inaccessible");
+            Check(w.Palettes.Selected is { Name: "Sky", Dark: true } && cards[^1].IsChecked == true, "Last default inaccessible");
             Capture(picker, captures, "palette-sky");
         });
         var toggle = w.AppearanceButton;
         var help = AutomationProperties.GetHelpText(toggle);
-        Check(help.Contains("Sky Light") && help.Contains("Right-click"), "Missing toggle instructions");
+        Check(help.Contains("Sky (Light)") && help.Contains("Right-click"), "Missing toggle instructions");
         toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Capture(w, null, "");
-        Check(w.Palettes.Selected?.Name == "Sky Light" && (SystemParameters.HighContrast ||
+        Check(w.Palettes.Selected is { Name: "Sky", Dark: false } && (SystemParameters.HighContrast ||
             ((string)toggle.Content == "\uE706" && w.Background.ToString() == "#FFF5F9FC" &&
              w.Floating!.Background.ToString() == "#FFF5F9FC")), "Click lost Sky Light or failed to update both windows");
         toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Capture(w, null, "");
-        Check(w.Palettes.Selected?.Name == "Sky Dark" && (SystemParameters.HighContrast ||
+        Check(w.Palettes.Selected is { Name: "Sky", Dark: true } && (SystemParameters.HighContrast ||
             ((string)toggle.Content == "\uE708" && w.Background.ToString() == "#FF16212D")), "Click lost Sky Dark");
         var reset = new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Right)
             { RoutedEvent = UIElement.PreviewMouseRightButtonDownEvent };

@@ -146,7 +146,8 @@ internal sealed partial class MainWindow
         refreshing = true;
         foreach (var (i, theme) in Session.Themes.Index())
         {
-            bool match = new[] { "name", "id", "description" }.Any(key =>
+            bool match = $"{theme!["name"]} {theme["appearance"]}".Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                new[] { "id", "description" }.Any(key =>
                 theme![key]?.ToString().Contains(query, StringComparison.OrdinalIgnoreCase) == true);
             var row = Themes.GetRowAtIndex(i)!;
             row.Visible = match;
@@ -190,10 +191,14 @@ internal sealed partial class MainWindow
         ThemeSearch.SetText("");
         noThemes.Visible = false;
         count.SetText($"Themes  {Session.Themes.Count}");
+        var variants = ThemeFields.VariantNames(Session.Themes);
         foreach (var theme in Session.Themes)
         {
             var row = Row(5);
             var name = theme!["name"]!.ToString();
+            string mode = ThemeFields.Mode(theme);
+            if (variants.Contains(name))
+                row.Append(Image.NewFromIconName(mode == "Dark" ? "weather-clear-night-symbolic" : "weather-clear-symbolic"));
             row.Append(Text(name, null, true));
             var strip = Row(2);
             strip.Homogeneous = true;
@@ -206,8 +211,9 @@ internal sealed partial class MainWindow
                 strip.Append(Chip(() => color, 12));
             }
             row.Append(strip);
-            row.TooltipText = $"{name}\n{Themes.TooltipText}";
+            row.TooltipText = $"{name}, {mode}\n{Themes.TooltipText}";
             Themes.Append(row);
+            AccessibleName(row.GetParent()!, $"{name}, {mode}");
         }
         if (Session.Themes.Count > 0)
         {

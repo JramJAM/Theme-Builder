@@ -100,6 +100,7 @@ public partial class MainWindow : Window
         FindTheme.Clear();
         Themes.Items.Clear();
         Count.Text = $"Themes  {Session.Themes.Count}";
+        var variants = ThemeFields.VariantNames(Session.Themes);
         foreach (var theme in Session.Themes)
         {
             var strip = new UniformGrid { Rows = 1, Height = 12, Width = 74, Margin = new Thickness(4, 0, 0, 0) };
@@ -107,16 +108,22 @@ public partial class MainWindow : Window
                 strip.Children.Add(new Border { Background = BrushFor(theme!["swatches"]![key]!.ToString()),
                     Margin = new Thickness(0, 0, 2, 0), CornerRadius = new CornerRadius(2) });
             var name = theme!["name"]!.ToString();
+            string mode = ThemeFields.Mode(theme);
+            string label = $"{name}, {mode}";
             var row = new DockPanel();
             DockPanel.SetDock(strip, Dock.Right);
             row.Children.Add(strip);
+            if (variants.Contains(name))
+                row.Children.Add(new TextBlock { Text = mode == "Dark" ? "\uE708" : "\uE706",
+                    FontFamily = AppearanceButton.FontFamily, FontSize = 13, VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 6, 0) });
             row.Children.Add(new TextBlock { Text = name, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis });
             var item = new ListBoxItem { Padding = new Thickness(7, 2, 4, 2), MinHeight = 27, Margin = new Thickness(0),
-                Content = row, Tag = name + " " + theme["id"] + " " + theme["description"],
-                ToolTip = (theme["description"]?.ToString() is { Length: > 0 } description ? name + "\n" + description : name)
+                Content = row, Tag = $"{name} {mode} " + theme["id"] + " " + theme["description"],
+                ToolTip = (theme["description"]?.ToString() is { Length: > 0 } description ? label + "\n" + description : label)
                     + "\n" + Themes.ToolTip,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch };
-            System.Windows.Automation.AutomationProperties.SetName(item, name);
+            System.Windows.Automation.AutomationProperties.SetName(item, label);
             item.ContextMenu = rowMenu;
             item.PreviewMouseDown += (_, e) =>
             {
@@ -230,7 +237,7 @@ public partial class MainWindow : Window
 
     private void Remove(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show(this, $"Remove “{ThemeName.Text}” from this collection?\nThe file will change when you save.",
+        if (MessageBox.Show(this, $"Remove “{ThemeName.Text}” ({draft.Appearance}) from this collection?\nThe file will change when you save.",
             "Remove theme", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         Session.Remove(Index);
         RefreshList(Index);
@@ -284,7 +291,7 @@ public partial class MainWindow : Window
         {
             Title = export ? "Export a copy" : "Save collection as",
             FileName = selected is int i
-                ? ThemeExports.DefaultFileName((source ?? Session).Themes[i]!["name"]!.GetValue<string>())
+                ? ThemeExports.DefaultFileName((source ?? Session).Themes[i]!, Session.Themes)
                 : "collection.json",
             DefaultExt = ".json", Filter = Filter, OverwritePrompt = false
         };

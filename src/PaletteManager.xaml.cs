@@ -31,12 +31,13 @@ public partial class PaletteManager : Window
         foreach (var palette in library.Themes)
         {
             var row = (FrameworkElement)((DataTemplate)Rows.FindResource("ThemeRow")).LoadContent();
-            row.DataContext = new { palette.Name, palette.Id, Action = $"Remove {palette.Name} ({palette.Id})" };
+            row.DataContext = new { palette.Name, Id = $"{palette.Mode} · {palette.Id}",
+                Action = $"Remove {palette.Name}, {palette.Mode} ({palette.Id})" };
             var request = (Button)row.FindName("Request");
             request.Click += (_, _) =>
             {
                 pending = palette;
-                Prompt.Text = $"Remove “{palette.Name}” from your color themes?" +
+                Prompt.Text = $"Remove “{palette.Name}” ({palette.Mode}) from your color themes?" +
                     (palette == library.Selected ? " This will restore System Default." : "");
                 Prompt.ToolTip = Prompt.Text;
                 Confirm.Visibility = Visibility.Visible;
