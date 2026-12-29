@@ -49,6 +49,10 @@ The editor starts in System Default. The toolbar sun indicates light mode and th
 
 ### Using Theme Builder files in an app selector
 
+Both packages include [Default Themes.json](../assets/Default%20Themes.json) under `app/assets/`. The collection pairs light and dark variants of Strawberry, Apple, Orange, Pineapple, Chocolate, Vanilla, Grape and Sky. Use this file as sample data for README captures. In an isolated profile, select a dark variant in Color themes and open a disposable copy of the JSON to show the editor. Use Save As for personal changes so replacing the package leaves them intact.
+
+The picker adds missing default IDs after any existing themes, preserving custom copies, order and selection. Startup leaves the working collection and private files alone. The first library edit saves the merged list and a private `jamDefaultThemes` marker in `color-themes.json`. This keeps removals in effect after restart. Use **Add/remove themes** to import the bundled file again and restore missing cards. Preserve the UUIDs when refining these palettes.
+
 The palette button opens Color themes. System Default follows the OS. Choosing a card applies it immediately. Clicking the sun or moon leaves the custom theme for a manual mode, and Shift-click always returns to System Default. The picker supports arrow keys, Home, End, Enter, Space and Escape. Removing the selected theme restores System Default.
 
 A sidebar row's **Apply to Theme Builder** and **Export theme…** commands target that row even when other themes are selected. Use the active draft for its own row. The editor's **…** menu also works for a new theme or variation before it has a row. A variation's parent row continues to represent the original. Both commands validate a detached snapshot and leave the working file, selection and pending edits intact.
@@ -81,7 +85,7 @@ dotnet run --project tests -c Release
 & '.\dist\windows\JAM Theme Builder\JAM Theme Builder.exe'
 ```
 
-The build script publishes a framework-dependent single executable and adds the manual and screenshots under `app/`. No theme collection ships with the app. For another build, supply a fresh path with `-Destination`. Preserve existing collections, including files in an older build's `app/` folder.
+The build script publishes a framework-dependent single executable and adds the default themes, manual and screenshots under `app/`. For another build, supply a fresh path with `-Destination`. Preserve existing collections, including files in an older build's `app/` folder.
 
 Run the tests in an interactive Windows session. They exercise file operations in temporary folders, drive WPF controls directly and simulate save prompt choices and light and dark appearances. To capture the sample windows, create a disposable directory and pass its path after `--` to the test command. Review captures and metadata before replacing screenshots.
 

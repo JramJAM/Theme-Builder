@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def manifest(folder):
     expected = {LAUNCHER}
-    resources = {"LICENSE", "README.md"}
+    resources = {"LICENSE", "README.md", "assets/Default Themes.json"}
     resources.update(f"docs/screenshots/{name}.png" for name in
                      ("collection", "details", "multiple", "picker", "roles"))
     if WINDOWS:

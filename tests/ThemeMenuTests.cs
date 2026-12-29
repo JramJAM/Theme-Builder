@@ -22,6 +22,7 @@ internal static partial class Program
         var w = new MainWindow(recent) { ShowActivated = false, ShowInTaskbar = false,
             WindowStartupLocation = WindowStartupLocation.Manual, Left = -8000, Top = 0 };
         w.ShowCollection(source);
+        int initialCount = w.Palettes.Themes.Count;
         Capture(w, null, "");
         var first = (ListBoxItem)w.Themes.Items[0];
         var second = (ListBoxItem)w.Themes.Items[1];
@@ -56,7 +57,7 @@ internal static partial class Program
         w.Themes.SelectedIndex = 3;
         Check(second.IsSelected && w.Themes.SelectedItems.Count == 1, "Draft unlocked during editing");
         ApplyToApp(second);
-        Check(w.Palettes.Themes.Count == 1 && w.Palettes.Selected?.Name == "Midnight blue" &&
+        Check(w.Palettes.Themes.Count == initialCount + 1 && w.Palettes.Selected?.Name == "Midnight blue" &&
             (SystemParameters.HighContrast || ((SolidColorBrush)w.Background).Color.ToString() == "#FF132036") &&
             w.Title.StartsWith('*') && w.DraftActions.IsVisible && !w.Session.Dirty && w.FindTheme.Text == "midnight",
             "Same-ID apply lost draft, filter or colors");
@@ -80,7 +81,7 @@ internal static partial class Program
         ApplyToApp((ListBoxItem)w.Themes.Items[1]);
         Check(w.Palettes.Selected?.Name == "Midnight", "Variation stole its parent row");
         ApplyToApp(w.DraftMenu);
-        Check(w.Palettes.Themes.Count == 2 && w.Palettes.Selected?.Name == "Unsaved variation" &&
+        Check(w.Palettes.Themes.Count == initialCount + 2 && w.Palettes.Selected?.Name == "Unsaved variation" &&
             w.Session.Themes.Count == 6 && !w.Session.Dirty && File.ReadAllBytes(source).SequenceEqual(bytes),
             "New theme was not independent");
         w.CancelEdit(w, new RoutedEventArgs());

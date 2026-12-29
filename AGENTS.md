@@ -10,5 +10,7 @@ See docs/development.md for build and verification. The project launchers are
 `app/` folder during upgrades. Use isolated data for all tests. Keep the shared
 collection and color logic in `src/Core/` and run the shared tests on both targets.
 
-New builds start empty. Do not bundle preset themes or commit working JSON
-files, local paths, generated builds or logs.
+New working collections start empty. Ship only the reviewed Color themes
+collection in `assets/Default Themes.json` on both platforms. Keep its IDs
+stable and use these themes for README examples. Do not commit working
+JSON files, local paths, generated builds or logs.

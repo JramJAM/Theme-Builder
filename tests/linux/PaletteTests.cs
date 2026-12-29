@@ -29,6 +29,16 @@ internal static partial class Program
         Check(w.PaletteButton.GrabFocus() && w.PaletteButton.Activate(), "Palette button inaccessible.");
         await WaitUntil(() => w.ColorThemes?.Window.GetMapped() == true, "Missing palette picker.");
         var picker = w.ColorThemes!;
+        Check(library.Themes.Count == 16 && library.Selected == null, "Missing default themes.");
+        await Inspect(picker.Window, captures, "palette-defaults");
+        Check(picker.Key(Gdk.Constants.KEY_End) && library.Selected?.Name == "Sky Dark" &&
+            picker.Key(Gdk.Constants.KEY_Home) && library.Selected == null, "Default navigation failed.");
+        picker.Window.Close();
+        await WaitUntil(() => w.ColorThemes == null, "Default picker did not close.");
+        foreach (var theme in library.Themes) library.Remove(theme.Id);
+        w.PaletteButton.Activate();
+        await WaitUntil(() => w.ColorThemes?.Window.GetMapped() == true, "Empty picker did not reopen.");
+        picker = w.ColorThemes!;
         var window = picker.Window;
         Check(window.Modal && window.TransientFor == w.Window && library.Themes.Count == 0 &&
             window.GetFocus() is Gtk.ToggleButton { Active: true }, "Empty picker or initial focus incorrect.");

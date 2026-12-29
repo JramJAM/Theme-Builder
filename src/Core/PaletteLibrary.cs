@@ -51,14 +51,17 @@ internal sealed partial class RecentCollection
 
 internal sealed class PaletteLibrary
 {
+    internal static string DefaultPath => Path.Combine(AppContext.BaseDirectory,
+        OperatingSystem.IsWindows() ? "app" : "", "assets", "Default Themes.json");
+
     private readonly RecentCollection recent;
     private JsonObject document = new() { ["themes"] = new JsonArray() };
     private byte[]? original;
-    private string? unavailable, preferenceWarning;
+    private string? unavailable, preferenceWarning, defaultsWarning;
     internal IReadOnlyList<AppPalette> Themes { get; private set; } = [];
     internal AppPalette? Selected { get; private set; }
     internal AppAppearance Mode { get; private set; }
-    internal string? Warning => unavailable ?? preferenceWarning;
+    internal string? Warning => unavailable ?? preferenceWarning ?? defaultsWarning;
     internal string CurrentName => Selected?.Name ?? Mode switch
     {
         AppAppearance.Light => "Light mode",
@@ -74,13 +77,28 @@ internal sealed class PaletteLibrary
         try
         {
             document = ThemeFile.Read(recent.PalettePath, out original);
-            Refresh();
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { }
         catch (Exception ex) when (FileError(ex))
         {
             unavailable = "Cannot read saved color themes. Check color-themes.json in the settings folder and restart.";
         }
+        if (unavailable == null && !document.ContainsKey("jamDefaultThemes"))
+        {
+            // Merge in memory only. The first library edit saves this marker along
+            // with the user's choices, so a removed theme stays removed on restart.
+            try
+            {
+                var defaults = ThemeFile.Read(DefaultPath, out _);
+                document = ThemeFile.Merge(document, defaults, replace: false);
+                document["jamDefaultThemes"] = true;
+            }
+            catch (Exception ex) when (FileError(ex))
+            {
+                defaultsWarning = "Cannot load Default Themes.json. Check the app's assets folder.";
+            }
+        }
+        Refresh();
         if (recent.PaletteId is string id)
         {
             Selected = Find(id);

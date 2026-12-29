@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 
 namespace JAMThemeBuilder;
 
-// Synthetic application colors for UI tests only. No presets ship with the app.
+// Synthetic application colors for import tests, independent of the bundled themes.
 internal static class PaletteSamples
 {
     internal static JsonObject Create()

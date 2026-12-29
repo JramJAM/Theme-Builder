@@ -71,6 +71,17 @@ internal static partial class Program
         }
         Dialog<PalettePicker>(w, w.PaletteButton, picker =>
         {
+            var cards = picker.Choices.Children.Cast<RadioButton>().ToArray();
+            Check(cards.Length == 17 && cards[0].IsChecked == true, "Missing default themes");
+            Capture(picker, captures, "palette-defaults");
+            KeyPress(cards[0], Key.End);
+            Check(w.Palettes.Selected?.Name == "Sky Dark" && cards[^1].IsChecked == true, "Last default inaccessible");
+            Capture(picker, captures, "palette-sky");
+            KeyPress(cards[^1], Key.Home);
+        });
+        foreach (var theme in w.Palettes.Themes) w.Palettes.Remove(theme.Id);
+        Dialog<PalettePicker>(w, w.PaletteButton, picker =>
+        {
             Capture(picker, captures, "palette-empty");
             Check(picker.Choices.Children.Count == 1 && picker.Manage.IsEnabled, "Cannot add to an empty library");
             Dialog<PaletteManager>(picker, picker.Manage, manager =>

@@ -19,15 +19,87 @@ internal static class PaletteLibraryTests
         var dir = Directory.CreateTempSubdirectory("palette-library-");
         try
         {
+            ExerciseDefaults(dir.FullName);
             Exercise(dir.FullName);
             ExerciseThemeCopies(dir.FullName);
         }
         finally { dir.Delete(true); }
     }
 
+    private static void ExerciseDefaults(string directory)
+    {
+        var settings = new RecentCollection(Path.Combine(directory, "defaults"));
+        var library = new PaletteLibrary(settings);
+        string[] names = ["Strawberry", "Apple", "Orange", "Pineapple", "Chocolate", "Vanilla", "Grape", "Sky"];
+        Check(library.Warning == null && library.Selected == null && library.Mode == AppAppearance.System &&
+            library.Themes.Select(t => t.Name).SequenceEqual(names.SelectMany(n => new[] { n + " Light", n + " Dark" })),
+            "Missing or reordered default themes.");
+        var editor = new CollectionSession(settings);
+        Check(!File.Exists(settings.PalettePath) && editor.Themes.Count == 0 && settings.StartupPath(null) == null,
+            "Showing defaults wrote a library or populated the working collection.");
+        editor.Open(PaletteLibrary.DefaultPath);
+        var export = Path.Combine(directory, "defaults-export.json");
+        editor.Export(export, null, null);
+        Check(JsonNode.DeepEquals(editor.Document, ThemeFile.Read(export, out _)) &&
+            library.Import(export).Contains("Skipped 16"), "Default themes did not round trip with stable IDs.");
+        foreach (var theme in library.Themes)
+        {
+            Check(Guid.TryParse(theme.Id, out _) && theme.Dark == theme.Name.EndsWith(" Dark") &&
+                ThemeFile.Swatches.Select(theme.Swatch).Distinct().Count() == 5, $"Invalid default {theme.Name}");
+            void Contrast(string fg, string bg, double minimum = 4.5) =>
+                Check(EditorLayout.Contrast(theme.Color(fg), theme.Color(bg)) >= minimum,
+                    $"{theme.Name} needs more contrast for {fg} on {bg}.");
+            Contrast("primaryText", "appBackground", 10);
+            Contrast("primaryText", "alternateSurface");
+            Contrast("secondaryText", "surface");
+            Contrast("secondaryText", "appBackground");
+            Contrast("navigationText", "navigationBackground");
+            Contrast("inputText", "inputBackground");
+            Contrast("placeholder", "inputBackground");
+            Contrast("onSecondaryAction", "secondaryAction");
+            Contrast("selectedForeground", "selectedBackground");
+            Contrast("linkText", "appBackground");
+            Contrast("linkHover", "appBackground");
+            Contrast("focusIndicator", "appBackground", 3);
+            Contrast("navigationFocus", "navigationBackground", 3);
+            foreach (var state in EditorLayout.States)
+            {
+                var (bg, fg) = EditorLayout.ButtonRoles(state);
+                Contrast(fg, bg);
+            }
+            foreach (var status in new[] { "success", "warning", "error", "information" })
+                Contrast(status + "Foreground", status + "Background");
+        }
+
+        // Upgrade a profile that already contains a custom copy and an unrelated theme.
+        var prior = PaletteSamples.Create();
+        var custom = prior["themes"]![0]!;
+        custom["id"] = library.Themes[0].Id.ToUpperInvariant();
+        var bytes = settings.SavePalettes(prior, null);
+        settings.SavePalette(library.Themes[0].Id);
+        library = new PaletteLibrary(settings);
+        Check(library.Selected?.Name == "Clear Sky" && library.Themes.Count == 21 &&
+            library.Themes[1].Name == "Midnight" && File.ReadAllBytes(settings.PalettePath).SequenceEqual(bytes),
+            "Upgrade changed the user library or replaced a matching theme.");
+        var sky = library.Themes.Last().Id;
+        library.Select(sky);
+        library = new PaletteLibrary(settings);
+        Check(library.Selected?.Name == "Sky Dark", "Default selection did not survive restart.");
+        library.Remove(sky);
+        library = new PaletteLibrary(settings);
+        Check(library.Selected == null && library.Themes.Count == 20 && library.Themes.All(t => t.Id != sky) &&
+            library.Import(export).Contains("Added 1 theme") && library.Themes.Last().Id == sky,
+            "Removed default reappeared or could not be restored.");
+    }
+
+    // Exercise the empty library after the user has removed every default.
+    private static void StartEmpty(RecentCollection settings) =>
+        settings.SavePalettes(new JsonObject { ["themes"] = new JsonArray(), ["jamDefaultThemes"] = true }, null);
+
     private static void ExerciseThemeCopies(string directory)
     {
         var settings = new RecentCollection(Path.Combine(directory, "copy-settings"));
+        StartEmpty(settings);
         var source = Path.Combine(directory, "copy-source.json");
         var output = Path.Combine(directory, "copy-export.json");
         var fixture = TestCollection.Create();
@@ -48,7 +120,8 @@ internal static class PaletteLibraryTests
         {
             ["author"] = "Collection only", ["themes"] = new JsonArray(expected.DeepClone())
         });
-        StorageTests.CheckCurrentFile(settings.PalettePath, new JsonObject { ["themes"] = new JsonArray(expected.DeepClone()) });
+        StorageTests.CheckCurrentFile(settings.PalettePath, new JsonObject
+            { ["themes"] = new JsonArray(expected.DeepClone()), ["jamDefaultThemes"] = true });
         Check(JsonNode.DeepEquals(edited, expected) && draft.HasChanges(session, 1), "Copy changed or committed the draft.");
         try { copy.Export(source, 0, bytes); throw new Exception("Copy overwrote the working file."); }
         catch (IOException) { }
@@ -90,10 +163,11 @@ internal static class PaletteLibraryTests
     private static void Exercise(string directory)
     {
         var settings = new RecentCollection(Path.Combine(directory, "settings"));
+        StartEmpty(settings);
         PaletteLibrary Reload() => new(settings);
         var library = Reload();
         Check(library.Themes.Count == 0 && library.Warning == null && library.Mode == AppAppearance.System,
-            "New palette library should start empty.");
+            "Removed themes returned on startup.");
         var source = Path.Combine(directory, "working.json");
         var single = Path.Combine(directory, "single.json");
         var all = Path.Combine(directory, "all.json");
@@ -122,6 +196,7 @@ internal static class PaletteLibraryTests
             library.Themes[1].ScrimOpacity == .48, "Mixed import lost selection or replaced an existing ID.");
         Check(library.Import(all).Contains("Skipped 22"), "Repeat import added duplicates.");
         fixture.Remove("author");
+        fixture["jamDefaultThemes"] = true;
         StorageTests.CheckCurrentFile(settings.PalettePath, fixture);
         string Swatch(string key) => first["swatches"]![key]!.ToString();
         var expectedIds = fixture["themes"]!.AsArray().Select(t => t!["id"]!.ToString());
