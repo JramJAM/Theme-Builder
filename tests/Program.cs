@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -351,17 +352,89 @@ internal static class Program
         w.Width = 700;
         w.Height = 490;
         Capture(w, null, "scaled");
-        Check(w.CanvasScroll.ScrollableWidth > 0 && w.CanvasScroll.ScrollableHeight > 0, "Small screen inaccessible");
+        Check(w.EditorScroll.ScrollableWidth > 0 && w.CanvasScroll.ScrollableHeight > 0, "Small screen inaccessible");
         Check(InCorner(w, 6, 6), "Corner is unavailable at small window sizes");
         w.Width = w.MinWidth;
         Capture(w, null, "");
         var button = w.SaveButton.TranslatePoint(new Point(w.SaveButton.ActualWidth / 2,
             w.SaveButton.ActualHeight / 2), w.CanvasScroll);
-        w.CanvasScroll.ScrollToHorizontalOffset(button.X - 6);
+        w.EditorScroll.ScrollToHorizontalOffset(button.X - 6);
         w.CanvasScroll.ScrollToVerticalOffset(button.Y - 6);
         Capture(w, null, "scrolled");
         Check(InCorner(w, 6, 6), "Corner moved with the toolbar");
         w.Close();
+    }
+
+    private static void TestPreviewHeader(MainWindow w, string? folder)
+    {
+        var detached = w.Floating;
+        Window window = (Window?)detached ?? w;
+        var header = detached?.Header ?? w.PreviewBar;
+        var action = detached?.Dock ?? w.PopButton;
+        double original = window.Width;
+        bool floating = detached != null;
+        int[] widths = floating ? [480, 700, 880, 896, 1400] : [560, 700, 880, 1024, 1296, 1600];
+        foreach (int width in widths)
+        {
+            window.Width = width;
+            string name = (floating ? "detached-" : "docked-") + width;
+            Capture(window, folder, name);
+            CheckHeader(name, width >= 880);
+        }
+        header.LayoutTransform = new ScaleTransform(1.5, 1.5);
+        window.Width = floating ? 480 : 700;
+        Capture(window, folder, floating ? "detached-scaled" : "docked-scaled");
+        CheckHeader("scaled", false);
+        header.ClearValue(FrameworkElement.LayoutTransformProperty);
+        window.Width = original;
+        Capture(window, null, "");
+
+        void CheckHeader(string name, bool expectSingleRow)
+        {
+            Rect Bounds(FrameworkElement item) => item.TransformToAncestor(window)
+                .TransformBounds(new Rect(item.RenderSize));
+            var bounds = Bounds(header);
+            Check(bounds.X >= 0 && bounds.Right <= window.ActualWidth &&
+                bounds.Bottom <= Bounds(w.Preview).Top + 1, $"Offscreen header at {name}");
+            var items = w.Readings.Cast<FrameworkElement>().Concat(w.StateButtons.Values).Append(action).ToArray();
+            Check(header.Children.Count == (floating ? 3 : 4) && action.Focusable &&
+                w.Readings.All(t => t.Text.Contains(":1") && (t.Text.EndsWith("✓") || t.Text.EndsWith("⚠")) &&
+                    AutomationProperties.GetName(t).Contains("to 1") && ((StackPanel)t.Parent).ToolTip != null),
+                $"Incomplete preview controls at {name}");
+            bounds.Inflate(1, 1);
+            foreach (var item in items)
+            {
+                Check(item.IsVisible && header.IsAncestorOf(item) && bounds.Contains(Bounds(item)) &&
+                    item.ActualWidth > 10 && item.ActualHeight > 10, $"Clipped {item} at {name}");
+                foreach (var other in items.TakeWhile(x => x != item))
+                {
+                    var overlap = Rect.Intersect(Bounds(item), Bounds(other));
+                    Check(overlap.Width <= 1 || overlap.Height <= 1, $"Overlapping header at {name}");
+                }
+            }
+            if (expectSingleRow)
+            {
+                var left = Bounds((FrameworkElement)header.Children[0]);
+                var first = Bounds(w.StateButtons["Normal"]);
+                Check(left.Right <= first.Left && left.Bottom > first.Top && first.Bottom > left.Top &&
+                    Bounds(w.StateButtons["Disabled"]).Right <= Bounds(action).Left, $"Wrapped preview at {name}");
+                if (!floating)
+                {
+                    var caption = Bounds((FrameworkElement)header.Children[1]);
+                    Check(left.Right <= caption.Left && caption.Right <= first.Left, "Preview heading order");
+                }
+            }
+            if (floating)
+                Check(Bounds(w.Preview).Bottom >= Bounds((FrameworkElement)window.Content).Bottom - 1,
+                    "Preview still reserves a bottom row");
+        }
+    }
+
+    private static void PressSpace(Window window, ButtonBase button)
+    {
+        foreach (var evt in new[] { Keyboard.KeyDownEvent, Keyboard.KeyUpEvent })
+            button.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window), 0, Key.Space)
+                { RoutedEvent = evt });
     }
 
     private static void TestWindows(string input, string? folder, string? sample)
@@ -387,10 +460,27 @@ internal static class Program
             w.Themes.SelectedIndex = Math.Min(2, w.Themes.Items.Count - 1);
         }
         Capture(w, folder, "docked");
-        w.PopOut(w, new RoutedEventArgs());
+        Check(w.AppearanceButton.TranslatePoint(new Point(), w.Toolbar).X < 2 &&
+            w.Themes.ToolTip.ToString()!.Contains("Ctrl or Shift") &&
+            w.Themes.TranslatePoint(new Point(0, w.Themes.ActualHeight), w.Sidebar).Y >= w.Sidebar.ActualHeight - 9 &&
+            w.Workspace.RowDefinitions.Count == 4, "Toolbar, sidebar or editor space not recovered");
+        TestPreviewHeader(w, folder);
+        PressSpace(w, w.PopButton);
+        Check(w.Floating != null, "Keyboard pop out failed");
         var gallery = w.Floating!;
         w.PopOut(w, new RoutedEventArgs());
         Check(gallery == w.Floating && Window.GetWindow(w.Preview) == gallery, "Duplicate or misplaced preview");
+        TestPreviewHeader(w, folder);
+        Check(gallery.Title == $"{w.ThemeName.Text} ({w.Appearance.Text}) — Live preview — JAM Theme Builder", "Detached title");
+        PressSpace(gallery, w.StateButtons["Hover"]);
+        Check(w.StateButtons["Hover"].IsChecked == true && AutomationProperties.GetName(w.Readings[1]).Contains("primary hover"),
+            "Keyboard state did not update contrast");
+        PressSpace(gallery, gallery.Dock);
+        Check(w.Floating == null && w.StateButtons["Hover"].IsChecked == true, "Keyboard dock lost state");
+        w.PopOut(w, new RoutedEventArgs());
+        gallery = w.Floating!;
+        Check(w.StateButtons["Hover"].IsChecked == true, "Second pop out lost state");
+        PressSpace(gallery, w.StateButtons["Normal"]);
         foreach (var (width, height) in new[] { (1024, 700), (1920, 1080), (1280, 800) })
         {
             w.Width = width;
@@ -425,7 +515,8 @@ internal static class Program
         Check(!w.Session.Dirty && w.DraftActions.Visibility == Visibility.Collapsed, "System change edited collection");
         w.Themes.SelectedItems.Add(w.Themes.Items[w.Themes.SelectedIndex == 0 ? 1 : 0]);
         Capture(gallery, folder, "multi-preview");
-        Check(!gallery.Gallery.IsVisible && gallery.Empty.IsVisible,
+        Check(!gallery.Gallery.IsVisible && gallery.Empty.IsVisible && !gallery.States.IsVisible &&
+            !gallery.Readout.IsVisible && gallery.Dock.IsVisible && gallery.Title == "Live preview — JAM Theme Builder",
             $"Stale preview with {w.Themes.SelectedItems.Count} themes, gallery {gallery.Gallery.Visibility}, empty {gallery.Empty.Visibility}");
         w.Themes.UnselectAll();
         w.Themes.SelectedIndex = 0;
@@ -445,7 +536,7 @@ internal static class Program
         w.Inputs["name"].Text = "Updated";
         w.Inputs["s3"].Text = "#51C4BC";
         w.Cells[("primaryAction", "s3")].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Check(gallery.Heading.Text.StartsWith("Updated") && w.StateButtons["Pressed"].IsChecked == true, "Preview not synchronized");
+        Check(gallery.Title == $"Updated ({w.Appearance.Text}) — Live preview — JAM Theme Builder" && w.StateButtons["Pressed"].IsChecked == true, "Preview not synchronized");
         w.ResetButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(w.Inputs["s3"].Text != "#51C4BC", "Reset failed");
         w.Inputs["s3"].Text = "#0";

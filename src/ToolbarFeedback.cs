@@ -26,7 +26,6 @@ public partial class MainWindow
     {
         // Only the viewport chooses button density. Status text cannot resize the actions.
         double width = e.NewSize.Width;
-        BrandName.MaxWidth = Math.Max(0, width - 365);
         var template = FindResource(width < 840 ? "IconOnly" : width < 1000 ? "LabelOnly" : "IconLabel");
         if (Toolbar.Resources["ActionLabel"] != template) Toolbar.Resources["ActionLabel"] = template;
         CancelTransfer.ContentTemplate = width < 610 ? (DataTemplate)FindResource("IconOnly") : null;

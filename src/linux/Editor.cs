@@ -26,7 +26,7 @@ internal sealed partial class MainWindow
     private readonly Button togglePicker = Button.New();
     private readonly Separator fieldDivider = Separator.New(Orientation.Vertical);
     internal readonly ColorPicker Picker = new();
-    private bool loading, pickerShown = true, narrow;
+    private bool loading, pickerShown = true, narrow, compactPicker;
     private string current = "s3";
     internal int Tab { get; private set; }
 
@@ -99,12 +99,12 @@ internal sealed partial class MainWindow
         AddField(3, "scrimOpacity");
         detailFields.Attach(Text("0–1", "dim-label"), 2, 3, 1, 1);
         BuildRoles();
-        workspace.Append(contrast);
         SelectTab(0);
         Window.OnRealize += (_, _) => Window.GetSurface()!.OnLayout += (_, args) =>
         {
-            if (narrow == (args.Width < 1160)) return;
+            if (narrow == (args.Width < 1160) && compactPicker == (args.Width < 850)) return;
             narrow = args.Width < 1160;
+            compactPicker = args.Width < 850;
             ArrangeEditor();
         };
     }
@@ -161,16 +161,18 @@ internal sealed partial class MainWindow
     private void ArrangeEditor()
     {
         bool full = PreviewWindow != null;
-        tabs.Visible = dockedPreview.Visible = !full;
+        tabs.Visible = !full;
         properties.Visible = full || Tab != 2;
         palette.Visible = full || Tab == 0;
         details.Visible = full || Tab == 1;
         assignments.Visible = full || Tab == 2;
-        fieldDivider.Visible = paletteHead.Visible = previewTools.Visible = full;
+        fieldDivider.Visible = previewTools.Visible = full;
         togglePicker.Visible = Tab == 0;
         togglePicker.Label = pickerShown ? "Hide picker" : "Show picker";
         Picker.Widget.Visible = full || pickerShown;
-        Picker.Comparison.Visible = !full;
+        // Reuse the inline comparison at narrow widths so the sliders retain their travel.
+        paletteHead.Visible = full || compactPicker && pickerShown;
+        Picker.Comparison.Visible = !full && !compactPicker;
         description.HeightRequest = full ? 52 : 78;
         summary.Visible = !full;
         workspace.Spacing = full ? 6 : 8;

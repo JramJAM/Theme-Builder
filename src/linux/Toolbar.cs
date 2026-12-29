@@ -7,7 +7,8 @@ namespace JAMThemeBuilder;
 
 internal sealed partial class MainWindow
 {
-    internal readonly Box Brand = Row(6), ToolbarActions = Row(4);
+    internal readonly Box ToolbarActions = Row(4);
+    private Button saveCollection = null!;
     internal readonly ToolbarStatus Feedback = new();
     internal readonly Label Status = Text("");
     internal readonly Spinner Activity = Spinner.New();
@@ -20,22 +21,6 @@ internal sealed partial class MainWindow
     {
         var toolbar = Row(6).Inset(8);
         toolbar.AddCssClass("app-toolbar");
-        toolbar.Append(Brand);
-        var logo = Row(2);
-        logo.Valign = Align.Center;
-        for (int i = 0; i < 3; i++)
-        {
-            var bar = Row();
-            bar.AddCssClass("brand-bar");
-            bar.SetSizeRequest(6, 18 - i * 4);
-            bar.Valign = Align.End;
-            bar.Opacity = 1 - .2 * i;
-            logo.Append(bar);
-        }
-        Brand.Append(logo);
-        var name = Text("JAM Theme Builder", "brand-name");
-        name.Ellipsize = Pango.EllipsizeMode.End;
-        Brand.Append(name);
         toolbar.Append(Appearance.Toggle);
 
         // This slot never measures its changing contents. Even a multiline file
@@ -74,7 +59,8 @@ internal sealed partial class MainWindow
         ToolbarActions.Append(transfers);
         ToolbarActions.Append(open);
         ToolbarActions.Append(saveAs);
-        ToolbarActions.Append(Command("Save collection", () => Write(false), "Save collection (Ctrl+S)", true));
+        saveCollection = Command("Save collection", () => Write(false), primary: true);
+        ToolbarActions.Append(saveCollection);
 
         // Keep a small minimum width before the first surface layout, including
         // when restoring a compact window on a smaller display.

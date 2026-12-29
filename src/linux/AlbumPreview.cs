@@ -16,6 +16,7 @@ internal sealed class AlbumPreview
     private readonly Box fields = Box.New(Orientation.Vertical, 5);
     private readonly Box actions = Box.New(Orientation.Horizontal, 8);
     private readonly Box links = Box.New(Orientation.Vertical, 4);
+    private readonly Box navigation = Box.New(Orientation.Vertical, 0);
     private string state = "Normal";
     internal event Action<string>? StateChanged;
     private string ActualState => state == "Disabled" ? state :
@@ -28,13 +29,12 @@ internal sealed class AlbumPreview
         var album = Box.New(Orientation.Horizontal, 0);
         Widget = album;
         album.SetName(scope);
-        album.SetSizeRequest(560, 235);
+        album.HeightRequest = 255;
         album.SetOverflow(Overflow.Hidden);
         // GTK installs CSS per display. Scope it to this instance and its lifetime.
         album.OnRealize += (_, _) => StyleContext.AddProviderForDisplay(album.GetDisplay(), css, 600);
         album.OnUnrealize += (_, _) => StyleContext.RemoveProviderForDisplay(album.GetDisplay(), css);
 
-        var navigation = Box.New(Orientation.Vertical, 0);
         navigation.AddCssClass("navigation");
         album.Append(navigation);
         navigation.WidthRequest = 152;
@@ -85,7 +85,7 @@ internal sealed class AlbumPreview
     internal void Detach(bool full)
     {
         Widget.Vexpand = full;
-        Widget.HeightRequest = full ? 185 : 235;
+        Widget.HeightRequest = full ? 185 : 255;
         panel.SetOrientation(full ? Orientation.Vertical : Orientation.Horizontal);
         fields.SetOrientation(full ? Orientation.Horizontal : Orientation.Vertical);
         fields.Spacing = full ? 10 : 5;
@@ -95,6 +95,20 @@ internal sealed class AlbumPreview
         cover.Vexpand = full;
         if (full) Widget.AddCssClass("detached");
         else Widget.RemoveCssClass("detached");
+    }
+
+    // Stack the album controls before the Save button would scroll out of view.
+    internal void FitDetached(int width)
+    {
+        static int Minimum(Widget widget)
+        {
+            widget.Measure(Orientation.Horizontal, -1, out int min, out _, out _, out _);
+            return min;
+        }
+        int row = Minimum(navigation) + 2 * fields.Spacing + 62; // outer inset, content padding and border
+        for (var child = fields.GetFirstChild(); child != null; child = child.GetNextSibling())
+            row += Minimum(child);
+        fields.SetOrientation(width < row ? Orientation.Vertical : Orientation.Horizontal);
     }
 
     internal void SetState(string value)

@@ -47,7 +47,7 @@ internal sealed partial class MainWindow
         WatchCorner(layout);
         layout.Append(BuildToolbar());
         layout.Append(Separator.New(Orientation.Horizontal));
-        body.SetSizeRequest(850, 510);
+        body.HeightRequest = 510;
         layout.Append(Scroll(body));
         body.Vexpand = true;
         body.Append(sidebar);
@@ -67,14 +67,11 @@ internal sealed partial class MainWindow
         Themes.SelectionMode = SelectionMode.Multiple;
         Themes.OnSelectedRowsChanged += (_, _) => { if (!refreshing && !editing) SelectionChanged(); };
         Themes.TooltipText = "Themes. Use Ctrl or Shift to select multiple rows.";
+        AccessibleName(Themes, Themes.TooltipText);
         var list = Scroll(Themes);
         list.Hexpand = false;
         list.HscrollbarPolicy = PolicyType.Never;
         sidebar.Append(list);
-        var hint = Text("Ctrl or Shift to select multiple", "dim-label");
-        hint.AddCssClass("compact");
-        hint.Xalign = .5f;
-        sidebar.Append(hint);
         transfers.Append(Command("Import", Import, "Add themes from one or more JSON files"));
         var menu = MenuButton.New();
         menu.Label = "Export";
@@ -194,7 +191,7 @@ internal sealed partial class MainWindow
                 strip.Append(Chip(() => color, 12));
             }
             row.Append(strip);
-            row.TooltipText = name;
+            row.TooltipText = $"{name}\nUse Ctrl or Shift to select multiple themes.";
             Themes.Append(row);
         }
         if (Session.Themes.Count > 0)
@@ -262,7 +259,8 @@ internal sealed partial class MainWindow
         string name = Path.GetFileName(Session.Path) ?? "No collection open";
         bool dirty = HasChanges;
         Window.Title = $"{(dirty ? "*" : "")}{name} — JAM Theme Builder";
-        Brand.TooltipText = Session.Path ?? "Choose Save as to create a working file.";
+        saveCollection.TooltipText = "Save collection (Ctrl+S)\n" +
+            (Session.Path ?? "Choose Save as to create a working file.");
         Feedback.Update(dirty, editing ? draft.ValidationWarning : null, recent.Warning ?? Appearance.Warning);
         sidebar.Sensitive = transfers.Sensitive = !editing;
         actions.Visible = !editing;

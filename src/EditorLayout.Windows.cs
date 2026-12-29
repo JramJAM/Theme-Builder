@@ -56,12 +56,20 @@ public partial class MainWindow
         bool shortWindow = Shell.ActualHeight < 682;
         Rail.Width = new(narrow ? 184 : 220);
         WindowTools.Visibility = VisibleWhen(full);
-        PreviewBar.Visibility = TabBar.Visibility = ContrastHost.Visibility = VisibleWhen(!full);
-        PreviewBarRow.Height = new(full ? 0 : 39);
+        PreviewBar.Visibility = TabBar.Visibility = VisibleWhen(!full);
         TabRow.Height = new(full ? 0 : 41);
-        ContrastRow.Height = new(full ? 0 : 34);
-        GalleryRow.Height = full ? new(0) : Star(tab == 2 ? .76 : 1);
-        EditorRow.Height = Star();
+        Shell.MinWidth = full ? 980 : 0;
+        EditorContent.MinWidth = tab == 2 || full ? 740 : 630;
+        bool scrollEditor = !full && Shell.ActualWidth < Rail.Width.Value + 24 + EditorContent.MinWidth;
+        Shell.MinHeight = !full && Shell.ActualWidth < 950 ? 660 : 546;
+        ThemeName.MaxWidth = full ? 240 : Math.Clamp(Shell.ActualWidth - 450, 64, 240);
+        // Keep the editor allocation from the original split. The preview gets
+        // the space recovered by moving the contrast readings into its header.
+        GalleryRow.Height = full ? new(0) : Star();
+        const double fixedHeight = 43 + 39 + 41 + 34 + 6; // Title, preview header, tabs, old readings and inset.
+        double editorHeight = (Shell.ActualHeight - fixedHeight) / (tab == 2 ? 1.76 : 2);
+        EditorRow.Height = full ? Star() : new(TabRow.Height.Value + Math.Max(0, editorHeight)
+            + (scrollEditor ? SystemParameters.HorizontalScrollBarHeight : 0));
         TopRow.Height = full ? new(shortWindow ? 208 : Math.Clamp(Shell.ActualHeight * .31, 227, 290)) : Star();
         MatrixRow.Height = full ? Star() : new(0);
         ColorsWidth.Width = Star(full ? 1.4 : 1);

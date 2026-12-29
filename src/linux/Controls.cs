@@ -90,9 +90,8 @@ internal static class Controls
             .builder.narrow entry { padding-left: 4px; padding-right: 4px; }
             .builder .usage { font-size: .88em; padding: 0 1px; min-height: 17px; }
             .builder .role-heading { color: mix(@theme_selected_bg_color, @theme_fg_color, 0.53); font-weight: bold; }
-            .builder .brand-bar { background: @theme_selected_bg_color; border-radius: 2px; }
-            .builder .brand-name { font-weight: bold; font-size: 1.12em; }
-            .builder.narrow .brand-name { font-size: .95em; }
+            .builder .preview-states button { padding-left: 5px; padding-right: 5px; }
+            .builder .preview-header, .builder .preview-header > flowboxchild { padding: 0; }
             .builder.narrow .app-toolbar button { padding-left: 5px; padding-right: 5px; }
             .builder.app-light .app-toolbar .notice { color: #8a5100; }
             .builder.app-dark .app-toolbar .notice { color: #ffbd59; }

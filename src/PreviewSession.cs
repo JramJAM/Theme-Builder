@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 
@@ -15,9 +16,9 @@ public partial class MainWindow
     private bool shuttingDown;
     internal PreviewWindow? Floating { get; private set; }
     private bool Detached => Floating != null;
-    private readonly StackPanel states = new() { Orientation = Orientation.Horizontal };
-    private readonly UniformGrid readout = new() { Rows = 1 };
-    private readonly List<TextBlock> readings = new();
+    private readonly WrapPanel states = new();
+    private readonly WrapPanel readout = new();
+    internal readonly List<TextBlock> Readings = new();
     internal readonly Dictionary<string, ToggleButton> StateButtons = new();
 
     private void InitializeWindows()
@@ -32,7 +33,7 @@ public partial class MainWindow
             var button = StateButtons[state] = new ToggleButton
             {
                 Content = state, IsChecked = state == "Normal", MinHeight = 26, FontSize = 12,
-                Padding = new Thickness(9, 2, 9, 2), ToolTip = $"Show the Save button in its {state.ToLowerInvariant()} state"
+                ToolTip = $"Show the Save button in its {state.ToLowerInvariant()} state"
             };
             states.Children.Add(button);
             button.Click += (_, _) =>
@@ -41,12 +42,16 @@ public partial class MainWindow
                 Preview.SetState(state);
             };
         }
-        foreach (var name in new[] { "Contrast", "Body text", "Save label", "Selection" })
+        readout.Children.Add(new TextBlock { Text = "Contrast", FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center });
+        foreach (var name in new[] { "Body text", "Save label", "Selection" })
         {
-            var text = new TextBlock { Text = name, FontSize = 12, VerticalAlignment = VerticalAlignment.Center,
-                FontWeight = readings.Count == 0 ? FontWeights.SemiBold : FontWeights.Normal };
-            readout.Children.Add(text);
-            readings.Add(text);
+            var pair = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            pair.Children.Add(new TextBlock { Text = name, FontSize = 12, Margin = new Thickness(0, 0, 4, 0) });
+            var value = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold };
+            pair.Children.Add(value);
+            readout.Children.Add(pair);
+            Readings.Add(value);
         }
         Preview.StateChanged += UpdateContrast;
     }
@@ -58,13 +63,16 @@ public partial class MainWindow
         void Show(int i, string label, string foreground, string background)
         {
             double ratio = EditorLayout.Contrast(draft.RoleHex(foreground), draft.RoleHex(background));
-            readings[i].Text = $"{label}  {ratio:F1}:1 {(ratio >= 4.5 ? "✓" : "⚠")}";
-            readings[i].ToolTip = $"{ThemeFields.Words(foreground)} on {ThemeFields.Words(background)}" +
+            var value = Readings[i];
+            value.Text = $"{ratio:F1}:1 {(ratio >= 4.5 ? "✓" : "⚠")}";
+            string detail = $"{ThemeFields.Words(foreground)} on {ThemeFields.Words(background)}" +
                 (ratio >= 4.5 ? " · At least 4.5 to 1" : " · Below 4.5 to 1");
+            ((StackPanel)value.Parent).ToolTip = detail;
+            AutomationProperties.SetName(value, $"{label} {ratio:F1} to 1. {detail}");
         }
-        Show(1, "Body text", "primaryText", "appBackground");
-        Show(2, "Save label", fg, bg);
-        Show(3, "Selection", "selectedForeground", "selectedBackground");
+        Show(0, "Body text", "primaryText", "appBackground");
+        Show(1, "Save label", fg, bg);
+        Show(2, "Selection", "selectedForeground", "selectedBackground");
     }
 
     private void UpdatePreviewWindow()

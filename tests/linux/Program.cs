@@ -104,7 +104,7 @@ internal static class Program
         Check(toolbar.GetNextSibling() is Gtk.Separator divider &&
             divider.GetNextSibling() is Gtk.ScrolledWindow { } body && body == layout.GetLastChild(),
             "Unexpected footer or reserved space.");
-        Check(toolbar.GetFirstChild() == w.Brand && w.Brand.GetNextSibling() == w.Appearance.Toggle &&
+        Check(toolbar.GetFirstChild() == w.Appearance.Toggle &&
             w.Appearance.Toggle.GetNextSibling() is Gtk.Overlay slot && slot.GetNextSibling() == w.ToolbarActions,
             "Toolbar order changed.");
         var shortcuts = w.ToolbarActions.GetFirstChild()!;
@@ -146,6 +146,60 @@ internal static class Program
         Dialog()!.Close();
         await WaitUntil(() => Dialog() == null, "Keyboard shortcuts did not return to the editor.");
         w.Appearance.Toggle.GrabFocus();
+    }
+
+    private static IEnumerable<Gtk.Widget> VisibleChildren(Gtk.Widget parent)
+    {
+        for (var widget = parent.GetFirstChild(); widget != null; widget = widget.GetNextSibling())
+        {
+            if (!widget.GetMapped()) continue;
+            yield return widget;
+            foreach (var child in VisibleChildren(widget)) yield return child;
+        }
+    }
+
+    private static async Task<Gtk.Button> CheckPreview(MainWindow w, string? captures, string name,
+        int width, bool singleRow)
+    {
+        bool detached = w.PreviewWindow != null;
+        var window = w.PreviewWindow ?? w.Window;
+        int height = detached ? 520 : 800;
+        window.SetDefaultSize(width, height);
+        await WaitUntil(() => Math.Abs(window.GetWidth() - width) <= 16 && w.Preview.Widget.GetMapped(),
+            $"Preview didn't resize for {name}.");
+        await Inspect(window, captures, name);
+        var widgets = VisibleChildren(window.Child!).ToArray();
+        var labels = widgets.OfType<Gtk.Label>().ToArray();
+        var readings = labels.Where(l => l.GetText().Contains(":1")).ToArray();
+        var placement = widgets.OfType<Gtk.Button>().Single(b => b.Label == (detached ? "Dock preview" : "Pop out"));
+        var live = labels.SingleOrDefault(l => l.GetText() == "Live preview");
+        Check((live == null) == detached && labels.All(l => l.GetText() != "Save button state") &&
+            readings.Select(l => l.GetText().Split('\n')[0]).SequenceEqual(["Body text", "Save label", "Selection"]) &&
+            readings.All(l => l.TooltipText != null && !l.GetLayout().IsEllipsized()), "Missing preview information.");
+        (float X, float Y, float Right, float Bottom) Bounds(Gtk.Widget widget)
+        {
+            Check(widget.ComputeBounds(window, out var r), "Preview control has no bounds.");
+            return (r.GetX(), r.GetY(), r.GetX() + r.GetWidth(), r.GetY() + r.GetHeight());
+        }
+        var sample = Bounds(w.Preview.Widget);
+        var client = Bounds(window.Child!);
+        List<Gtk.Widget> header = [labels.Single(l => l.GetText() == "Contrast"), .. readings];
+        if (live != null) header.Add(live);
+        header.AddRange(w.States.Values);
+        header.Add(placement);
+        var previous = Bounds(header.First());
+        foreach (var widget in header)
+        {
+            var bounds = Bounds(widget);
+            Check(bounds.X >= client.X && bounds.Right <= client.Right && bounds.Bottom <= sample.Y &&
+                (widget == header[0] || bounds.X >= previous.Right - 1 || !singleRow && bounds.Y >= previous.Bottom),
+                $"Preview header clipped or out of order in {name} at {bounds} after {previous}.");
+            previous = bounds;
+        }
+        Check(Bounds(widgets.OfType<Gtk.Button>().Single(b => b.Label == "Save")).Right <= client.Right &&
+            (detached ? Math.Abs(sample.Bottom - client.Bottom + 12) <= 1 :
+            sample.Bottom <= Bounds(w.Fields["s1"]).Y), $"Preview didn't use its space in {name}.");
+        return placement;
     }
 
     private static async Task TestAppearance(MainWindow w, RecentCollection recent)
@@ -241,6 +295,7 @@ internal static class Program
         Check(w.Description.Buffer!.Text == "" && w.Fields["scrimOpacity"].GetText() == "0.48",
             "Missing optional field defaults.");
         w.Fields["name"].SetText("New Fjord");
+        w.AppearanceField.Selected = (uint)Array.IndexOf(ThemeFields.Choices("appearance"), "light");
         w.Fields["s1"].SetText("#22");
         Check(w.Feedback.Current.Kind == StatusKind.Warning && w.Window.Title!.StartsWith('*'),
             "Invalid draft has no warning or dirty title.");
@@ -287,7 +342,8 @@ internal static class Program
         Check(File.ReadAllText(Path.Combine(dir, "config", "jam-theme-builder", "last-collection.txt")) == save,
             "XDG preference missing.");
         w.Start(null);
-        Check(w.Brand.TooltipText == save && w.Window.Title!.StartsWith("Saved.json"), "Working path missing.");
+        Check(w.ToolbarActions.GetLastChild()!.TooltipText == $"Save collection (Ctrl+S)\n{save}" &&
+            w.Window.Title!.StartsWith("Saved.json"), "Working path missing.");
         w.Edit();
         Check(!w.Window.Title!.StartsWith('*') && w.Feedback.Current.Kind == StatusKind.Idle &&
             await w.CanLeave(() => throw new Exception("Unchanged edit prompted.")), "False unsaved state.");
@@ -308,7 +364,14 @@ internal static class Program
         Check(w.Fields["s1"].GetText() == "#1F2940", "Create did not copy selected palette.");
         w.CancelEdit();
         Check(!w.Session.Dirty && w.Session.Themes.Count == 1, "Cancelled edit changed session.");
-        await Inspect(w.Window, captures, "collection");
+        Check(w.Themes.SelectionMode == Gtk.SelectionMode.Multiple &&
+            w.Themes.TooltipText!.Contains("Ctrl or Shift") &&
+            VisibleChildren(w.Window).OfType<Gtk.Label>().All(l => !l.GetText().Contains("Ctrl or Shift")),
+            "Sidebar selection guidance should be available on demand.");
+        await CheckPreview(w, captures, "docked-compact", 700, false);
+        Check(w.Picker.Hue.GetWidth() >= 100 && w.Picker.Summary.GetMapped(), "Compact picker is squeezed.");
+        await CheckPreview(w, captures, "collection", 1130, true);
+        await CheckPreview(w, captures, "docked-wide", 1260, true);
         w.SelectTab(2);
         await Inspect(w.Window, captures, "roles");
         w.RoleSearch.SetText("App background");
@@ -326,21 +389,42 @@ internal static class Program
         w.Picker.Hue.SetValue(112);
         var color = w.Fields["s3"].GetText();
         Check(color != "#236BB5" && ThemeFields.IsHex(color), "No inline picker update.");
-        w.PopOut();
+        var popOut = await CheckPreview(w, captures, "docked", 1170, true);
+        Check(popOut.GrabFocus() && popOut.Activate(), "Cannot activate Pop out from the keyboard.");
+        await WaitUntil(() => w.PreviewWindow != null, "Pop out didn't open a window.");
         var preview = w.PreviewWindow!;
-        await Inspect(preview, captures, "detached");
+        await CheckPreview(w, captures, "detached-compact", 480, false);
+        var settings = Gtk.Settings.GetDefault()!;
+        string? font = settings.GtkFontName;
+        settings.GtkFontName = "Sans 14";
+        await CheckPreview(w, captures, "detached-large-text", 760, false);
+        settings.GtkFontName = font;
+        await CheckPreview(w, captures, "detached-wide", 1130, true);
+        var dock = await CheckPreview(w, captures, "detached", 880, true);
+        Check(preview.Title == "Fjord (Light theme) — Live preview — JAM Theme Builder", "Missing preview title.");
         await Inspect(w.Window, captures, "editor");
         Check(w.Fields["name"].GetMapped() && w.Fields["scrimOpacity"].GetMapped() && w.Picker.Widget.GetMapped()
             && w.RoleRows["inputText"].GetMapped(), "Detached editor hid tools.");
         w.PopOut();
         Check(w.PreviewWindow == preview, "Show preview created a duplicate.");
         w.Fields["name"].SetText("Live updates");
-        Check(preview.Title!.StartsWith("Live updates"), "Detached preview did not update.");
+        w.AppearanceField.Selected = (uint)Array.IndexOf(ThemeFields.Choices("appearance"), "dark");
+        Check(preview.Title == "Live updates (Dark theme) — Live preview — JAM Theme Builder",
+            "Detached preview did not update.");
         foreach (var state in EditorLayout.States)
         {
-            w.States[state].Active = true;
-            Check(w.SaveContrast.GetText().Contains(":1"), "Save contrast missing.");
+            var button = w.States[state];
+            Check(button.GrabFocus() && button.Activate(), $"Cannot activate {state} from the keyboard.");
+            await WaitUntil(() => button.Active, "State activation failed.");
+            Check(w.SaveContrast.GetText().Contains(":1") && w.SaveContrast.TooltipText!.StartsWith(
+                ThemeFields.Words(EditorLayout.ButtonRoles(state).Foreground)), "Save contrast didn't update.");
         }
+        Check(dock.GrabFocus() && dock.Activate(), "Cannot activate Dock preview from the keyboard.");
+        await WaitUntil(() => w.PreviewWindow == null && w.Window.GetFocus() == popOut, "Dock did not restore focus.");
+        Check(w.States["Disabled"].Active, "Docking lost the selected state.");
+        w.PopOut();
+        preview = w.PreviewWindow!;
+        await Inspect(preview, null, "");
         preview.Close();
         await WaitUntil(() => w.PreviewWindow == null && w.Preview.Widget.GetMapped(), "Close did not dock.");
         Check(w.Fields["s3"].GetText() == color && w.Fields["name"].GetText() == "Live updates",
@@ -396,7 +480,9 @@ internal static class Program
         var preferenceBeforeClose = w.Appearance.Choice;
         w.PopOut();
         await Inspect(w.PreviewWindow!, null, "");
-        Check(!w.Preview.Widget.GetMapped(), "Multiple selection showed a stale preview.");
+        Check(!w.Preview.Widget.GetMapped() && !w.SaveContrast.GetMapped() &&
+            !w.States["Normal"].GetMapped() && w.PreviewWindow!.Title == "Live preview — JAM Theme Builder",
+            "Multiple selection showed a stale preview.");
         w.Window.Close();
         var savedLayout = recent.LoadWindows();
         Check(savedLayout is { Detached: true, Main: not null, Preview: not null }, "Window settings missing.");

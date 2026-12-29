@@ -83,7 +83,8 @@ public partial class MainWindow : Window
         bool dirty = HasChanges;
         string file = Path.GetFileName(Session.Path) ?? "No collection open";
         Title = $"{(dirty ? "*" : "")}{file} — JAM Theme Builder";
-        Brand.ToolTip = Session.Path ?? "Choose Save as to create a working file.";
+        SaveButton.ToolTip = Session.Path == null ? "Save collection (Ctrl+S)" : $"Save collection (Ctrl+S)\n{Session.Path}";
+        System.Windows.Automation.AutomationProperties.SetHelpText(SaveButton, (string)SaveButton.ToolTip);
         feedback.Update(dirty, editing ? draft.ValidationWarning : null, recent.Warning ?? appearanceWarning);
         Sidebar.IsEnabled = !editing;
         Transfers.IsEnabled = !editing;
@@ -111,7 +112,8 @@ public partial class MainWindow : Window
             row.Children.Add(new TextBlock { Text = name, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis });
             var item = new ListBoxItem { Padding = new Thickness(7, 2, 4, 2), MinHeight = 27, Margin = new Thickness(0),
                 Content = row, Tag = name + " " + theme["id"] + " " + theme["description"],
-                ToolTip = theme["description"]?.ToString() is { Length: > 0 } description ? name + "\n" + description : name,
+                ToolTip = (theme["description"]?.ToString() is { Length: > 0 } description ? name + "\n" + description : name)
+                    + "\n" + Themes.ToolTip,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch };
             System.Windows.Automation.AutomationProperties.SetName(item, name);
             Themes.Items.Add(item);

@@ -6,21 +6,16 @@ namespace JAMThemeBuilder;
 
 public partial class PreviewWindow : Window
 {
-    internal PreviewWindow()
-    {
-        InitializeComponent();
-        SizeChanged += (_, _) => StateLabel.Visibility = ActualWidth < 535 ? Visibility.Collapsed : Visibility.Visible;
-    }
+    internal PreviewWindow() => InitializeComponent();
 
     private void ReturnToEditor(object sender, RoutedEventArgs e) => Close();
 
     internal void Display(ThemeDraft? theme)
     {
         var active = theme != null;
-        Gallery.Visibility = Readout.Visibility = Options.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        Gallery.Visibility = Readout.Visibility = States.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
         Empty.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
-        Heading.Text = theme == null ? "" : theme["name"] + "   ·   " + theme.Appearance;
-        Heading.ToolTip = theme?["description"];
-        Title = (theme == null ? "Live preview" : theme["name"] + " — Live preview") + " — JAM Theme Builder";
+        Title = (theme == null ? "" : $"{theme["name"]} ({theme.Appearance}) — ") + "Live preview — JAM Theme Builder";
+        Header.ToolTip = theme?["description"] is { Length: > 0 } description ? description : null;
     }
 }
