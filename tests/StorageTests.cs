@@ -26,8 +26,8 @@ internal static class StorageTests
     {
         // Inspect the actual JSON before the compatibility reader can normalize it.
         var root = JsonNode.Parse(File.ReadAllBytes(path))!.AsObject();
-        Check(root["Source"]?.GetValue<string>() == "https://github.com/JramJAM/Theme-Builder",
-            "Saved JSON must identify Theme Builder as its source.");
+        Check(root["Source"]?.GetValue<string>() == "https://github.com/JramJAM",
+            "Saved JSON must link to the JramJAM profile.");
         root.Remove("Source");
         static bool NoVersions(JsonObject obj) => !obj.ContainsKey("schemaVersion") && !obj.ContainsKey("collectionVersion");
         Check(NoVersions(root) && root["themes"]!.AsArray().All(t => NoVersions(t!.AsObject())),

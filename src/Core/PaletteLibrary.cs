@@ -32,11 +32,13 @@ internal sealed class AppPalette(JsonObject theme)
 }
 
 // Each open picker owns these previews. Only selecting a card changes the library.
-internal sealed class PalettePreview(AppPalette current, AppPalette? alternate)
+internal sealed class PalettePreview(AppPalette current, AppPalette? alternate, int libraryIndex)
 {
     private bool? appDark;
+    private int LibraryIndex { get; } = libraryIndex;
     internal AppPalette Current => current;
     internal AppPalette? Alternate => alternate;
+    internal bool ChangesName => alternate != null && current.Name != alternate.Name;
     internal string ToggleHelp => alternate == null ? "" :
         $"Preview {alternate.Name} ({alternate.Mode}). Select the card to apply it.";
 
@@ -56,6 +58,17 @@ internal sealed class PalettePreview(AppPalette current, AppPalette? alternate)
     }
 
     internal bool HasOverride(bool dark) => appDark == dark && alternate != null && current.Dark != dark;
+
+    // The System Default card has no preview. Equal names keep their library
+    // order even after switching between partners with different names.
+    internal static int Compare(PalettePreview? left, PalettePreview? right)
+    {
+        if (left == right) return 0;
+        if (left == null) return -1;
+        if (right == null) return 1;
+        int byName = StringComparer.CurrentCultureIgnoreCase.Compare(left.Current.Name, right.Current.Name);
+        return byName != 0 ? byName : left.LibraryIndex.CompareTo(right.LibraryIndex);
+    }
 }
 
 internal sealed partial class RecentCollection
@@ -186,11 +199,12 @@ internal sealed class PaletteLibrary
         var cards = new List<PalettePreview>();
         foreach (var (first, partner) in ThemeLinks.Groups(document["themes"]!.AsArray()))
         {
-            var card = new PalettePreview(Themes[first], partner is int i ? Themes[i] : null);
+            var card = new PalettePreview(Themes[first], partner is int i ? Themes[i] : null, first);
             card.FollowMode(dark);
             if (card.Alternate != null && overrides?.Contains(card.Alternate.Id) == true) card.Toggle();
             cards.Add(card);
         }
+        cards.Sort(PalettePreview.Compare);
         return cards;
     }
 

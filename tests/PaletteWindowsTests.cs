@@ -74,7 +74,8 @@ internal static partial class Program
         {
             var cards = picker.Cards.Select(c => c.Option).ToArray();
             Check(cards[0].IsChecked == true && !picker.Cards[0].Toggle.IsVisible &&
-                picker.Cards.Skip(1).Select(c => c.Preview!.Current.Name).SequenceEqual(PaletteLibraryTests.DefaultNames) &&
+                picker.Cards.Skip(1).Select(c => c.Preview!.Current.Name)
+                    .SequenceEqual(PaletteLibraryTests.DefaultNames.Order(StringComparer.CurrentCultureIgnoreCase)) &&
                 picker.Cards.Skip(1).All(c => c.Toggle.IsVisible && c.Toggle.Focusable && c.Preview!.Current.Dark == w.IsDark),
                 "Expected System Default and all paired theme cards in order");
             Capture(picker, captures, "palette-defaults");
@@ -88,7 +89,7 @@ internal static partial class Program
             }
             Check(Hit(first.Option) == first.Option && Hit(first.Toggle) == first.Toggle,
                 "Preview and apply buttons must have separate click targets.");
-            var sky = picker.Cards[^1];
+            var sky = picker.Cards.Single(c => c.Preview?.Current.Name == "Sky");
             if (w.IsDark)
             {
                 sky.Toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -99,16 +100,16 @@ internal static partial class Program
             sky.Toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Capture(picker, null, "");
             Check(!Fading(picker) && !Fading(w) && sky.Preview.Current.Dark && w.Palettes.Selected == null && profile.PaletteId == null &&
-                cards[0].IsChecked == true && cards[^1].IsChecked == false &&
+                cards[0].IsChecked == true && sky.Option.IsChecked == false &&
                 AutomationProperties.GetName(sky.Toggle).Contains("Light"), "Preview applied or failed to update");
-            KeyPress(cards[0], Key.End);
-            Check(w.Palettes.Selected is { Name: "Sky", Dark: true } && cards[^1].IsChecked == true, "Last default inaccessible");
-            Check(picker.Cards.Skip(1).SkipLast(1).All(c => c.Preview!.Current.Dark == w.IsDark),
+            KeyPress(sky.Option, Key.Enter);
+            Check(w.Palettes.Selected is { Name: "Sky", Dark: true } && sky.Option.IsChecked == true, "Sky Dark inaccessible");
+            Check(picker.Cards.Skip(1).Where(c => c != sky).All(c => c.Preview!.Current.Dark == w.IsDark),
                 "Applying Sky Dark missed another linked preview.");
             bool animate = SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
             Check(Fading(picker) == animate && Fading(w) == animate && Fading(w.Floating!) == animate,
                 "Picker did not switch all open windows together.");
-            // The scroll viewer may still be bringing the last card into view.
+            // The scroll viewer may still be bringing the selected card into view.
             Check(Hit(picker.Done) == picker.Done, "The fade blocked picker controls.");
             WaitForFade(picker);
             WaitForFade(w);
@@ -126,13 +127,13 @@ internal static partial class Program
         });
         Dialog<PalettePicker>(w, w.PaletteButton, picker =>
         {
-            var sky = picker.Cards[^1];
+            var sky = picker.Cards.Single(c => c.Preview?.Current.Name == "Sky");
             Check(sky.Option.IsChecked == w.IsDark && picker.Cards.Skip(1).All(c => c.Preview!.Current.Dark == w.IsDark),
                 "Reopening did not restore the current mode on all cards.");
             if (sky.Preview!.Current.Dark) sky.Toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             sky.Option.RaiseEvent(new RoutedEventArgs(RadioButton.ClickEvent));
             Check(w.Palettes.Selected is { Name: "Sky", Dark: false } && sky.Option.IsChecked == true &&
-                picker.Cards.Skip(1).SkipLast(1).All(c => c.Preview!.Current.Dark == w.IsDark),
+                picker.Cards.Skip(1).Where(c => c != sky).All(c => c.Preview!.Current.Dark == w.IsDark),
                 "Card did not apply the displayed variant");
             sky.Toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             KeyPress(sky.Option, Key.Enter);
@@ -175,13 +176,18 @@ internal static partial class Program
             var cards = picker.Cards.Select(c => c.Option).ToArray();
             Check(cards.Length == 7 && cards[0].IsChecked == true && picker.Cards.All(c => !c.Toggle.IsVisible),
                 "Incorrect initial selection or an unlinked card offered a preview switch");
+            Check(picker.Cards.Skip(1).Select(c => c.Preview!.Current.Name)
+                .SequenceEqual(["Clear Sky", "Evergreen", "Midnight", "Orchard", "Petal", "Plum"]),
+                "Imported themes did not appear alphabetically below System Default");
             KeyPress(cards[0], Key.Down);
             Check(cards[1].IsChecked == true && w.Palettes.Selected?.Id == "sample-1", "First theme unavailable");
             KeyPress(cards[1], Key.Right);
+            Check(cards[2].IsChecked == true && w.Palettes.Selected?.Id == "sample-4", "Right skipped Evergreen");
+            KeyPress(cards[2], Key.Right);
             Capture(picker, captures, "palette-picker");
             Capture(w, captures, "palette-applied");
             Capture(w.Floating!, captures, "palette-preview");
-            Check(picker.Selection.Text == "Midnight selected." && cards[2].IsChecked == true, "Keyboard selection failed");
+            Check(picker.Selection.Text == "Midnight selected." && cards[3].IsChecked == true, "Keyboard selection failed");
             if (!SystemParameters.HighContrast)
             {
                 static string Hex(Brush brush) => ((SolidColorBrush)brush).Color.ToString()[3..];
@@ -201,11 +207,11 @@ internal static partial class Program
                     picker.Done.TranslatePoint(new Point(picker.Done.ActualWidth, 0), picker).X <= picker.ActualWidth,
                     $"Palette layout at {width}");
             }
-            KeyPress(cards[2], Key.End);
-            Check(cards[^1].IsChecked == true, "End ignored");
+            KeyPress(cards[3], Key.End);
+            Check(cards[^1].IsChecked == true && w.Palettes.Selected?.Name == "Plum", "End ignored");
             KeyPress(cards[^1], Key.Home);
             Check(w.AppliedPalette == null && cards[0].IsChecked == true, "System reset unavailable");
-            KeyPress(cards[2], Key.Enter);
+            KeyPress(cards[3], Key.Enter);
             KeyPress(picker, Key.Escape);
         });
         CheckDraft();
@@ -223,6 +229,8 @@ internal static partial class Program
         w.Palettes.Select("sample-2");
         Dialog<PalettePicker>(w, w.PaletteButton, picker =>
         {
+            Check(picker.Cards[3].Option.IsChecked == true && picker.Cards[3].Preview?.Current.Id == "sample-2",
+                "Reopening checked the wrong card after sorting");
             Dialog<PaletteManager>(picker, picker.Manage, manager =>
             {
                 var remove = (Button)((FrameworkElement)manager.Rows.Children[1]).FindName("Request");
@@ -240,6 +248,35 @@ internal static partial class Program
             Check(picker.Choices.Children.Count == 6 && picker.Cards[0].Option.IsChecked == true,
                 "Picker did not refresh after removal");
             PressSpace(picker, picker.Done);
+        });
+        // Distinct names on a linked pair move its card across the other imported themes.
+        var pair = PaletteSamples.Create()["themes"]!.AsArray();
+        var light = pair[0]!.DeepClone();
+        var dark = pair[1]!.DeepClone();
+        light["id"] = "paired-light";
+        dark["pairedThemeId"] = "paired-light";
+        dark["id"] = "paired-dark";
+        light["pairedThemeId"] = "paired-dark";
+        light["name"] = "alpha";
+        dark["name"] = "Zulu";
+        var pairFile = Path.Combine(dir, "pair.json");
+        ThemeFile.Save(pairFile, new JsonObject { ["themes"] = new JsonArray(light, dark) }, null);
+        w.Palettes.Import(pairFile);
+        Dialog<PalettePicker>(w, w.PaletteButton, picker =>
+        {
+            var linked = picker.Cards.Single(c => c.Preview?.Alternate != null);
+            Check(picker.Cards[w.IsDark ? 6 : 1] == linked, "Linked card opened in the wrong position");
+            linked.Toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Capture(picker, null, "");
+            int index = w.IsDark ? 1 : 6;
+            int columns = picker.Choices.ColumnDefinitions.Count;
+            Check(picker.Cards[index] == linked && Grid.GetRow(linked.Root) == 1 + (index - 1) / columns &&
+                Grid.GetColumn(linked.Root) == (index - 1) % columns && picker.Cards[0].Option.IsChecked == true &&
+                w.Palettes.Selected == null, "Preview failed to move by displayed name or changed the selection");
+            KeyPress(linked.Option, index == 1 ? Key.Right : Key.Left);
+            Check(w.Palettes.Selected?.Name == (index == 1 ? "Clear Sky" : "Plum"),
+                "Keyboard navigation followed the old position of the linked card");
+            KeyPress(picker.Cards.Single(c => c.Option.IsChecked == true).Option, Key.Home);
         });
         w.Close();
         Check(new PaletteLibrary(profile).Selected == null && File.ReadAllBytes(input).SequenceEqual(bytes),

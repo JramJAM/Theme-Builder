@@ -10,6 +10,7 @@ internal sealed class PalettePicker
     private readonly Appearance appearance;
     private PaletteLibrary Library => appearance.Library;
     private readonly Grid grid = Grid.New();
+    private readonly ScrolledWindow scroll;
     private readonly Label hint = Text("", null, true);
     private readonly Box heading = Row(14), footer = Row();
     internal readonly Label Status = Text("", null, true);
@@ -39,19 +40,10 @@ internal sealed class PalettePicker
         grid.Valign = Align.Start;
         grid.MarginEnd = 6;
         AccessibleName(grid, "Color themes");
-        var scroll = Scroll(grid);
+        scroll = Scroll(grid);
         scroll.MinContentHeight = 90;
         scroll.HscrollbarPolicy = PolicyType.Never;
-        // Adjustment bounds change before GTK has allocated the new rows.
-        // Wait for the allocation before scrolling a focused card into view.
-        scroll.Vadjustment!.OnChanged += (adjustment, _) => GLib.Functions.IdleAdd(200, () =>
-        {
-            if (Window.GetMapped() && Window.GetFocus() is Button focus &&
-                cards.Find(c => c.Button == focus || c.Variant == focus) is { } card &&
-                card.Cell.ComputeBounds(grid, out var rect))
-                adjustment.ClampPage(rect.GetY(), rect.GetY() + rect.GetHeight());
-            return false;
-        });
+        scroll.Vadjustment!.OnChanged += (_, _) => RevealFocusedCard();
         layout.Append(scroll);
         Status.AccessibleRole = AccessibleRole.Status;
         footer.Append(Status);
@@ -130,11 +122,17 @@ internal sealed class PalettePicker
             AddCard(null);
             foreach (var preview in previews) AddCard(preview);
         }
+        bool renamed = false;
         foreach (var card in cards)
         {
-            if (card.Preview?.FollowMode(appearance.Dark) == true) card.Render();
+            if (card.Preview?.FollowMode(appearance.Dark) == true)
+            {
+                renamed |= card.Preview.ChangesName;
+                card.Render();
+            }
             MarkSelection(card);
         }
+        if (renamed) Resort();
         Feedback(Status, Library.Warning ?? (Library.SelectionLabel + " selected." +
             (appearance.HighContrast ? " High contrast takes priority." : "")));
     }
@@ -250,6 +248,7 @@ internal sealed class PalettePicker
             preview!.Toggle();
             Render();
             MarkSelection(card);
+            if (preview.ChangesName) Resort();
         };
         Render();
         int i = cards.Count;
@@ -257,6 +256,23 @@ internal sealed class PalettePicker
         if (i == 0) grid.Attach(cell, 0, 0, Columns, 1);
         else grid.Attach(cell, (i - 1) % Columns, 1 + (i - 1) / Columns, 1, 1);
     }
+
+    private void Resort()
+    {
+        cards.Sort((a, b) => PalettePreview.Compare(a.Preview, b.Preview));
+        PositionCards();
+        RevealFocusedCard();
+    }
+
+    // Wait until GTK allocates the new positions after a resize or a name change.
+    private void RevealFocusedCard() => GLib.Functions.IdleAdd(200, () =>
+    {
+        if (Window.GetMapped() && Window.GetFocus() is Button focus &&
+            cards.Find(c => c.Button == focus || c.Variant == focus) is { } card &&
+            card.Cell.ComputeBounds(grid, out var rect))
+            scroll.Vadjustment!.ClampPage(rect.GetY(), rect.GetY() + rect.GetHeight());
+        return false;
+    });
 
     private void Arrange(int width)
     {
@@ -270,6 +286,11 @@ internal sealed class PalettePicker
         int count = Math.Clamp((width - 40) / Math.Max(300, 20 * em), 1, 3);
         if (Columns == count) return;
         Columns = count;
+        PositionCards();
+    }
+
+    private void PositionCards()
+    {
         foreach (var (i, card) in cards.Index())
         {
             var cell = (GridLayoutChild)grid.GetLayoutManager()!.GetLayoutChild(card.Cell);

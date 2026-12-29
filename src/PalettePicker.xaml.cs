@@ -122,6 +122,7 @@ public partial class PalettePicker : Window
             {
                 preview.Toggle();
                 Render(card);
+                if (preview.ChangesName) Resort();
                 Refresh();
                 card.Root.BringIntoView();
             };
@@ -189,11 +190,17 @@ public partial class PalettePicker : Window
     private void Refresh()
     {
         bool dark = editor.IsDark;
+        bool renamed = false;
         foreach (var card in Cards)
         {
-            if (card.Preview?.FollowMode(dark) == true) Render(card);
+            if (card.Preview?.FollowMode(dark) == true)
+            {
+                renamed |= card.Preview.ChangesName;
+                Render(card);
+            }
             card.Option.IsChecked = Library.Mode == AppAppearance.System && card.Preview?.Current.Id == Library.Selected?.Id;
         }
+        if (renamed) Resort();
         Hint.Text = SystemParameters.HighContrast ? "Windows contrast is active. Your choice will apply when it ends."
             : Library.Themes.Count == 0 ? "Use Add/remove themes to import a JSON theme or collection."
             : Cards.Any(c => c.Preview?.Alternate != null) ? "Use the sun or moon to preview. Select a card to apply it."
@@ -203,6 +210,18 @@ public partial class PalettePicker : Window
         Selection.ToolTip = Selection.Text;
         Warning.Text = Library.Warning ?? "";
         Warning.Visibility = Library.Warning == null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void Resort()
+    {
+        Cards.Sort((a, b) => PalettePreview.Compare(a.Preview, b.Preview));
+        if (Cards.Index().All(entry => Choices.Children[entry.Index] == entry.Item.Root)) return;
+        var focused = Choices.IsKeyboardFocusWithin ? Keyboard.FocusedElement : null;
+        Choices.Children.Clear();
+        foreach (var card in Cards) Choices.Children.Add(card.Root);
+        Choices.ColumnDefinitions.Clear();
+        Reflow();
+        focused?.Focus();
     }
 
     private void Reflow()

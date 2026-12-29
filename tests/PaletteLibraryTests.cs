@@ -193,19 +193,25 @@ internal static class PaletteLibraryTests
         var bytes = settings.SavePalettes(old, null);
         library = new PaletteLibrary(settings);
         var previews = library.CreatePreviews(dark: false);
-        Check(previews.Count == DefaultNames.Length && previews[0].Alternate == null &&
-            previews[1].Current.Name == "Custom" && previews[1].Alternate?.Name == "Apple",
+        var unpaired = previews.Single(p => p.Alternate == null);
+        Check(unpaired.Current.Name == "Strawberry" &&
+            previews.Select(p => p.Current.Name).SequenceEqual(DefaultNames.Select(n => n == "Apple" ? "Custom" : n)
+                .Order(StringComparer.CurrentCultureIgnoreCase)) &&
+            previews.Single(p => p.Current.Name == "Custom").Alternate?.Name == "Apple",
             "Missing, renamed or linked defaults were grouped incorrectly.");
         var night = library.CreatePreviews(dark: true);
-        Check(night[0].Current == previews[0].Current && !night[0].Current.Dark &&
-            night.Skip(1).All(p => p.Current.Dark && p.Alternate?.Dark == false),
+        Check(night.Select(p => p.Current.Name).SequenceEqual(DefaultNames.Order(StringComparer.CurrentCultureIgnoreCase)) &&
+            night.Single(p => p.Alternate == null).Current == unpaired.Current && !unpaired.Current.Dark &&
+            night.Where(p => p.Alternate != null).All(p => p.Current.Dark && p.Alternate?.Dark == false),
             "Dark mode must show every dark partner and leave unlinked themes alone.");
-        night[1].Toggle();
-        Check(!night[1].FollowMode(true) && night[1].Current.Name == "Custom" &&
-            !library.CreatePreviews(true, night)[1].Current.Dark && library.CreatePreviews(true)[1].Current.Dark,
+        var apple = night[0];
+        apple.Toggle();
+        Check(!apple.FollowMode(true) && apple.Current.Name == "Custom" &&
+            library.CreatePreviews(true, night).Select(p => p.Current.Name).SequenceEqual(previews.Select(p => p.Current.Name)) &&
+            library.CreatePreviews(true)[0].Current.Dark,
             "A same-mode refresh lost a manual preview or reopening retained one.");
         foreach (var card in night) card.FollowMode(false);
-        Check(night.All(p => !p.Current.Dark) && night[1].FollowMode(true) && night[1].Current.Dark,
+        Check(night.All(p => !p.Current.Dark) && apple.FollowMode(true) && apple.Current.Dark,
             "An open picker did not track mode changes after a manual preview.");
         library.Select(library.Themes[2].Id);
         library.ToggleAppearance(true, false);
@@ -225,12 +231,12 @@ internal static class PaletteLibraryTests
         foreach (string file in new[] { "Midnight.json", "Clear Sky.json" })
             Check(library.Import(Path.Combine(directory, file)).Contains("Added 1 theme"), "Single paired theme import failed.");
         library.Select("sample-1");
-        var imported = library.CreatePreviews(dark: false).Last();
+        var imported = library.CreatePreviews(dark: false).Single(p => p.Current.Id == "sample-1");
         Check(imported.Current.Id == "sample-1" && imported.Alternate?.Id == "sample-2",
             "A separately imported pair did not open on the selected variant.");
         imported.Toggle();
         Check(imported.Current.Id == "sample-2" && library.Selected?.Id == "sample-1" &&
-            settings.PaletteId == "sample-1" && library.CreatePreviews(false).Last().Current.Id == "sample-1",
+            settings.PaletteId == "sample-1" && library.CreatePreviews(false).Any(p => p.Current.Id == "sample-1"),
             "Previewing a custom pair changed the saved choice or a different picker.");
         library.ToggleAppearance(false, false);
         Check(library.Selected?.Id == "sample-2", "Imported pair did not match by ID.");
@@ -239,7 +245,7 @@ internal static class PaletteLibraryTests
             settings.LoadAppearance() == AppAppearance.System, "Reset followed a link instead of the desktop.");
         editor.Themes[1]!["appearance"] = "light";
         library.Apply(editor.ThemeCopy(1));
-        Check(library.CreatePreviews(false).TakeLast(2).All(card => card.Alternate == null),
+        Check(library.CreatePreviews(false).Count(card => card.Current.Id is "sample-1" or "sample-2" && card.Alternate == null) == 2,
             "The preview picker grouped two light themes.");
         library.ToggleAppearance(false, false);
         Check(library.Selected == null && library.Mode == AppAppearance.Dark, "Matched two light variants.");
@@ -263,6 +269,7 @@ internal static class PaletteLibraryTests
         Check(!File.Exists(settings.PalettePath) && editor.Themes.Count == 0 && settings.StartupPath(null) == null,
             "Showing defaults wrote a library or populated the working collection.");
         editor.Open(PaletteLibrary.DefaultPath);
+        StorageTests.CheckCurrentFile(PaletteLibrary.DefaultPath, editor.Document);
         string folder = Directory.CreateDirectory(Path.Combine(directory, "variants")).FullName;
         ThemeExports.ExportMany(editor, folder, Enumerable.Range(0, editor.Themes.Count).ToArray());
         Check(Directory.GetFiles(folder).Length == DefaultNames.Length, "Linked defaults produced duplicate files.");

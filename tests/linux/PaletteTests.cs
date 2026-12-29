@@ -29,7 +29,7 @@ internal static partial class Program
         Check(w.PaletteButton.GrabFocus() && w.PaletteButton.Activate(), "Palette button inaccessible.");
         await WaitUntil(() => w.ColorThemes?.Window.GetMapped() == true, "Missing palette picker.");
         var picker = w.ColorThemes!;
-        var names = PaletteLibraryTests.DefaultNames;
+        var names = SortedDefaults;
         Check(library.Themes.Count == 2 * names.Length && library.Selected == null, "Missing default themes.");
         await Inspect(picker.Window, captures, "palette-defaults");
         var defaults = VisibleChildren(picker.Window).OfType<Gtk.ToggleButton>().ToArray();
@@ -51,8 +51,9 @@ internal static partial class Program
         }
         Check(Hit(defaults[1]) == defaults[1] && Hit(variants[0]) == variants[0],
             "Preview and apply buttons must have separate click targets.");
-        var sky = defaults[^1];
-        var variant = variants[^1];
+        int skyIndex = Array.IndexOf(names, "Sky");
+        var sky = defaults[skyIndex + 1];
+        var variant = variants[skyIndex];
         var settings = Gtk.Settings.GetDefault()!;
         var originalTheme = settings.GtkThemeName;
         settings.GtkThemeName = "Adwaita-dark";
@@ -67,7 +68,8 @@ internal static partial class Program
             defaults[0].Active && defaults[0].GrabFocus(), "Preview changed selection, saved preference or focus.");
         library.Switch(AppAppearance.System);
         Check(sky.TooltipText!.StartsWith("Sky (Dark)"), "A same-mode refresh reset a manual preview.");
-        Check(picker.Key(Gdk.Constants.KEY_End) && library.Selected is { Name: "Sky", Dark: true } && sky.Active &&
+        Check(sky.GrabFocus() && picker.Key(Gdk.Constants.KEY_Return) &&
+            library.Selected is { Name: "Sky", Dark: true } && sky.Active &&
             AllInMode(defaults, true) && picker.Status.GetText().Contains("Sky (Dark)"), "Default navigation failed.");
         Check(w.Appearance.IsFading == Gtk.Settings.GetDefault()!.GtkEnableAnimations,
             "Picker ignored the animation preference.");
@@ -129,7 +131,10 @@ internal static partial class Program
         manager.Window.Close();
         await WaitUntil(() => picker.Manager == null && window.GetFocus() == picker.Manage, "Manager lost focus.");
         var cards = VisibleChildren(window).OfType<Gtk.ToggleButton>().ToArray();
-        Check(cards.Length == 7 && cards[0].GrabFocus(), "Missing color theme cards.");
+        string[] expected = ["System Default", "Clear Sky", "Evergreen", "Midnight", "Orchard", "Petal", "Plum"];
+        Check(cards.Length == expected.Length && expected.Index().All(pair =>
+            cards[pair.Index].TooltipText?.StartsWith($"{pair.Item} (") == true) &&
+            cards[0].Active && cards[0].GrabFocus(), "Imported themes were not sorted below System Default.");
         async Task Resize(int width, int count)
         {
             window.SetDefaultSize(width, width > 800 ? 680 : 500);
@@ -141,7 +146,8 @@ internal static partial class Program
         }
         await Resize(1040, 3);
         Check(picker.Key(Gdk.Constants.KEY_Down) && picker.Key(Gdk.Constants.KEY_Right) &&
-            library.Selected?.Id == "sample-2" && cards[2].Active && picker.Status.GetText().Contains("Midnight"),
+            library.Selected?.Id == "sample-4" && cards[2].Active && picker.Key(Gdk.Constants.KEY_Right) &&
+            library.Selected?.Id == "sample-2" && cards[3].Active && picker.Status.GetText().Contains("Midnight"),
             "Arrow navigation failed.");
         await WaitUntil(() => Foreground(w.Window) == "#E3EFFF" && Foreground(preview) == "#E3EFFF" &&
             Foreground(window) == "#E3EFFF", "Application and preview chrome did not change colors.");
@@ -149,9 +155,9 @@ internal static partial class Program
         await Inspect(window, captures, "palette-picker");
         await Resize(720, 2);
         await Resize(416, 1);
-        Check(window.GetFocus() == cards[2], "Reflow lost card focus.");
+        Check(window.GetFocus() == cards[3], "Reflow lost card focus.");
         var viewport = VisibleChildren(window).OfType<Gtk.Viewport>().Single();
-        await WaitUntil(() => cards[2].ComputeBounds(viewport, out var r) &&
+        await WaitUntil(() => cards[3].ComputeBounds(viewport, out var r) &&
             r.GetY() >= -1 && r.GetY() + r.GetHeight() <= viewport.GetHeight() + 1,
             "Reflow left focused card outside viewport.");
         await Inspect(window, captures, "palette-compact");
@@ -182,12 +188,48 @@ internal static partial class Program
         await RemovePalette(w, library);
         Check(library.Themes.Count == 5 && new PaletteLibrary(recent).Selected == null &&
             library.Mode == AppAppearance.System && library.Selected == null, "Active removal did not restore defaults.");
+        await TestPreviewOrder(w, dir);
         Check(JsonNode.DeepEquals(w.Session.Document, original) && draft.All(p => w.Fields[p.Key].GetText() == p.Value) &&
             w.Window.Title!.StartsWith('*') && w.Feedback.Current.Kind == StatusKind.Unsaved &&
             w.SaveContrast.GetText() == contrast && w.Selection().SequenceEqual(selection) &&
             w.PreviewWindow == preview && Foreground(w.Preview.Widget) == album,
             "Application colors changed the open draft or detached preview.");
         Console.WriteLine("Palette import, selection, responsive layout, keyboard, contrast and removal passed.");
+    }
+
+    private static async Task TestPreviewOrder(MainWindow w, string dir)
+    {
+        var pair = PaletteSamples.Create()["themes"]!.AsArray();
+        var light = pair[0]!.DeepClone();
+        var dark = pair[1]!.DeepClone();
+        light["name"] = "alpha";
+        dark["name"] = "Zulu";
+        light["id"] = "paired-light";
+        dark["pairedThemeId"] = "paired-light";
+        dark["id"] = "paired-dark";
+        light["pairedThemeId"] = "paired-dark";
+        string path = Path.Combine(dir, "different-names.json");
+        ThemeFile.Save(path, new JsonObject { ["themes"] = new JsonArray(light, dark) }, null);
+        w.Appearance.Library.Import(path);
+        w.PaletteButton.Activate();
+        await WaitUntil(() => w.ColorThemes?.Window.GetMapped() == true, "Picker did not reopen.");
+        var picker = w.ColorThemes!;
+        var toggle = VisibleChildren(picker.Window).OfType<Gtk.Button>()
+            .Single(b => b.TooltipText?.StartsWith("Preview ") == true);
+        var card = VisibleChildren(picker.Window).OfType<Gtk.ToggleButton>()
+            .Single(b => b.GetParent() is Gtk.Overlay);
+        var cell = card.GetParent()!;
+        var layout = (Gtk.GridLayoutChild)cell.GetParent()!.GetLayoutManager()!.GetLayoutChild(cell);
+        int position = w.Appearance.Dark ? 0 : 5;
+        Check(toggle.GrabFocus() && toggle.Activate(), "Cannot switch the renamed pair.");
+        await WaitUntil(() => layout.Row == 1 + position / picker.Columns && layout.Column == position % picker.Columns,
+            "The preview did not move to its new alphabetical position.");
+        Check(picker.Window.GetFocus() == toggle && w.Appearance.Library.Selected == null && card.GrabFocus() &&
+            picker.Key((uint)(position == 0 ? Gdk.Constants.KEY_Right : Gdk.Constants.KEY_Left)) &&
+            w.Appearance.Library.Selected?.Name == (position == 0 ? "Clear Sky" : "Plum"),
+            "The reordered card lost focus or keyboard navigation followed the old position.");
+        picker.Key(Gdk.Constants.KEY_Home);
+        picker.Window.Close();
     }
 
     private static async Task RemovePalette(MainWindow w, PaletteLibrary library)

@@ -11,7 +11,7 @@ namespace JAMThemeBuilder;
 
 public static class ThemeFile
 {
-    private const string RepositoryUrl = "https://github.com/JramJAM/Theme-Builder";
+    private const string SourceUrl = "https://github.com/JramJAM";
     private static readonly string[] LegacyStates = ["hover", "pressed", "selected", "focus", "disabled"];
     private static readonly JsonNode DefaultOpacity = JsonNode.Parse(ThemeFields.DefaultOpacity)!;
     internal const int MaxBytes = 16 * 1024 * 1024;
@@ -252,7 +252,7 @@ public static class ThemeFile
     {
         var copy = document.DeepClone().AsObject();
         Normalize(copy);
-        copy.Insert(0, "Source", RepositoryUrl);
+        copy.Insert(0, "Source", SourceUrl);
         var bytes = JsonSerializer.SerializeToUtf8Bytes(copy, Format);
         if (bytes.Length > MaxBytes)
             throw new InvalidDataException("The collection exceeds 16 MiB. Export individual themes or reduce its size.");

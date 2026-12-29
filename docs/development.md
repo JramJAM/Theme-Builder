@@ -6,11 +6,11 @@ Both targets compile the same C# sources from `src/Core/`. These handle the docu
 
 Save, Save As and Export write a UTF-8 JSON object with a `themes` array. Each exported file preserves the collection metadata. A linked theme has two entries, light first and dark second. Unlinked themes and separately exported variants have one entry per file. Open expects a collection. Import also accepts a standalone theme object with `swatches` and no `themes` key.
 
-Theme Builder automatically writes the case-sensitive `Source` field once per file. It identifies the app that wrote the file. An empty collection looks like this.
+Theme Builder automatically writes the case-sensitive `Source` field once per file. It links to the JramJAM GitHub profile. An empty collection looks like this.
 
 ```json
 {
-  "Source": "https://github.com/JramJAM/Theme-Builder",
+  "Source": "https://github.com/JramJAM",
   "themes": []
 }
 ```
@@ -72,7 +72,7 @@ Under **Details**, choose **Linked dark theme** or **Linked light theme**. The l
 
 The Color themes picker has its own library. It adds missing defaults after existing entries and preserves custom copies, order and selection. The first library edit writes the list and private markers in `color-themes.json`. The `jamDefaultThemes` marker preserves removals and `jamThemeLinks` prevents future launches from restoring links the user removed. The `jamThemeNames` marker records the one-time update of legacy default names. Use **Add/remove themes** to import the bundled file again and restore missing cards. Preserve the UUIDs when refining these palettes.
 
-The palette button opens **Color themes**. The picker uses the same pairing rules as the sidebar and shows one card per linked pair. Its sun or moon shows the displayed mode. Use that button to preview the other version without changing the applied theme or the editor. Select the card to apply the displayed version. The footer identifies the active selection, and the check mark appears only when that version is visible. Each time the picker opens, all linked cards start in the current app mode. A manual preview stays in place until the next mode change or until the picker closes. Unlinked themes have a fixed mode label. **Add/remove themes** still manages each variant separately. Removing the selected theme restores System Default.
+The palette button opens **Color themes**. The picker pins System Default at the top. It uses the same pairing rules as the sidebar and sorts cards alphabetically by the displayed name, ignoring case. Switching to a differently named variant moves the card to its new position. Its sun or moon shows the displayed mode. Use that button to preview the other version without changing the applied theme or the editor. Select the card to apply the displayed version. The footer identifies the active selection, and the check mark appears only when that version is visible. Each time the picker opens, all linked cards start in the current app mode. A manual preview stays in place until the next mode change or until the picker closes. Unlinked themes have a fixed mode label. **Add/remove themes** still manages each variant separately. Removing the selected theme restores System Default.
 
 Use Tab to reach preview buttons, Space to switch a preview and Escape to close the picker. With a card focused, the arrow keys, Home and End select cards. Enter or Space applies the displayed version.
 
