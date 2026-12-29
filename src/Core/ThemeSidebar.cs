@@ -17,20 +17,22 @@ internal sealed class ThemeSidebar
     internal int RowOf(int themeIndex) =>
         themeIndex >= 0 && themeIndex < positions.Length ? positions[themeIndex] : -1;
 
+    // On open (-1), start at the first alphabetical row. For edits, follow the
+    // selected document index and keep other pairs on their current variants.
     internal int Refresh(JsonArray themes, int selectedIndex)
     {
+        if (selectedIndex < 0) Rows = [];
         var active = Rows.Where(row => row.Paired).Select(row => row.Theme["id"]!.ToString())
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var variants = ThemeFields.VariantNames(themes);
         var rows = new List<ThemeRow>();
         positions = new int[themes.Count];
-        if (themes.Count > 0) selectedIndex = Math.Clamp(selectedIndex, 0, themes.Count - 1);
+        selectedIndex = Math.Min(selectedIndex, themes.Count - 1);
         foreach (var (i, partner) in ThemeLinks.Groups(themes))
         {
             var theme = themes[i]!.AsObject();
             if (partner is int other)
             {
-                positions[i] = positions[other] = rows.Count;
                 var row = new ThemeRow(i, theme, true, other, themes[other]!.AsObject());
                 if (selectedIndex == other || (selectedIndex != i && active.Contains(themes[other]!["id"]!.ToString())))
                     row.Toggle();
@@ -38,12 +40,42 @@ internal sealed class ThemeSidebar
             }
             else
             {
-                positions[i] = rows.Count;
                 rows.Add(new ThemeRow(i, theme, variants.Contains(theme["name"]!.ToString())));
             }
         }
-        Rows = rows;
-        return RowOf(selectedIndex);
+        SetRows(rows);
+        return selectedIndex < 0 && Rows.Count > 0 ? 0 : RowOf(selectedIndex);
+    }
+
+    // A search or a variant switch can change the displayed name of a linked pair.
+    internal bool Resort()
+    {
+        var previous = Rows;
+        SetRows(previous);
+        return !Rows.SequenceEqual(previous);
+    }
+
+    private void SetRows(IEnumerable<ThemeRow> rows)
+    {
+        Rows = rows.OrderBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(row => row.FirstIndex).ToArray();
+        foreach (var (position, row) in Rows.Index())
+        {
+            positions[row.Index] = position;
+            if (row.Paired) positions[row.PartnerIndex] = position;
+        }
+    }
+
+    internal int IndexAfterRemoval(int index)
+    {
+        int position = RowOf(index);
+        int next = Rows[position].PartnerIndex;
+        if (next < 0)
+        {
+            if (Rows.Count == 1) return -1;
+            next = Rows[position + 1 < Rows.Count ? position + 1 : position - 1].Index;
+        }
+        return next > index ? next - 1 : next;
     }
 }
 
@@ -51,7 +83,8 @@ internal sealed class ThemeRow(int index, JsonObject theme, bool showMode,
     int partnerIndex = -1, JsonObject? partner = null)
 {
     internal int Index => index;
-    internal int IndexAfterRemoval => !Paired ? index : partnerIndex > index ? partnerIndex - 1 : partnerIndex;
+    internal int PartnerIndex => partnerIndex;
+    internal int FirstIndex => Paired ? Math.Min(index, partnerIndex) : index;
     internal JsonObject Theme => theme;
     internal bool Paired => partner != null;
     internal bool ShowMode => showMode;

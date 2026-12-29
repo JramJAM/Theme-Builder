@@ -145,19 +145,24 @@ internal sealed partial class MainWindow
         var query = ThemeSearch.GetText().Trim();
         int matches = 0;
         var before = Selection();
-        ListBoxRow? first = null;
+        bool renamed = false;
         refreshing = true;
         foreach (var (i, item) in themeSidebar.Rows.Index())
         {
             int previous = item.Index;
+            string name = item.Name;
             bool match = item.Match(query);
+            renamed |= name != item.Name;
             if (previous != item.Index) rowControls[i].Update();
             var row = Themes.GetRowAtIndex(i)!;
             row.Visible = match;
-            if (match) { first ??= row; matches++; }
+            if (match) matches++;
             else if (row.IsSelected()) Themes.UnselectRow(row);
         }
-        if (first != null && Selection().Length == 0) Themes.SelectRow(first);
+        if (renamed) ResortThemes();
+        if (matches > 0 && Selection().Length == 0)
+            Themes.SelectRow(Enumerable.Range(0, themeSidebar.Rows.Count)
+                .Select(i => Themes.GetRowAtIndex(i)!).First(row => row.Visible));
         refreshing = false;
         if (!before.SequenceEqual(Selection())) SelectionChanged();
         count.SetText(query.Length == 0 ? $"Themes  {matches}" : $"Themes  {matches}/{themeSidebar.Rows.Count}");
@@ -170,11 +175,11 @@ internal sealed partial class MainWindow
         {
             Session.Open(recent.StartupPath(argument) ?? PaletteLibrary.DefaultPath);
             Feedback.Reset();
-            Refresh(0);
+            Refresh();
         }
         catch (Exception ex) when (FileError(ex))
         {
-            Refresh(0);
+            Refresh();
             Feedback.Error("Could not open the last collection. Choose Open to try again.  ·  " + ex.Message);
         }
     }
@@ -186,12 +191,35 @@ internal sealed partial class MainWindow
         return indices.ToArray();
     }
 
-    private void Refresh(int position)
+    private void ClearRows()
+    {
+        while (Themes.GetFirstChild() is Widget child) Themes.Remove(child);
+        rowControls.Clear();
+    }
+
+    private void ResortThemes()
+    {
+        var previous = themeSidebar.Rows;
+        if (!themeSidebar.Resort()) return;
+        var state = previous.Index().ToDictionary(entry => entry.Item, entry =>
+        {
+            var row = Themes.GetRowAtIndex(entry.Index)!;
+            return (row.Visible, Selected: row.IsSelected());
+        });
+        ClearRows();
+        foreach (var item in themeSidebar.Rows)
+        {
+            var row = AddThemeRow(item);
+            row.Visible = state[item].Visible;
+            if (state[item].Selected) Themes.SelectRow(row);
+        }
+    }
+
+    private void Refresh(int position = -1)
     {
         refreshing = true;
         editing = creating = false;
-        while (Themes.GetFirstChild() is Widget child) Themes.Remove(child);
-        rowControls.Clear();
+        ClearRows();
         ThemeSearch.SetText("");
         noThemes.Visible = false;
         int selectedRow = themeSidebar.Refresh(Session.Themes, position);
@@ -207,7 +235,7 @@ internal sealed partial class MainWindow
         SelectionChanged();
     }
 
-    private void AddThemeRow(ThemeRow item)
+    private ListBoxRow AddThemeRow(ThemeRow item)
     {
         var content = Row(5);
         string Icon() => item.Dark ? "weather-clear-night-symbolic" : "weather-clear-symbolic";
@@ -245,18 +273,23 @@ internal sealed partial class MainWindow
         }
         rowControls.Add((Update, toggle));
         Update();
-        if (toggle == null) return;
+        if (toggle == null) return row;
         toggle.OnClicked += (_, _) =>
         {
             if (refreshing || busy || DraftPending || row.GetParent() != Themes) return;
+            string previousName = item.Name;
             item.Toggle();
             Update();
             refreshing = true;
             Themes.UnselectAll();
-            Themes.SelectRow(row);
+            if (previousName != item.Name) ResortThemes();
+            var current = Themes.GetRowAtIndex(themeSidebar.RowOf(item.Index))!;
+            Themes.SelectRow(current);
+            if (current != row) current.GrabFocus();
             refreshing = false;
             SelectionChanged(keepTab: true);
         };
+        return row;
     }
 
     private void SelectionChanged(bool keepTab = false)

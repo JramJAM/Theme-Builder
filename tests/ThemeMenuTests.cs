@@ -25,8 +25,8 @@ internal static partial class Program
         int initialCount = w.Palettes.Themes.Count;
         Capture(w, null, "");
         var first = (ListBoxItem)w.Themes.Items[0];
-        var second = (ListBoxItem)w.Themes.Items[1];
-        var third = (ListBoxItem)w.Themes.Items[2];
+        var second = SidebarRow(w, 1);
+        var third = SidebarRow(w, 2);
         MenuItem Open(FrameworkElement target, int command = 0)
         {
             var menu = target.ContextMenu;
@@ -81,7 +81,7 @@ internal static partial class Program
         w.CancelEdit(w, new RoutedEventArgs());
         w.Create(w, new RoutedEventArgs());
         w.Inputs["name"].Text = "Unsaved variation";
-        ApplyToApp((ListBoxItem)w.Themes.Items[1]);
+        ApplyToApp(SidebarRow(w, 1));
         Check(w.Palettes.Selected?.Name == "Midnight", "Variation stole its parent row");
         ApplyToApp(w.DraftMenu);
         Check(w.Palettes.Themes.Count == initialCount + 2 && w.Palettes.Selected?.Name == "Unsaved variation" &&
@@ -89,7 +89,7 @@ internal static partial class Program
             "New theme was not independent");
         w.CancelEdit(w, new RoutedEventArgs());
         w.Start(PaletteLibrary.DefaultPath);
-        var sky = (MainWindow.SidebarItem)w.Themes.Items[^1];
+        var sky = w.Themes.Items.Cast<MainWindow.SidebarItem>().Single(item => item.Row.Name == "Sky");
         sky.Toggle!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         w.Inputs["s3"].Text = "#345678";
         var folder = Directory.CreateDirectory(Path.Combine(directory, "paired-menu")).FullName;

@@ -41,23 +41,23 @@ internal static partial class Program
         w.DraftOptions.Popup();
         await CheckMenu(w.DraftOptions.GetPopover()!, true);
 
-        var copy = w.OptionSnapshot(1);
+        var copy = w.OptionSnapshot(3);
         string folder = Directory.CreateDirectory(Path.Combine(dir, "paired-draft")).FullName;
         string path = Path.Combine(folder, ThemeExports.DefaultFileName(copy, 0, w.Session.Themes));
         await w.RunAsync(() => w.WriteTarget(copy, true, 0, path));
         var pair = ThemeFile.Read(path, out _)["themes"]!.AsArray();
-        Check(Path.GetFileName(path) == "Strawberry.json" && pair.Count == 2 &&
+        Check(Path.GetFileName(path) == "Apple.json" && pair.Count == 2 &&
             pair[0]!["appearance"]!.ToString() == "light" && pair[1]!["swatches"]!["s1"]!.ToString() == "#123456" &&
             w.Status.GetText() == "Exported light and dark together", "Combined export lost the pending dark edit.");
         await w.RunAsync(() => w.ExportSeparate(copy, folder));
         foreach (var item in pair)
         {
-            string file = Path.Combine(folder, $"Strawberry {ThemeFields.Mode(item!)}.json");
+            string file = Path.Combine(folder, $"Apple {ThemeFields.Mode(item!)}.json");
             Check(JsonNode.DeepEquals(item, ThemeFile.Read(file, out _)["themes"]!.AsArray().Single()),
                 "Separate export changed a variant.");
         }
         Check(w.Status.GetText() == "Exported light and dark separately" && w.Fields["s1"].GetText() == "#123456" &&
-            w.Selection().SequenceEqual([1]) && !w.Session.Dirty && JsonNode.DeepEquals(w.Session.Document, original),
+            w.Selection().SequenceEqual([3]) && !w.Session.Dirty && JsonNode.DeepEquals(w.Session.Document, original),
             "Separate export changed the draft or collection.");
     }
 
@@ -83,8 +83,11 @@ internal static partial class Program
 
         w.ThemeSearch.SetText("Test Theme 1");
         var first = w.Themes.GetRowAtIndex(1)!;
-        var second = w.Themes.GetRowAtIndex(10)!;
-        var third = w.Themes.GetRowAtIndex(11)!;
+        var second = w.Themes.GetRowAtIndex(2)!;
+        var third = w.Themes.GetRowAtIndex(3)!;
+        Check(second.GetFirstChild()?.TooltipText?.StartsWith("Test Theme 10,") == true &&
+            third.GetFirstChild()?.TooltipText?.StartsWith("Test Theme 11,") == true,
+            "Filtering lost alphabetical order after import.");
         w.Themes.SelectRow(second);
         await WaitUntil(() => third.GetMapped() && third.GetHeight() > 0, "Filtered theme has no position.");
         Check(w.ShowThemeOptions(third), "Cannot target a row outside a multi-selection.");

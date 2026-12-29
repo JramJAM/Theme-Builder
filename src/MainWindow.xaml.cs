@@ -57,7 +57,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (IsFileError(ex))
         {
-            RefreshList(0);
+            RefreshList();
             string message = path == null ? "Could not read the last collection path."
                 : $"Could not open {Path.GetFileName(path)}.";
             feedback.Error($"{message} Choose Open to try another file.\n{ex.Message}" +
@@ -65,7 +65,7 @@ public partial class MainWindow : Window
             return;
         }
         feedback.Reset();
-        RefreshList(0);
+        RefreshList();
     }
 
     private static bool IsFileError(Exception ex) => ex is IOException or InvalidDataException or
@@ -102,7 +102,7 @@ public partial class MainWindow : Window
         DraftActions.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    internal void RefreshList(int selection)
+    internal void RefreshList(int selection = -1)
     {
         refreshing = true;
         editing = creating = false;
@@ -124,14 +124,27 @@ public partial class MainWindow : Window
     {
         if (transfer != null || PendingDraft || !item.Row.Paired) return;
         int currentTab = tab;
+        string previousName = item.Row.Name;
         item.Row.Toggle();
         item.RenderVariant();
         refreshing = true;
         Themes.UnselectAll();
+        if (previousName != item.Row.Name) ResortThemes();
         item.IsSelected = true;
+        Themes.ScrollIntoView(item);
         refreshing = false;
         ShowSelection();
         SelectTab(currentTab);
+    }
+
+    private void ResortThemes()
+    {
+        if (!sidebar.Resort()) return;
+        var items = Themes.Items.Cast<SidebarItem>().ToDictionary(item => item.Row);
+        var selected = Themes.SelectedItems.Cast<SidebarItem>().ToArray();
+        Themes.Items.Clear();
+        foreach (var row in sidebar.Rows) Themes.Items.Add(items[row]);
+        foreach (var item in selected) item.IsSelected = true;
     }
 
     private void SearchThemes(object sender, TextChangedEventArgs e)
@@ -141,15 +154,19 @@ public partial class MainWindow : Window
         refreshing = true;
         string query = FindTheme.Text.Trim();
         int visible = 0;
+        bool renamed = false;
         foreach (SidebarItem item in Themes.Items)
         {
             int before = item.Row.Index;
+            string name = item.Row.Name;
             bool match = item.Row.Match(query);
+            renamed |= name != item.Row.Name;
             if (before != item.Row.Index) item.RenderVariant();
             item.Visibility = VisibleWhen(match);
             if (match) visible++;
             else item.IsSelected = false;
         }
+        if (renamed) ResortThemes();
         Count.Text = $"Themes  {visible}";
         if (visible > 0 && Themes.SelectedIndex < 0)
             Themes.SelectedItem = Themes.Items.Cast<ListBoxItem>().First(item => item.Visibility == Visibility.Visible);
@@ -234,7 +251,7 @@ public partial class MainWindow : Window
     {
         if (MessageBox.Show(this, $"Remove “{ThemeName.Text}” ({draft.Appearance}) from this collection?\nThe file will change when you save.",
             "Remove theme", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-        int next = ((SidebarItem)Themes.SelectedItem).Row.IndexAfterRemoval;
+        int next = sidebar.IndexAfterRemoval(Index);
         Session.Remove(Index);
         RefreshList(next);
     }
@@ -278,7 +295,7 @@ public partial class MainWindow : Window
         if (ChooseInput("Open a collection") is not string path || !CanLeave()) return;
         if (!Attempt(() => Session.Open(path), StatusAction.Open)) return;
         feedback.Reset();
-        RefreshList(0);
+        RefreshList();
     }
 
     private string? ChooseOutput(bool export, int? selected = null, CollectionSession? source = null)

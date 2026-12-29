@@ -48,19 +48,27 @@ internal static class PaletteLibraryTests
         themes[3]!["pairedThemeId"] = "missing";
         var original = themes.DeepClone();
         var sidebar = new ThemeSidebar();
-        Check(sidebar.Refresh(themes, 5) == 0 && sidebar.Rows.Count == 5 &&
-            sidebar.Rows.Skip(1).All(row => !row.Paired) && sidebar.RowOf(5) == sidebar.RowOf(0),
+        Check(sidebar.Refresh(themes, 5) == 4 &&
+            sidebar.Rows.Select(row => row.Index).SequenceEqual([3, 1, 2, 4, 5]) &&
+            sidebar.Rows.Take(4).All(row => !row.Paired) && sidebar.RowOf(5) == sidebar.RowOf(0),
             "Sidebar grouped invalid links or missed a non-adjacent pair.");
-        var first = sidebar.Rows[0];
-        Check(first.Dark && first.Name == "Plum" && first.IndexAfterRemoval == 0 &&
-            first.Match("clear sky") && !first.Dark && first.Index == 0 && first.IndexAfterRemoval == 4,
+        var pair = sidebar.Rows[4];
+        Check(pair.Dark && pair.Name == "Plum" && sidebar.IndexAfterRemoval(5) == 0 &&
+            pair.Match("clear sky") && sidebar.Resort() && sidebar.RowOf(5) == 0 &&
+            !pair.Dark && pair.Index == 0 && sidebar.IndexAfterRemoval(0) == 4,
             "Different partner names or reversed removal order broke navigation.");
-        first.Toggle();
-        Check(sidebar.Refresh(themes, 4) == 4 && sidebar.Rows[0].Index == 5 &&
+        pair.Toggle();
+        Check(sidebar.Refresh(themes, 4) == 3 && sidebar.Rows[4].Index == 5 &&
             JsonNode.DeepEquals(themes, original), "Refresh changed the active variant or the collection.");
         session.Remove(0);
         Check(sidebar.Refresh(themes, 4) == 4 && !sidebar.Rows[4].Paired && sidebar.Rows[4].Name == "Plum",
             "Removal hid the surviving theme.");
+        themes[2]!["name"] = "apple";
+        themes[4]!["name"] = "APPLE";
+        Check(sidebar.Refresh(themes, -1) == 0 &&
+            sidebar.Rows.Select(row => row.Index).SequenceEqual([2, 4, 0, 1, 3]) &&
+            sidebar.IndexAfterRemoval(2) == 3 && sidebar.IndexAfterRemoval(3) == 1,
+            "Case-insensitive order, equal-name ties or neighbor selection changed.");
         Check(sidebar.Refresh(new JsonArray(), 0) == -1 && sidebar.RowOf(0) == -1, "Empty sidebar retained a selection.");
     }
 

@@ -195,6 +195,11 @@ internal static partial class Program
         task.GetAwaiter().GetResult();
     }
 
+    private static MainWindow.SidebarItem SidebarRow(MainWindow w, int collectionIndex) =>
+        w.Themes.Items.Cast<MainWindow.SidebarItem>().Single(item => item.Row.Index == collectionIndex);
+
+    private static int SelectedThemeIndex(MainWindow w) => ((MainWindow.SidebarItem)w.Themes.SelectedItem).Row.Index;
+
     private static async Task TestTransfers(MainWindow w, string input, string? folder)
     {
         string dest = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(input)!, "Copies")).FullName;
@@ -232,7 +237,7 @@ internal static partial class Program
         Check(w.Status.Text == "Exported 22 themes" && JsonNode.DeepEquals(ThemeFile.Read(whole, out _), original),
             "Whole-collection export summary or content");
         Check(w.Themes.SelectionMode == SelectionMode.Extended, "Single selection only");
-        w.Themes.SelectedItems.Add(w.Themes.Items[2]);
+        w.Themes.SelectedItems.Add(SidebarRow(w, 2));
         Capture(w, folder, "multiple");
         Check(w.MultiSelection.IsVisible && !w.Workspace.IsVisible && !w.CreateButton.IsEnabled &&
             w.ExportOne.IsEnabled && w.SelectionTitle.Text == "2 themes selected", "Multiple selection UI");
@@ -254,7 +259,7 @@ internal static partial class Program
         w.Session.Remove(0);
         w.RefreshList(0);
         await w.ImportFiles(files, _ => throw new Exception("Unexpected matches"));
-        Check(w.Themes.Items.Count == 22 && w.Themes.SelectedIndex == 20 && w.Workspace.IsVisible &&
+        Check(w.Themes.Items.Count == 22 && w.Themes.SelectedIndex == 0 && SelectedThemeIndex(w) == 20 && w.Workspace.IsVisible &&
             w.Session.Dirty && w.Session.Path == input && w.ThemeName.Text == "Test Theme 1", "Import did not append");
         Check(JsonNode.DeepEquals(original["themes"]![2], w.Session.Themes[21]), "Round trip mismatch");
         Check(w.Status.Text.Contains("Added 2"), "Import summary missing");
@@ -311,7 +316,7 @@ internal static partial class Program
             Check(w.RoleFilter.SelectedValue as string == key &&
                 (string)((ComboBoxItem)w.RoleFilter.SelectedItem).Content == label &&
                 ThemeFile.Roles.All(role => ((Grid)w.Cells[(role, key)].Parent).Visibility ==
-                    (w.Session.Themes[w.Themes.SelectedIndex]!["roles"]![role]!.ToString() == key
+                    (w.Session.Themes[SelectedThemeIndex(w)]!["roles"]![role]!.ToString() == key
                         ? Visibility.Visible : Visibility.Collapsed)), "Role filter lost its swatch mapping");
             usage.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(w.RoleFilter.SelectedIndex == 0 && w.RoleCount.Text.EndsWith("40"), "Role filter did not clear");
@@ -332,11 +337,13 @@ internal static partial class Program
         var original = w.Session.Document.DeepClone();
         MainWindow.SidebarItem Row(int i) => (MainWindow.SidebarItem)w.Themes.Items[i];
         void Switch(int i) => Row(i).Toggle!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        var names = PaletteLibraryTests.DefaultNames;
-        int sky = names.Length - 1;
+        var defaults = PaletteLibraryTests.DefaultNames;
+        var names = defaults.Order(StringComparer.CurrentCultureIgnoreCase).ToArray();
+        int sky = Array.IndexOf(names, "Sky");
+        int strawberry = Array.IndexOf(names, "Strawberry");
         int darkSky = names.Length * 2 - 1;
         Check(w.Themes.Items.Cast<MainWindow.SidebarItem>().Select(item => item.Row.Name).SequenceEqual(names) &&
-            w.Count.Text == $"Themes  {names.Length}" && Row(0).Row.Index == 0 &&
+            w.Count.Text == $"Themes  {names.Length}" && Row(0).Row.Index == 2 && Row(0).IsSelected &&
             Row(0).Toggle is { Focusable: true } && AutomationProperties.GetName(Row(0).Toggle!).Contains("Dark"),
             "Missing paired theme rows or inaccessible variant button.");
         var appMode = w.Palettes.Mode;
@@ -356,7 +363,7 @@ internal static partial class Program
         w.CancelEdit(w, new RoutedEventArgs());
         Check(Row(sky).Row.Index == darkSky && Row(sky).Toggle!.IsEnabled, "Cancel forgot which variant was edited.");
         w.FindTheme.Text = "deep pine";
-        Check(w.Themes.SelectedIndex == 1 && Row(1).Row.Index == 3 && w.Appearance.Text == "Dark theme",
+        Check(w.Themes.SelectedIndex == 0 && Row(0).Row.Index == 3 && w.Appearance.Text == "Dark theme",
             "Search did not find the hidden variant.");
         w.FindTheme.Clear();
         w.Themes.SelectedItems.Add(Row(sky));
@@ -370,9 +377,9 @@ internal static partial class Program
                 "Multi-export did not write one complete pair per selected row.");
         }
         finally { exports.Delete(true); }
-        Switch(0);
-        Switch(0);
-        Check(w.Themes.SelectedItems.Count == 1 && Row(0).Row.Index == 0 && JsonNode.DeepEquals(original, w.Session.Document),
+        Switch(strawberry);
+        Switch(strawberry);
+        Check(w.Themes.SelectedItems.Count == 1 && Row(strawberry).Row.Index == 0 && JsonNode.DeepEquals(original, w.Session.Document),
             "Switching variants changed the file or kept an unrelated selection.");
         w.SelectTab(1);
         Capture(w, folder, "linked");
@@ -392,24 +399,31 @@ internal static partial class Program
         Check(!w.Session.Dirty && w.LinkField.SelectedIndex == 1, "Cancel lost the existing partner.");
         w.LinkField.SelectedIndex = 0;
         w.ApplyEdit(w, new RoutedEventArgs());
-        Check(w.Session.Dirty && w.Themes.Items.Count == names.Length + 1 && Row(0).Toggle == null && Row(1).Toggle == null &&
+        Check(w.Session.Dirty && w.Themes.Items.Count == names.Length + 1 &&
+            Row(strawberry).Toggle == null && Row(strawberry + 1).Toggle == null &&
+            Row(strawberry).Row.Index == 0 && Row(strawberry + 1).Row.Index == 1 &&
             w.Session.Themes.Take(2).All(t => t!["pairedThemeId"] == null),
             "Unlink left a reference.");
-        w.Themes.SelectedIndex = 1;
+        w.Themes.SelectedIndex = strawberry + 1;
         w.LinkField.SelectedIndex = 1;
         w.ApplyEdit(w, new RoutedEventArgs());
         Check(JsonNode.DeepEquals(original, w.Session.Document) && w.Themes.Items.Count == names.Length &&
-            Row(0).Row.Index == 1 && w.Themes.SelectedIndex == 0, "Re-link lost the selected variant.");
+            Row(strawberry).Row.Index == 1 && w.Themes.SelectedIndex == strawberry, "Re-link lost the selected variant.");
         int grape = Array.IndexOf(names, "Grape");
-        int lightGrape = grape * 2;
+        int lightGrape = Array.IndexOf(defaults, "Grape") * 2;
         Switch(grape);
-        w.Inputs["name"].Text = "Grape at night";
+        w.Inputs["name"].Text = "apricot at night";
         w.ApplyEdit(w, new RoutedEventArgs());
-        Check(w.Session.Themes[lightGrape + 1]!["name"]!.ToString() == "Grape at night" &&
-            w.Session.Themes[lightGrape]!["name"]!.ToString() == "Grape" && Row(grape).Row.Index == lightGrape + 1 &&
-            Row(grape).IsSelected && Row(0).Row.Index == 1, "Apply targeted the wrong variant or reset another pair.");
-        Switch(grape);
-        Check(w.ThemeName.Text == "Grape" && Row(grape).Row.Index == lightGrape, "Renaming separated the linked pair.");
+        Check(w.Session.Themes[lightGrape + 1]!["name"]!.ToString() == "apricot at night" &&
+            w.Session.Themes[lightGrape]!["name"]!.ToString() == "Grape" && Row(1).Row.Index == lightGrape + 1 &&
+            Row(1).IsSelected && Row(strawberry).Row.Index == 1, "Apply targeted the wrong variant or reset another pair.");
+        Switch(1);
+        Check(w.ThemeName.Text == "Grape" && Row(grape).Row.Index == lightGrape && Row(grape).IsSelected,
+            "Switching variants failed to move the renamed pair back to Grape.");
+        w.FindTheme.Text = "apricot at night";
+        Check(Row(1).IsSelected && Row(1).Row.Index == lightGrape + 1, "Search did not re-sort the matched variant.");
+        w.FindTheme.Clear();
+        Check(Row(1).IsSelected && w.ThemeName.Text == "apricot at night", "Clearing search lost selection.");
     }
 
     private static void TestWindow(string input, string? folder)
@@ -425,7 +439,7 @@ internal static partial class Program
         RunOnDispatcher(async () => await w.ImportFiles([input], _ => throw new Exception("Unexpected matches")));
         int pairs = PaletteLibraryTests.DefaultNames.Length;
         Check(w.Session.Path == null && w.Session.Dirty && w.Session.Themes.Count == 2 * pairs + 22 &&
-            w.Themes.Items.Count == pairs + 22 && w.Themes.SelectedIndex == pairs && w.Workspace.IsVisible,
+            w.Themes.Items.Count == pairs + 22 && SelectedThemeIndex(w) == 2 * pairs && w.Workspace.IsVisible,
             "Import into an unsaved collection failed");
         w.Start(input);
         Check(w.Status.Text == "", "Unexpected status on first load");
@@ -497,12 +511,12 @@ internal static partial class Program
         Check(w.Status.Text == "", "Unexpected status after reopen");
         StorageTests.CheckCurrentFile(input, w.Session.Document);
         w.FindTheme.Text = "EVENING";
-        Check(w.Themes.SelectedIndex == 22 && w.Inputs["description"].Text == description &&
+        Check(w.Themes.SelectedIndex == 0 && SelectedThemeIndex(w) == 22 && w.Inputs["description"].Text == description &&
             w.Session.Themes[22]!["id"]!.ToString() == id &&
             !((ListBoxItem)w.Themes.SelectedItem).ToolTip.ToString()!.Contains(id),
             "Description search, tooltip or stable identity failed after reopening");
         w.FindTheme.Clear();
-        w.Themes.SelectedIndex = 0;
+        w.Themes.SelectedItem = SidebarRow(w, 0);
         w.Picker.Hue.Value = 200;
         w.Picker.Saturation.Value = 77;
         w.Picker.Brightness.Value = 64;
@@ -623,7 +637,7 @@ internal static partial class Program
         }
         var w = Launch(input);
         w.FindTheme.Text = "test-theme-12";
-        Check(w.Themes.SelectedIndex == 11 && w.ThemeName.Text == "Test Theme 12", "Filter lost original index");
+        Check(SelectedThemeIndex(w) == 11 && w.ThemeName.Text == "Test Theme 12", "Filter lost original index");
         w.FindTheme.Text = "no matches";
         Check(w.Themes.SelectedIndex == -1 && !w.ExportOne.IsEnabled, "Hidden selection");
         w.FindTheme.Clear();

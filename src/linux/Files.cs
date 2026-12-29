@@ -100,7 +100,7 @@ internal sealed partial class MainWindow
     {
         if (await Ask($"Remove “{title.GetText()}” ({draft.Appearance}) from this collection?",
             "The file will change when you save.", "Cancel", "Remove") != 1) return;
-        int next = themeSidebar.Rows[themeSidebar.RowOf(index)].IndexAfterRemoval;
+        int next = themeSidebar.IndexAfterRemoval(index);
         Session.Remove(index);
         Refresh(next);
     });
@@ -138,7 +138,7 @@ internal sealed partial class MainWindow
         fileAction = StatusAction.Open;
         Working("Opening collection…");
         await Task.Run(() => Session.Open(path));
-        Refresh(0);
+        Refresh();
         Feedback.Reset();
     });
 

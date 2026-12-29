@@ -281,6 +281,9 @@ internal static partial class Program
         Check(w.LicenseWindow == null && !w.Session.Dirty, "Normal dismissal failed.");
     }
 
+    private static readonly string[] SortedDefaults =
+        PaletteLibraryTests.DefaultNames.Order(StringComparer.CurrentCultureIgnoreCase).ToArray();
+
     private static async Task TestLinks(MainWindow w, string dir, string? captures)
     {
         var original = w.Session.Document.DeepClone();
@@ -290,29 +293,30 @@ internal static partial class Program
         w.Edit();
         Check(toggle.IconName == "weather-clear-symbolic" && toggle.GrabFocus() && toggle.Activate(),
             "Linked theme does not have a keyboard-accessible sun button.");
-        await WaitUntil(() => w.Selection().SequenceEqual([1]), "The moon version was not selected.");
+        await WaitUntil(() => w.Selection().SequenceEqual([3]), "The moon version was not selected.");
         Check(w.Tab == 1 && toggle.IconName == "weather-clear-night-symbolic" &&
-            w.Fields["s1"].GetText() == w.Session.Themes[1]!["swatches"]!["s1"]!.ToString() &&
+            w.Fields["s1"].GetText() == w.Session.Themes[3]!["swatches"]!["s1"]!.ToString() &&
             w.Appearance.Choice == appearance && !w.Session.Dirty, "Switching variants changed the app or lost Details.");
         await TestPairedExports(w, dir);
         w.Fields["name"].SetText("Pending dark edit");
         w.Themes.SelectRow(w.Themes.GetRowAtIndex(1)!);
-        Check(!toggle.Sensitive && toggle.TooltipText!.Contains("Apply") && w.Selection().SequenceEqual([1]) &&
+        Check(!toggle.Sensitive && toggle.TooltipText!.Contains("Apply") && w.Selection().SequenceEqual([3]) &&
             w.Fields["name"].GetText() == "Pending dark edit", "A pending edit lost its selection lock.");
         w.CancelEdit();
-        w.ThemeSearch.SetText("deep pine");
-        Check(w.Selection().SequenceEqual([3]) && w.Fields["name"].GetText() == "Apple" &&
-            Mode(1) is Gtk.Button { IconName: "weather-clear-night-symbolic" }, "Search missed the dark partner.");
+        var strawberry = Array.IndexOf(SortedDefaults, "Strawberry");
+        w.ThemeSearch.SetText("dark plum");
+        Check(w.Selection().SequenceEqual([1]) && w.Fields["name"].GetText() == "Strawberry" &&
+            Mode(strawberry) is Gtk.Button { IconName: "weather-clear-night-symbolic" }, "Search missed the dark partner.");
         w.ThemeSearch.SetText("");
         w.Themes.SelectRow(w.Themes.GetRowAtIndex(0)!);
-        Check(w.Selection().SequenceEqual([1, 3]), "Multi-selection did not target the visible variants.");
+        Check(w.Selection().SequenceEqual([3, 1]), "Multi-selection did not target the visible variants.");
         string batch = Directory.CreateDirectory(Path.Combine(dir, "paired-batch")).FullName;
         await w.RunAsync(() => w.ExportFiles(batch, w.Selection()));
         Check(Directory.GetFiles(batch).Length == 2 && new[] { "Strawberry", "Apple" }.All(name =>
             ThemeFile.Read(Path.Combine(batch, name + ".json"), out _)["themes"]!.AsArray().Count == 2),
             "Batch export split the selected pairs.");
         ((Gtk.Button)Mode(0)).Activate();
-        await WaitUntil(() => w.Selection().SequenceEqual([0]), "Toggle did not select just the light variant.");
+        await WaitUntil(() => w.Selection().SequenceEqual([2]), "Toggle did not select just the light variant.");
         w.SelectTab(1);
         await WaitUntil(() => w.LinkField.GetMapped(), "Missing link selector in Details.");
         await Inspect(w.Window, captures, "linked");
@@ -334,7 +338,7 @@ internal static partial class Program
         w.Edit();
         w.LinkField.Selected = 0;
         w.Apply();
-        Check(w.Session.Dirty && w.Session.Themes.Take(2).All(t => !t!.AsObject().ContainsKey("pairedThemeId")) &&
+        Check(w.Session.Dirty && w.Session.Themes.Skip(2).Take(2).All(t => !t!.AsObject().ContainsKey("pairedThemeId")) &&
             w.Themes.GetRowAtIndex(PaletteLibraryTests.DefaultNames.Length) != null && Mode(0) is Gtk.Image && Mode(1) is Gtk.Image,
             "Apply did not remove both ends of the link.");
         w.Themes.UnselectAll();
@@ -344,14 +348,29 @@ internal static partial class Program
             "The unlinked light theme was not available to its former partner.");
         w.LinkField.Selected = 1;
         w.CancelEdit();
-        Check(w.LinkField.Selected == 0 && w.Session.Themes[0]!["pairedThemeId"] == null,
+        Check(w.LinkField.Selected == 0 && w.Session.Themes[2]!["pairedThemeId"] == null,
             "Cancelling a new link changed its partner.");
         w.Edit();
         w.LinkField.Selected = 1;
         w.Apply();
         Check(JsonNode.DeepEquals(w.Session.Document, original) && w.Themes.GetRowAtIndex(PaletteLibraryTests.DefaultNames.Length) == null &&
-            w.Selection().SequenceEqual([1]) && Mode(0) is Gtk.Button { IconName: "weather-clear-night-symbolic" },
+            w.Selection().SequenceEqual([3]) && Mode(0) is Gtk.Button { IconName: "weather-clear-night-symbolic" },
             "Re-linking did not restore both partners and retain the dark selection.");
+        w.Edit();
+        w.Fields["name"].SetText("zesty apple");
+        w.Apply();
+        int last = SortedDefaults.Length - 1;
+        Check(w.Themes.GetRowAtIndex(last)!.IsSelected() && w.Selection().SequenceEqual([3]),
+            "Renaming a linked variant lost its selection or position.");
+        ((Gtk.Button)Mode(last)).Activate();
+        await WaitUntil(() => w.Selection().SequenceEqual([2]) && w.Themes.GetRowAtIndex(0)!.IsSelected(),
+            "Switching to Apple did not move the linked row back to the top.");
+        w.ThemeSearch.SetText("zesty apple");
+        Check(w.Themes.GetRowAtIndex(last)!.IsSelected() && w.Selection().SequenceEqual([3]) &&
+            !w.Themes.GetRowAtIndex(0)!.Visible, "Search lost the matched variant or its alphabetical position.");
+        w.ThemeSearch.SetText("");
+        Check(w.Themes.GetRowAtIndex(last)!.IsSelected() && w.Fields["name"].GetText() == "zesty apple",
+            "Clearing the filter changed the selected variant.");
     }
 
     private static async Task TestWindow(Gtk.Application app, string dir, string input, string? captures)
@@ -361,13 +380,14 @@ internal static partial class Program
         w.Start(null);
         w.Window.Present();
         await Inspect(w.Window, captures, "defaults");
-        var names = PaletteLibraryTests.DefaultNames;
+        var names = SortedDefaults;
         Check(w.Window.Title == "JAM Themes — JAM Theme Builder" &&
             w.Session.Path == null && recent.StartupPath(null) == null && !w.Session.Dirty &&
             w.Session.Themes.Count == 2 * names.Length && w.Themes.GetRowAtIndex(names.Length) == null &&
             names.Index().All(pair => w.Themes.GetRowAtIndex(pair.Index)?.GetFirstChild()
                 ?.TooltipText?.StartsWith($"{pair.Item}, Light") == true) &&
-            w.Selection().SequenceEqual([0]) && w.Preview.Widget.GetMapped(), "Missing default themes at startup.");
+            w.Selection().SequenceEqual([2]) && w.Fields["name"].GetText() == "Apple" &&
+            w.Preview.Widget.GetMapped(), "Expected alphabetical default themes with Apple selected at startup.");
         await TestToolbar(w, captures, "wide");
         await TestShortcuts(w);
         await TestLicense(w);
