@@ -34,6 +34,7 @@ internal sealed class AppPalette(JsonObject theme)
 // Each open picker owns these previews. Only selecting a card changes the library.
 internal sealed class PalettePreview(AppPalette current, AppPalette? alternate)
 {
+    private bool? appDark;
     internal AppPalette Current => current;
     internal AppPalette? Alternate => alternate;
     internal string ToggleHelp => alternate == null ? "" :
@@ -43,6 +44,18 @@ internal sealed class PalettePreview(AppPalette current, AppPalette? alternate)
     {
         if (alternate != null) (current, alternate) = (alternate, current);
     }
+
+    // Repeated notifications in the same mode must leave a manual preview alone.
+    internal bool FollowMode(bool dark)
+    {
+        if (appDark == dark) return false;
+        appDark = dark;
+        if (alternate == null || current.Dark == dark) return false;
+        Toggle();
+        return true;
+    }
+
+    internal bool HasOverride(bool dark) => appDark == dark && alternate != null && current.Dark != dark;
 }
 
 internal sealed partial class RecentCollection
@@ -165,13 +178,17 @@ internal sealed class PaletteLibrary
     internal string SelectionLabel => Selected is { } active && Partner != null
         ? $"{active.Name} ({active.Mode})" : CurrentName;
 
-    internal IReadOnlyList<PalettePreview> CreatePreviews()
+    internal IReadOnlyList<PalettePreview> CreatePreviews(bool dark, IEnumerable<PalettePreview?>? previous = null)
     {
+        // Keep manual previews when adding or removing unrelated themes in this picker.
+        var overrides = previous?.OfType<PalettePreview>().Where(p => p.HasOverride(dark))
+            .Select(p => p.Current.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var cards = new List<PalettePreview>();
         foreach (var (first, partner) in ThemeLinks.Groups(document["themes"]!.AsArray()))
         {
             var card = new PalettePreview(Themes[first], partner is int i ? Themes[i] : null);
-            if (card.Alternate == Selected) card.Toggle();
+            card.FollowMode(dark);
+            if (card.Alternate != null && overrides?.Contains(card.Alternate.Id) == true) card.Toggle();
             cards.Add(card);
         }
         return cards;

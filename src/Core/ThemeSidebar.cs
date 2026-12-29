@@ -13,15 +13,18 @@ internal sealed class ThemeSidebar
 {
     internal IReadOnlyList<ThemeRow> Rows { get; private set; } = [];
     private int[] positions = [];
+    private bool? currentDark;
+    private int deferredIndex = -1;
 
     internal int RowOf(int themeIndex) =>
         themeIndex >= 0 && themeIndex < positions.Length ? positions[themeIndex] : -1;
 
     // On open (-1), start at the first alphabetical row. For edits, follow the
     // selected document index and keep other pairs on their current variants.
-    internal int Refresh(JsonArray themes, int selectedIndex)
+    internal int Refresh(JsonArray themes, int selectedIndex, bool dark, bool followMode = false)
     {
-        if (selectedIndex < 0) Rows = [];
+        if (selectedIndex < 0 || currentDark != dark) Rows = [];
+        currentDark = dark;
         var active = Rows.Where(row => row.Paired).Select(row => row.Theme["id"]!.ToString())
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var variants = ThemeFields.VariantNames(themes);
@@ -33,9 +36,18 @@ internal sealed class ThemeSidebar
             var theme = themes[i]!.AsObject();
             if (partner is int other)
             {
-                var row = new ThemeRow(i, theme, true, other, themes[other]!.AsObject());
-                if (selectedIndex == other || (selectedIndex != i && active.Contains(themes[other]!["id"]!.ToString())))
-                    row.Toggle();
+                var alternate = themes[other]!.AsObject();
+                var row = new ThemeRow(i, theme, true, other, alternate);
+                bool selected = selectedIndex == i || selectedIndex == other;
+                bool useAlternate;
+                if (deferredIndex == i || deferredIndex == other || (selected && followMode))
+                    useAlternate = row.Dark != dark;
+                else if (selected)
+                    useAlternate = selectedIndex == other;
+                else
+                    useAlternate = active.Contains(alternate["id"]!.ToString()) ||
+                        (!active.Contains(theme["id"]!.ToString()) && row.Dark != dark);
+                if (useAlternate) row.Toggle();
                 rows.Add(row);
             }
             else
@@ -43,8 +55,31 @@ internal sealed class ThemeSidebar
                 rows.Add(new ThemeRow(i, theme, variants.Contains(theme["name"]!.ToString())));
             }
         }
+        deferredIndex = -1;
         SetRows(rows);
         return selectedIndex < 0 && Rows.Count > 0 ? 0 : RowOf(selectedIndex);
+    }
+
+    // Repeated appearance notifications must not undo a manual row toggle.
+    // Keep an open draft on its original record until Apply or Cancel refreshes it.
+    internal bool SyncAppearance(bool dark, int protectedIndex = -1)
+    {
+        if (currentDark == dark) return false;
+        currentDark = dark;
+        deferredIndex = -1;
+        bool changed = false;
+        foreach (var row in Rows)
+        {
+            if (!row.Paired || row.Dark == dark) continue;
+            if (row.Index == protectedIndex)
+            {
+                deferredIndex = protectedIndex;
+                continue;
+            }
+            row.Toggle();
+            changed = true;
+        }
+        return changed;
     }
 
     // A search or a variant switch can change the displayed name of a linked pair.

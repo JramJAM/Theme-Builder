@@ -75,7 +75,7 @@ internal static partial class Program
             var cards = picker.Cards.Select(c => c.Option).ToArray();
             Check(cards[0].IsChecked == true && !picker.Cards[0].Toggle.IsVisible &&
                 picker.Cards.Skip(1).Select(c => c.Preview!.Current.Name).SequenceEqual(PaletteLibraryTests.DefaultNames) &&
-                picker.Cards.Skip(1).All(c => c.Toggle.IsVisible && c.Toggle.Focusable),
+                picker.Cards.Skip(1).All(c => c.Toggle.IsVisible && c.Toggle.Focusable && c.Preview!.Current.Dark == w.IsDark),
                 "Expected System Default and all paired theme cards in order");
             Capture(picker, captures, "palette-defaults");
             var first = picker.Cards[1];
@@ -89,6 +89,11 @@ internal static partial class Program
             Check(Hit(first.Option) == first.Option && Hit(first.Toggle) == first.Toggle,
                 "Preview and apply buttons must have separate click targets.");
             var sky = picker.Cards[^1];
+            if (w.IsDark)
+            {
+                sky.Toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Capture(picker, null, "");
+            }
             Check(sky.Preview!.Current is { Name: "Sky", Dark: false } &&
                 AutomationProperties.GetName(sky.Toggle).Contains("Dark"), "Missing preview target");
             sky.Toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -98,6 +103,8 @@ internal static partial class Program
                 AutomationProperties.GetName(sky.Toggle).Contains("Light"), "Preview applied or failed to update");
             KeyPress(cards[0], Key.End);
             Check(w.Palettes.Selected is { Name: "Sky", Dark: true } && cards[^1].IsChecked == true, "Last default inaccessible");
+            Check(picker.Cards.Skip(1).SkipLast(1).All(c => c.Preview!.Current.Dark == w.IsDark),
+                "Applying Sky Dark missed another linked preview.");
             bool animate = SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
             Check(Fading(picker) == animate && Fading(w) == animate && Fading(w.Floating!) == animate,
                 "Picker did not switch all open windows together.");
@@ -111,6 +118,7 @@ internal static partial class Program
             Capture(picker, captures, "palette-sky");
             Check(Hit(sky.Toggle) == sky.Toggle, "The selected preview was not scrolled into view.");
             sky.Toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            w.Palettes.Select(w.Palettes.Selected!.Id);
             Check(!sky.Preview.Current.Dark && sky.Option.IsChecked == false && w.Palettes.Selected is { Dark: true } &&
                 profile.PaletteId == w.Palettes.Selected.Id && picker.Selection.Text.Contains("Sky (Dark)"),
                 "Preview changed an active selection or marked an unapplied theme");
@@ -119,10 +127,12 @@ internal static partial class Program
         Dialog<PalettePicker>(w, w.PaletteButton, picker =>
         {
             var sky = picker.Cards[^1];
-            Check(sky.Option.IsChecked == true && sky.Preview!.Current.Dark, "Reopening forgot the applied variant");
-            sky.Toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(sky.Option.IsChecked == w.IsDark && picker.Cards.Skip(1).All(c => c.Preview!.Current.Dark == w.IsDark),
+                "Reopening did not restore the current mode on all cards.");
+            if (sky.Preview!.Current.Dark) sky.Toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             sky.Option.RaiseEvent(new RoutedEventArgs(RadioButton.ClickEvent));
-            Check(w.Palettes.Selected is { Name: "Sky", Dark: false } && sky.Option.IsChecked == true,
+            Check(w.Palettes.Selected is { Name: "Sky", Dark: false } && sky.Option.IsChecked == true &&
+                picker.Cards.Skip(1).SkipLast(1).All(c => c.Preview!.Current.Dark == w.IsDark),
                 "Card did not apply the displayed variant");
             sky.Toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             KeyPress(sky.Option, Key.Enter);

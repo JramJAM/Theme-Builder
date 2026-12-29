@@ -31,7 +31,7 @@
     <TextBlock Margin="0,9,0,0" TextWrapping="Wrap" Text="Right-click a theme or press Shift+F10 to apply it to Theme Builder or export a copy."/>
     <TextBlock Margin="0,9,0,0" TextWrapping="Wrap" Text="In Color roles, use the arrow keys to move and Space to assign a color."/>
     <TextBlock Margin="0,9,0,0" TextWrapping="Wrap" Text="Use the sun or moon beside a theme to switch the variant you edit. Apply or cancel pending changes first."/>
-    <TextBlock Margin="0,9,0,0" TextWrapping="Wrap" Text="The toolbar sun or moon changes the app appearance. Right-click, Shift-click or press Shift+Space on it to restore System Default."/>
+    <TextBlock Margin="0,9,0,0" TextWrapping="Wrap" Text="The toolbar sun or moon switches the app and all linked themes between light and dark. Right-click, Shift-click or press Shift+Space on it to restore System Default."/>
    </StackPanel>
   </ScrollViewer>
  </DockPanel>

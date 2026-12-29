@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 JramJAM
 // SPDX-License-Identifier: LicenseRef-MIT-Plus-Commons-Clause-1.0
+using System;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
@@ -16,11 +17,16 @@ public partial class MainWindow
     private string? appearanceWarning => Palettes.Warning;
     private PaletteResources? colorsInUse;
 
-    private bool IsDark
+    internal event Action? EffectiveModeChanged;
+    private bool? lastDark;
+
+    internal bool IsDark
     {
         get
         {
             if (AppliedPalette is { } custom) return custom.Dark;
+            if (!SystemParameters.HighContrast && Palettes.Mode != AppAppearance.System)
+                return Palettes.Mode == AppAppearance.Dark;
             var c = Background is SolidColorBrush brush ? brush.Color : SystemColors.WindowColor;
             return 299 * c.R + 587 * c.G + 114 * c.B < 128000;
         }
@@ -113,7 +119,10 @@ public partial class MainWindow
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (e.Property == BackgroundProperty && AppearanceButton != null && Palettes != null) ShowCurrentMode();
+        // WPF may still be walking the visual tree to replace system resources.
+        // Wait for that walk to finish before moving rows or updating previews.
+        if (e.Property == BackgroundProperty && AppearanceButton != null && Palettes != null)
+            Dispatcher.InvokeAsync(() => { if (IsLoaded) ShowCurrentMode(); });
     }
 
     private void ShowCurrentMode()
@@ -130,5 +139,9 @@ public partial class MainWindow
         AutomationProperties.SetName(AppearanceButton, label);
         AutomationProperties.SetHelpText(AppearanceButton, help);
         DisplayStatus();
+        if (lastDark == dark) return;
+        lastDark = dark;
+        SyncSidebarMode();
+        EffectiveModeChanged?.Invoke();
     }
 }

@@ -41,6 +41,12 @@ internal static partial class Program
         w.DraftOptions.Popup();
         await CheckMenu(w.DraftOptions.GetPopover()!, true);
 
+        w.Appearance.Switch(false);
+        Check(w.Appearance.Dark && SidebarMatches(w, true), "The toolbar missed linked rows while editing.");
+        w.Appearance.Switch(false);
+        Check(!w.Appearance.Dark && SidebarMatches(w, false, 0) && w.Selection().SequenceEqual([3]) &&
+            w.Fields["s1"].GetText() == "#123456" && w.Tab == 1,
+            "Switching to light mode retargeted the pending dark draft.");
         var copy = w.OptionSnapshot(3);
         string folder = Directory.CreateDirectory(Path.Combine(dir, "paired-draft")).FullName;
         string path = Path.Combine(folder, ThemeExports.DefaultFileName(copy, 0, w.Session.Themes));

@@ -25,7 +25,7 @@ internal sealed partial class MainWindow
     private readonly Label empty = Text(""), multi = Text("", "title-2");
     private readonly Box selected = Column(14);
     private readonly Button create, exportSelected;
-    private bool refreshing, editing, creating;
+    private bool refreshing, editing, creating, appearanceDeferred;
     private int index = -1;
 
     internal MainWindow(Gtk.Application app, RecentCollection recent)
@@ -113,6 +113,7 @@ internal sealed partial class MainWindow
         body.Attach(workspace, 4, 0, 1, 1);
         workspace.Hexpand = true;
         BuildEditor();
+        Appearance.Changed += SyncSidebarAppearance;
         var keys = EventControllerKey.New();
         keys.PropagationPhase = PropagationPhase.Capture;
         keys.OnKeyPressed += (_, e) => Shortcut(e.Keyval, e.State);
@@ -133,7 +134,7 @@ internal sealed partial class MainWindow
             Escape         Cancel a transfer or close a dialog
 
             In the sidebar, click the sun or moon to edit the linked version.
-            In the toolbar, click the sun or moon to change the app appearance.
+            In the toolbar, click the sun or moon to change the app and all linked versions.
             Right-click or Shift-click the toolbar icon to restore System Default.
             Use Ctrl or Shift to select multiple themes.
             Use the arrow keys in the role grid and Space to assign a swatch.
@@ -215,14 +216,32 @@ internal sealed partial class MainWindow
         }
     }
 
-    private void Refresh(int position = -1)
+    private void SyncSidebarAppearance()
+    {
+        // A file action may be replacing the document or awaiting confirmation
+        // for a specific variant. Finish that action before moving the selection.
+        appearanceDeferred = busy;
+        if (busy) return;
+        bool pending = DraftPending;
+        if (!themeSidebar.SyncAppearance(Appearance.Dark, pending ? index : -1)) return;
+        refreshing = true;
+        foreach (var controls in rowControls)
+            if (controls.Toggle != null) controls.Update();
+        ResortThemes();
+        refreshing = false;
+        if (!pending && index >= 0 && themeSidebar.Rows[themeSidebar.RowOf(index)].Index != index)
+            SelectionChanged(keepTab: true);
+        else if (pending) Announce();
+    }
+
+    private void Refresh(int position = -1, bool followMode = false)
     {
         refreshing = true;
         editing = creating = false;
         ClearRows();
         ThemeSearch.SetText("");
         noThemes.Visible = false;
-        int selectedRow = themeSidebar.Refresh(Session.Themes, position);
+        int selectedRow = themeSidebar.Refresh(Session.Themes, position, Appearance.Dark, followMode);
         count.SetText($"Themes  {themeSidebar.Rows.Count}");
         foreach (var item in themeSidebar.Rows) AddThemeRow(item);
         if (selectedRow >= 0)
@@ -268,7 +287,7 @@ internal sealed partial class MainWindow
             foreach (var chip in chips) chip.QueueDraw();
             if (toggle == null) return;
             toggle.IconName = Icon();
-            toggle.TooltipText = item.ToggleHelp;
+            if (toggle.Sensitive) toggle.TooltipText = item.ToggleHelp;
             AccessibleName(toggle, item.ToggleHelp);
         }
         rowControls.Add((Update, toggle));

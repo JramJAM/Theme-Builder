@@ -102,13 +102,15 @@ internal static partial class Program
         if (!SystemParameters.HighContrast)
         {
             var preview = ((SolidColorBrush)w.Preview.Background).Color;
+            var indices = w.Themes.Items.Cast<MainWindow.SidebarItem>().Select(item => item.Row.Index).ToArray();
             var icon = (string)w.AppearanceButton.Content;
             w.AppearanceButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(Fading(w) == SystemParameters.ClientAreaAnimation, "Toolbar ignored the animation preference.");
             Capture(w, null, "");
             Check((string)w.AppearanceButton.Content != icon && app.ThemeMode != ThemeMode.System &&
+                w.Themes.Items.Cast<MainWindow.SidebarItem>().Select(item => item.Row.Index).SequenceEqual(indices) &&
                 preview == ((SolidColorBrush)w.Preview.Background).Color && !w.Session.Dirty,
-                "Appearance did not switch independently of the preview");
+                "Appearance did not switch independently of unlinked rows and their preview");
             w.ChangeAppearance(reset: true);
             Capture(w, null, "");
             WaitForFade(w);
@@ -332,6 +334,57 @@ internal static partial class Program
         Check(w.SwatchTitle.Text == "Primary action", "Discard must restore the role name");
     }
 
+    private static void TestSidebarAppearance(MainWindow w)
+    {
+        var rows = w.Themes.Items.Cast<MainWindow.SidebarItem>();
+        void Toggle()
+        {
+            w.AppearanceButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Capture(w, null, "");
+        }
+
+        w.Palettes.Switch(AppAppearance.Dark);
+        w.Start(PaletteLibrary.DefaultPath);
+        Check(w.IsDark && rows.All(item => item.Row.Dark), "Open did not load every dark variant.");
+        w.FindTheme.Text = "Sky";
+        w.SelectTab(1);
+        Toggle();
+        Check(!w.IsDark && rows.All(item => !item.Row.Dark) && w.FindTheme.Text == "Sky" &&
+            w.ThemeName.Text == "Sky" && w.Appearance.Text == "Light theme" && w.LinkField.IsVisible,
+            "Toolbar switch lost search, tab, selection or the matching preview.");
+        w.FindTheme.Clear();
+        MainWindow.SidebarItem Sky() => rows.Single(item => item.Row.Name == "Sky");
+        Sky().Toggle!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        w.Palettes.Select(w.Palettes.Themes.First(theme => !theme.Dark).Id);
+        Capture(w, null, "");
+        Check(Sky().IsSelected && Sky().Row.Dark && !w.IsDark, "A same-mode palette reset a manual switch.");
+        w.Themes.SelectedItems.Add(rows.First());
+        w.Palettes.Select(w.Palettes.Themes.First(theme => theme.Dark).Id);
+        Capture(w, null, "");
+        Check(w.IsDark && rows.All(item => item.Row.Dark) && w.MultiSelection.IsVisible &&
+            w.Themes.SelectedItems.Count == 2 && rows.First().IsSelected && Sky().IsSelected && !w.Session.Dirty,
+            "Applying a dark palette lost the multiple selection or failed to update pairs.");
+
+        w.Themes.UnselectAll();
+        w.Themes.SelectedIndex = 0;
+        int dark = SelectedThemeIndex(w);
+        int light = rows.First().Row.PartnerIndex;
+        w.Inputs["description"].Text = "Pending dark edit";
+        Toggle();
+        Check(SelectedThemeIndex(w) == dark && w.Inputs["description"].Text == "Pending dark edit" &&
+            w.DraftActions.IsVisible && rows.Skip(1).All(item => !item.Row.Dark),
+            "A pending edit should protect only its own variant.");
+        w.CancelEdit(w, new RoutedEventArgs());
+        Check(SelectedThemeIndex(w) == light && !w.Session.Dirty && w.Appearance.Text == "Light theme",
+            "Cancel did not return the pair to light mode.");
+        w.Inputs["description"].Text = "Pending light edit";
+        Toggle();
+        w.ApplyEdit(w, new RoutedEventArgs());
+        Check(SelectedThemeIndex(w) == dark && w.Appearance.Text == "Dark theme" &&
+            w.Session.Themes[light]!["description"]!.ToString() == "Pending light edit" &&
+            w.Inputs["description"].Text != "Pending light edit", "Apply redirected the edit or left the wrong variant visible.");
+    }
+
     private static void TestLinks(MainWindow w, string? folder)
     {
         var original = w.Session.Document.DeepClone();
@@ -434,6 +487,15 @@ internal static partial class Program
         w.ShowCollection(null);
         Capture(w, folder, "defaults");
         TestCorner(w);
+        if (!SystemParameters.HighContrast) TestSidebarAppearance(w);
+        w.Palettes.Switch(AppAppearance.Light);
+        w.Start(PaletteLibrary.DefaultPath);
+        if (SystemParameters.HighContrast && w.IsDark)
+        {
+            foreach (var linkedRow in w.Themes.Items.Cast<MainWindow.SidebarItem>().ToArray())
+                linkedRow.Toggle!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            w.Themes.SelectedIndex = 0;
+        }
         TestLinks(w, folder);
         w.Start(null);
         RunOnDispatcher(async () => await w.ImportFiles([input], _ => throw new Exception("Unexpected matches")));
@@ -442,6 +504,8 @@ internal static partial class Program
             w.Themes.Items.Count == pairs + 22 && SelectedThemeIndex(w) == 2 * pairs && w.Workspace.IsVisible,
             "Import into an unsaved collection failed");
         w.Start(input);
+        w.ChangeAppearance(reset: true);
+        WaitForFade(w);
         Check(w.Status.Text == "", "Unexpected status on first load");
         Check(w.Themes.Items.Count == 22 && w.Palette.Children.Count == 5 && w.Cells.Count == 200, "Fields missing");
         Capture(w, folder, "collection");

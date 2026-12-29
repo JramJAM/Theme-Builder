@@ -91,6 +91,7 @@ internal sealed partial class MainWindow
             transfer?.Dispose();
             transfer = null;
             Feedback.EndWork();
+            if (appearanceDeferred) SyncSidebarAppearance();
         }
     }
 
@@ -251,7 +252,7 @@ internal sealed partial class MainWindow
         publishing = true;
         Feedback.Working("Updating collection…");
         await Task.Run(() => Session.ApplyImport(plan, choice == 2), token);
-        Refresh(next);
+        Refresh(next, followMode: plan.Added > 0);
         Feedback.Completed($"Added {plan.Added}  ·  {(choice == 2 ? "Replaced" : "Skipped")} {plan.Conflicts.Count}", StatusAction.Import);
     }
 

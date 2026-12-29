@@ -17,7 +17,8 @@ internal sealed class PalettePicker
     internal readonly Button Manage;
     internal PaletteManager? Manager { get; private set; }
     internal int Columns { get; private set; } = 1;
-    private sealed record Card(Widget Cell, ToggleButton Button, PalettePreview? Preview, Label Check, Button? Variant);
+    private sealed record Card(Widget Cell, ToggleButton Button, PalettePreview? Preview, Label Check, Button? Variant,
+        Action Render);
     private readonly List<Card> cards = [];
     private IReadOnlyList<AppPalette>? catalog;
     private bool compact;
@@ -119,7 +120,7 @@ internal sealed class PalettePicker
                 compact = false;
                 Size();
             }
-            var previews = Library.CreatePreviews();
+            var previews = Library.CreatePreviews(appearance.Dark, cards.Select(c => c.Preview));
             hint.SetText(catalog.Count == 0 ? "Use Add/remove themes to import a JSON theme or collection." :
                 previews.Any(p => p.Alternate != null) ? "Use the sun or moon to preview. Select a card to apply it." :
                 "Choose a theme to apply it immediately.");
@@ -129,7 +130,11 @@ internal sealed class PalettePicker
             AddCard(null);
             foreach (var preview in previews) AddCard(preview);
         }
-        foreach (var card in cards) MarkSelection(card);
+        foreach (var card in cards)
+        {
+            if (card.Preview?.FollowMode(appearance.Dark) == true) card.Render();
+            MarkSelection(card);
+        }
         Feedback(Status, Library.Warning ?? (Library.SelectionLabel + " selected." +
             (appearance.HighContrast ? " High contrast takes priority." : "")));
     }
@@ -214,7 +219,6 @@ internal sealed class PalettePicker
             overlay.AddOverlay(controls);
         }
 
-        var card = new Card(cell, button, preview, check, variant);
         Widget? sample = null;
         void Render()
         {
@@ -240,6 +244,7 @@ internal sealed class PalettePicker
             AccessibleName(variant, preview.ToggleHelp);
         }
 
+        var card = new Card(cell, button, preview, check, variant, Render);
         if (variant != null) variant.OnClicked += (_, _) =>
         {
             preview!.Toggle();

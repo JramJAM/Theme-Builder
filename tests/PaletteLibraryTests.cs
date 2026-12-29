@@ -48,7 +48,7 @@ internal static class PaletteLibraryTests
         themes[3]!["pairedThemeId"] = "missing";
         var original = themes.DeepClone();
         var sidebar = new ThemeSidebar();
-        Check(sidebar.Refresh(themes, 5) == 4 &&
+        Check(sidebar.Refresh(themes, -1, dark: true) == 0 &&
             sidebar.Rows.Select(row => row.Index).SequenceEqual([3, 1, 2, 4, 5]) &&
             sidebar.Rows.Take(4).All(row => !row.Paired) && sidebar.RowOf(5) == sidebar.RowOf(0),
             "Sidebar grouped invalid links or missed a non-adjacent pair.");
@@ -58,18 +58,32 @@ internal static class PaletteLibraryTests
             !pair.Dark && pair.Index == 0 && sidebar.IndexAfterRemoval(0) == 4,
             "Different partner names or reversed removal order broke navigation.");
         pair.Toggle();
-        Check(sidebar.Refresh(themes, 4) == 3 && sidebar.Rows[4].Index == 5 &&
+        Check(sidebar.Refresh(themes, 4, dark: true) == 3 && sidebar.Rows[4].Index == 5 &&
             JsonNode.DeepEquals(themes, original), "Refresh changed the active variant or the collection.");
+        Check(sidebar.SyncAppearance(false) && sidebar.Resort() &&
+            sidebar.Rows.Select(row => row.Index).SequenceEqual([0, 3, 1, 2, 4]),
+            "Changing mode switched unpaired records or missed a linked variant.");
+        sidebar.Rows[0].Toggle();
+        Check(!sidebar.SyncAppearance(false) && sidebar.Rows[0].Index == 5 &&
+            sidebar.Refresh(themes, 4, dark: false) == 3 && sidebar.Rows[4].Index == 5,
+            "A same-mode update reset a manual variant.");
+        Check(!sidebar.SyncAppearance(true) && !sidebar.SyncAppearance(false, protectedIndex: 5) &&
+            sidebar.Rows[4].Index == 5 && sidebar.Refresh(themes, 5, dark: false) == 0 &&
+            sidebar.Rows[0].Index == 0 && JsonNode.DeepEquals(themes, original),
+            "A mode change lost a draft, missed its deferred switch or changed the document.");
+        Check(sidebar.Refresh(themes, 0, dark: true, followMode: true) == 4 &&
+            sidebar.Rows[4].Index == 5, "An imported pair ignored the app mode.");
         session.Remove(0);
-        Check(sidebar.Refresh(themes, 4) == 4 && !sidebar.Rows[4].Paired && sidebar.Rows[4].Name == "Plum",
+        Check(sidebar.Refresh(themes, 4, dark: true) == 4 && !sidebar.Rows[4].Paired && sidebar.Rows[4].Name == "Plum",
             "Removal hid the surviving theme.");
         themes[2]!["name"] = "apple";
         themes[4]!["name"] = "APPLE";
-        Check(sidebar.Refresh(themes, -1) == 0 &&
+        Check(sidebar.Refresh(themes, -1, dark: false) == 0 &&
             sidebar.Rows.Select(row => row.Index).SequenceEqual([2, 4, 0, 1, 3]) &&
             sidebar.IndexAfterRemoval(2) == 3 && sidebar.IndexAfterRemoval(3) == 1,
             "Case-insensitive order, equal-name ties or neighbor selection changed.");
-        Check(sidebar.Refresh(new JsonArray(), 0) == -1 && sidebar.RowOf(0) == -1, "Empty sidebar retained a selection.");
+        Check(sidebar.Refresh(new JsonArray(), 0, dark: true) == -1 && sidebar.RowOf(0) == -1,
+            "Empty sidebar retained a selection.");
     }
 
     private static void ExerciseEditorLinks(string directory)
@@ -178,10 +192,21 @@ internal static class PaletteLibraryTests
         items[1]!["name"] = "Custom";
         var bytes = settings.SavePalettes(old, null);
         library = new PaletteLibrary(settings);
-        var previews = library.CreatePreviews();
+        var previews = library.CreatePreviews(dark: false);
         Check(previews.Count == DefaultNames.Length && previews[0].Alternate == null &&
             previews[1].Current.Name == "Custom" && previews[1].Alternate?.Name == "Apple",
             "Missing, renamed or linked defaults were grouped incorrectly.");
+        var night = library.CreatePreviews(dark: true);
+        Check(night[0].Current == previews[0].Current && !night[0].Current.Dark &&
+            night.Skip(1).All(p => p.Current.Dark && p.Alternate?.Dark == false),
+            "Dark mode must show every dark partner and leave unlinked themes alone.");
+        night[1].Toggle();
+        Check(!night[1].FollowMode(true) && night[1].Current.Name == "Custom" &&
+            !library.CreatePreviews(true, night)[1].Current.Dark && library.CreatePreviews(true)[1].Current.Dark,
+            "A same-mode refresh lost a manual preview or reopening retained one.");
+        foreach (var card in night) card.FollowMode(false);
+        Check(night.All(p => !p.Current.Dark) && night[1].FollowMode(true) && night[1].Current.Dark,
+            "An open picker did not track mode changes after a manual preview.");
         library.Select(library.Themes[2].Id);
         library.ToggleAppearance(true, false);
         Check(library.Selected?.Name == "Custom" && library.Themes.Count == items.Count &&
@@ -200,12 +225,12 @@ internal static class PaletteLibraryTests
         foreach (string file in new[] { "Midnight.json", "Clear Sky.json" })
             Check(library.Import(Path.Combine(directory, file)).Contains("Added 1 theme"), "Single paired theme import failed.");
         library.Select("sample-1");
-        var imported = library.CreatePreviews().Last();
+        var imported = library.CreatePreviews(dark: false).Last();
         Check(imported.Current.Id == "sample-1" && imported.Alternate?.Id == "sample-2",
             "A separately imported pair did not open on the selected variant.");
         imported.Toggle();
         Check(imported.Current.Id == "sample-2" && library.Selected?.Id == "sample-1" &&
-            settings.PaletteId == "sample-1" && library.CreatePreviews().Last().Current.Id == "sample-1",
+            settings.PaletteId == "sample-1" && library.CreatePreviews(false).Last().Current.Id == "sample-1",
             "Previewing a custom pair changed the saved choice or a different picker.");
         library.ToggleAppearance(false, false);
         Check(library.Selected?.Id == "sample-2", "Imported pair did not match by ID.");
@@ -214,7 +239,7 @@ internal static class PaletteLibraryTests
             settings.LoadAppearance() == AppAppearance.System, "Reset followed a link instead of the desktop.");
         editor.Themes[1]!["appearance"] = "light";
         library.Apply(editor.ThemeCopy(1));
-        Check(library.CreatePreviews().TakeLast(2).All(card => card.Alternate == null),
+        Check(library.CreatePreviews(false).TakeLast(2).All(card => card.Alternate == null),
             "The preview picker grouped two light themes.");
         library.ToggleAppearance(false, false);
         Check(library.Selected == null && library.Mode == AppAppearance.Dark, "Matched two light variants.");

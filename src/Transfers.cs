@@ -52,6 +52,7 @@ public partial class MainWindow
         finally
         {
             transfer = null;
+            SyncSidebarMode();
             FileActions.IsEnabled = ContentArea.IsEnabled = PaletteButton.IsEnabled = AppearanceButton.IsEnabled = true;
             CancelTransfer.Visibility = Visibility.Collapsed;
             Announce();
@@ -92,7 +93,7 @@ public partial class MainWindow
             CancelTransfer.IsEnabled = false;
             feedback.Working("Updating collection…");
             await Task.Run(() => Session.ApplyImport(plan, replace), token);
-            RefreshList(next);
+            RefreshList(next, followMode: plan.Added > 0);
             return $"Added {plan.Added}   ·   {(replace ? "Replaced" : "Skipped")} {plan.Conflicts.Count}";
         });
 

@@ -90,7 +90,9 @@ internal static partial class Program
         w.CancelEdit(w, new RoutedEventArgs());
         w.Start(PaletteLibrary.DefaultPath);
         var sky = w.Themes.Items.Cast<MainWindow.SidebarItem>().Single(item => item.Row.Name == "Sky");
-        sky.Toggle!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(sky.Row.Dark == w.IsDark, "Opening a collection ignored the applied palette.");
+        if (sky.Row.Dark) w.Themes.SelectedItem = sky;
+        else sky.Toggle!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         w.Inputs["s3"].Text = "#345678";
         var folder = Directory.CreateDirectory(Path.Combine(directory, "paired-menu")).FullName;
         w.ChooseThemeExport = copy => Path.Combine(folder, ThemeExports.DefaultFileName(copy, 0, w.Session.Themes));

@@ -78,6 +78,7 @@ public partial class PalettePicker : Window
         Loaded += (_, _) =>
         {
             Library.Changed += Refresh;
+            editor.EffectiveModeChanged += Refresh;
             SystemParameters.StaticPropertyChanged += OnSystemChange;
             Refresh();
             Reflow();
@@ -88,6 +89,7 @@ public partial class PalettePicker : Window
         Closed += (_, _) =>
         {
             Library.Changed -= Refresh;
+            editor.EffectiveModeChanged -= Refresh;
             SystemParameters.StaticPropertyChanged -= OnSystemChange;
         };
     }
@@ -99,11 +101,12 @@ public partial class PalettePicker : Window
 
     private void Populate()
     {
+        var previews = Library.CreatePreviews(editor.IsDark, Cards.Select(c => c.Preview));
         Choices.Children.Clear();
         Cards.Clear();
         Choices.ColumnDefinitions.Clear();
         Add(null);
-        foreach (var preview in Library.CreatePreviews()) Add(preview);
+        foreach (var preview in previews) Add(preview);
         Reflow();
         Refresh();
     }
@@ -185,8 +188,12 @@ public partial class PalettePicker : Window
 
     private void Refresh()
     {
+        bool dark = editor.IsDark;
         foreach (var card in Cards)
+        {
+            if (card.Preview?.FollowMode(dark) == true) Render(card);
             card.Option.IsChecked = Library.Mode == AppAppearance.System && card.Preview?.Current.Id == Library.Selected?.Id;
+        }
         Hint.Text = SystemParameters.HighContrast ? "Windows contrast is active. Your choice will apply when it ends."
             : Library.Themes.Count == 0 ? "Use Add/remove themes to import a JSON theme or collection."
             : Cards.Any(c => c.Preview?.Alternate != null) ? "Use the sun or moon to preview. Select a card to apply it."

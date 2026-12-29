@@ -35,8 +35,10 @@ internal static partial class Program
         var defaults = VisibleChildren(picker.Window).OfType<Gtk.ToggleButton>().ToArray();
         var variants = VisibleChildren(picker.Window).OfType<Gtk.Button>()
             .Where(b => b.TooltipText?.StartsWith("Preview ") == true).ToArray();
+        bool AllInMode(Gtk.ToggleButton[] buttons, bool dark) => names.Index().All(pair =>
+            buttons[pair.Index + 1].TooltipText?.StartsWith($"{pair.Item} ({(dark ? "Dark" : "Light")})") == true);
         Check(defaults.Length == names.Length + 1 && defaults[0].Active && variants.Length == names.Length &&
-            names.Index().All(pair => defaults[pair.Index + 1].TooltipText?.StartsWith($"{pair.Item} (Light)") == true),
+            AllInMode(defaults, w.Appearance.Dark),
             "Expected System Default and all paired theme cards in order.");
         // Keyboard activation alone would miss a toggle covering the preview.
         Gtk.Button? Hit(Gtk.Widget widget)
@@ -51,20 +53,29 @@ internal static partial class Program
             "Preview and apply buttons must have separate click targets.");
         var sky = defaults[^1];
         var variant = variants[^1];
+        var settings = Gtk.Settings.GetDefault()!;
+        var originalTheme = settings.GtkThemeName;
+        settings.GtkThemeName = "Adwaita-dark";
+        Check(AllInMode(defaults, true) && defaults[0].Active, "Open picker missed the dark desktop.");
+        settings.GtkThemeName = "Adwaita";
+        Check(AllInMode(defaults, false) && defaults[0].Active, "Open picker missed the light desktop.");
         Check(sky.TooltipText!.StartsWith("Sky (Light)") && variant.GrabFocus() &&
             !picker.Key(Gdk.Constants.KEY_Return) && variant.Activate(), "Cannot preview Sky Dark independently.");
         await WaitUntil(() => sky.TooltipText!.StartsWith("Sky (Dark)") && variant.TooltipText!.Contains("Sky (Light)"),
             "Sky preview did not switch to dark.");
         Check(picker.Window.GetFocus() == variant && library.Selected == null && recent.PaletteId == null &&
             defaults[0].Active && defaults[0].GrabFocus(), "Preview changed selection, saved preference or focus.");
+        library.Switch(AppAppearance.System);
+        Check(sky.TooltipText!.StartsWith("Sky (Dark)"), "A same-mode refresh reset a manual preview.");
         Check(picker.Key(Gdk.Constants.KEY_End) && library.Selected is { Name: "Sky", Dark: true } && sky.Active &&
-            picker.Status.GetText().Contains("Sky (Dark)"), "Default navigation failed.");
+            AllInMode(defaults, true) && picker.Status.GetText().Contains("Sky (Dark)"), "Default navigation failed.");
         Check(w.Appearance.IsFading == Gtk.Settings.GetDefault()!.GtkEnableAnimations,
             "Picker ignored the animation preference.");
         await WaitUntil(() => !w.Appearance.IsFading && Foreground(w.Window) == "#E0EBF5" &&
             Foreground(picker.Window) == "#E0EBF5" && Foreground(preview) == "#E0EBF5",
             "The editor, picker and detached preview did not finish the fade.");
         Check(Foreground(w.Preview.Widget) == album, "Appearance changed the authored preview.");
+        settings.GtkThemeName = originalTheme;
         var applied = recent.PaletteId;
         library.Select(applied!);
         Check(!w.Appearance.IsFading, "Reselecting the active theme restarted the fade.");
@@ -76,7 +87,8 @@ internal static partial class Program
         await WaitUntil(() => w.ColorThemes == null, "Default picker did not close.");
         w.PaletteButton.Activate();
         await WaitUntil(() => w.ColorThemes?.Window.GetMapped() == true, "Default picker did not reopen.");
-        Check(w.ColorThemes!.Window.GetFocus() is Gtk.ToggleButton { Active: true } active &&
+        Check(AllInMode(VisibleChildren(w.ColorThemes!.Window).OfType<Gtk.ToggleButton>().ToArray(), true) &&
+            w.ColorThemes.Window.GetFocus() is Gtk.ToggleButton { Active: true } active &&
             active.TooltipText!.StartsWith("Sky (Dark)"), "Picker did not reopen on the applied version.");
         w.ColorThemes.Window.Close();
         await WaitUntil(() => w.ColorThemes == null, "Reopened picker did not close.");
@@ -155,7 +167,6 @@ internal static partial class Program
         await WaitUntil(() => Foreground(w.Window) == "#112B4C", "Escape did not keep the applied palette.");
         await Inspect(w.Window, captures, "palette-editor");
         await Inspect(preview, captures, "palette-preview");
-        var settings = Gtk.Settings.GetDefault()!;
         var prior = settings.GtkThemeName;
         settings.GtkThemeName = "HighContrast";
         await WaitUntil(() => w.Appearance.HighContrast && Foreground(w.Window) != "#112B4C",

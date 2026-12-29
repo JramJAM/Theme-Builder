@@ -102,13 +102,13 @@ public partial class MainWindow : Window
         DraftActions.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    internal void RefreshList(int selection = -1)
+    internal void RefreshList(int selection = -1, bool followMode = false)
     {
         refreshing = true;
         editing = creating = false;
         FindTheme.Clear();
         Themes.Items.Clear();
-        int position = sidebar.Refresh(Session.Themes, selection);
+        int position = sidebar.Refresh(Session.Themes, selection, IsDark, followMode);
         Count.Text = $"Themes  {sidebar.Rows.Count}";
         foreach (var row in sidebar.Rows) Themes.Items.Add(new SidebarItem(this, row));
         if (position >= 0)
@@ -118,6 +118,25 @@ public partial class MainWindow : Window
         }
         refreshing = false;
         ShowSelection();
+    }
+
+    private void SyncSidebarMode()
+    {
+        if (transfer != null || !sidebar.SyncAppearance(IsDark, PendingDraft ? Index : -1)) return;
+        refreshing = true;
+        foreach (SidebarItem item in Themes.Items)
+        {
+            if (!item.Row.Paired) continue;
+            item.RenderVariant();
+            item.SetLocked(variantsLocked);
+        }
+        ResortThemes();
+        refreshing = false;
+        if (Themes.SelectedItem is not SidebarItem selected || selected.Row.Index == Index) return;
+        int currentTab = tab;
+        ShowSelection();
+        SelectTab(currentTab);
+        Themes.ScrollIntoView(selected);
     }
 
     private void SwitchVariant(SidebarItem item)
