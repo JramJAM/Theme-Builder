@@ -311,6 +311,44 @@ internal static partial class Program
     private static void TestLinks(MainWindow w, string? folder)
     {
         var original = w.Session.Document.DeepClone();
+        MainWindow.SidebarItem Row(int i) => (MainWindow.SidebarItem)w.Themes.Items[i];
+        void Switch(int i) => Row(i).Toggle!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(w.Themes.Items.Count == 8 && w.Count.Text == "Themes  8" && Row(0).Row.Index == 0 &&
+            Row(0).Toggle is { Focusable: true } && AutomationProperties.GetName(Row(0).Toggle!).Contains("Dark"),
+            "Missing paired theme rows or inaccessible variant button.");
+        var appMode = w.Palettes.Mode;
+        w.SelectTab(1);
+        Switch(7);
+        Capture(w, folder, "sidebar-dark");
+        Check(w.Themes.SelectedIndex == 7 && w.LinkField.IsVisible && Row(7).Row.Index == 15 &&
+            w.ThemeName.Text == "Sky" && w.Appearance.Text == "Dark theme" &&
+            w.Inputs["s1"].Text == w.Session.Themes[15]!["swatches"]!["s1"]!.ToString() &&
+            !w.Session.Dirty && w.Palettes.Mode == appMode && w.Palettes.Selected == null,
+            "Switch did not load the dark editor independently of the toolbar.");
+        w.Inputs["name"].Text = "Pending dark edit";
+        Switch(0);
+        w.Themes.SelectedIndex = 1;
+        Check(!Row(7).Toggle!.IsEnabled && w.Themes.SelectedIndex == 7 && w.Inputs["name"].Text == "Pending dark edit",
+            "Switching or selecting a row redirected an open draft.");
+        w.CancelEdit(w, new RoutedEventArgs());
+        Check(Row(7).Row.Index == 15 && Row(7).Toggle!.IsEnabled, "Cancel forgot which variant was edited.");
+        w.FindTheme.Text = "deep pine";
+        Check(w.Themes.SelectedIndex == 1 && Row(1).Row.Index == 3 && w.Appearance.Text == "Dark theme",
+            "Search did not find the hidden variant.");
+        w.FindTheme.Clear();
+        w.Themes.SelectedItems.Add(Row(7));
+        var exports = Directory.CreateTempSubdirectory();
+        try
+        {
+            RunOnDispatcher(() => w.ExportSelected(exports.FullName));
+            Check(exports.GetFiles().Select(f => f.Name).Order().SequenceEqual(["Apple Dark.json", "Sky Dark.json"]),
+                "Multi-export used the row numbers instead of the visible variants.");
+        }
+        finally { exports.Delete(true); }
+        Switch(0);
+        Switch(0);
+        Check(w.Themes.SelectedItems.Count == 1 && Row(0).Row.Index == 0 && JsonNode.DeepEquals(original, w.Session.Document),
+            "Switching variants changed the file or kept an unrelated selection.");
         w.SelectTab(1);
         Capture(w, folder, "linked");
         Check(w.LinkField.IsVisible && w.LinkField.Items.Count == 2 && w.LinkField.SelectedIndex == 1 &&
@@ -329,12 +367,22 @@ internal static partial class Program
         Check(!w.Session.Dirty && w.LinkField.SelectedIndex == 1, "Cancel lost the existing partner.");
         w.LinkField.SelectedIndex = 0;
         w.ApplyEdit(w, new RoutedEventArgs());
-        Check(w.Session.Dirty && w.Session.Themes.Take(2).All(t => t!["pairedThemeId"] == null),
+        Check(w.Session.Dirty && w.Themes.Items.Count == 9 && Row(0).Toggle == null && Row(1).Toggle == null &&
+            w.Session.Themes.Take(2).All(t => t!["pairedThemeId"] == null),
             "Unlink left a reference.");
         w.Themes.SelectedIndex = 1;
         w.LinkField.SelectedIndex = 1;
         w.ApplyEdit(w, new RoutedEventArgs());
-        Check(JsonNode.DeepEquals(original, w.Session.Document), "Re-link did not update both records.");
+        Check(JsonNode.DeepEquals(original, w.Session.Document) && w.Themes.Items.Count == 8 &&
+            Row(0).Row.Index == 1 && w.Themes.SelectedIndex == 0, "Re-link lost the selected variant.");
+        Switch(6);
+        w.Inputs["name"].Text = "Grape at night";
+        w.ApplyEdit(w, new RoutedEventArgs());
+        Check(w.Session.Themes[13]!["name"]!.ToString() == "Grape at night" &&
+            w.Session.Themes[12]!["name"]!.ToString() == "Grape" && Row(6).Row.Index == 13 &&
+            Row(6).IsSelected && Row(0).Row.Index == 1, "Apply targeted the wrong variant or reset another pair.");
+        Switch(6);
+        Check(w.ThemeName.Text == "Grape" && Row(6).Row.Index == 12, "Renaming separated the linked pair.");
     }
 
     private static void TestWindow(string input, string? folder)
@@ -348,7 +396,8 @@ internal static partial class Program
         TestLinks(w, folder);
         w.Start(null);
         RunOnDispatcher(async () => await w.ImportFiles([input], _ => throw new Exception("Unexpected matches")));
-        Check(w.Session.Path == null && w.Session.Dirty && w.Themes.Items.Count == 38 && w.Workspace.IsVisible,
+        Check(w.Session.Path == null && w.Session.Dirty && w.Session.Themes.Count == 38 &&
+            w.Themes.Items.Count == 30 && w.Themes.SelectedIndex == 8 && w.Workspace.IsVisible,
             "Import into an unsaved collection failed");
         w.Start(input);
         Check(w.Status.Text == "", "Unexpected status on first load");

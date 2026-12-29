@@ -34,7 +34,7 @@ public partial class MainWindow
         {
             bool fromEditor = menu.PlacementTarget == DraftMenu;
             target = fromEditor ? (creating ? Session.Themes.Count : Index) :
-                Themes.Items.IndexOf(menu.PlacementTarget);
+                menu.PlacementTarget is SidebarItem item ? item.Row.Index : -1;
             useDraft = fromEditor || (editing && !creating && target == Index);
             apply.IsEnabled = export.IsEnabled = transfer == null && target >= 0 &&
                 (!useDraft || draft.ValidationWarning == null);

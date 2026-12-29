@@ -274,6 +274,29 @@ internal static partial class Program
     private static async Task TestLinks(MainWindow w, string? captures)
     {
         var original = w.Session.Document.DeepClone();
+        var appearance = w.Appearance.Choice;
+        Gtk.Widget Mode(int row) => w.Themes.GetRowAtIndex(row)!.GetFirstChild()!.GetFirstChild()!;
+        var toggle = (Gtk.Button)Mode(0);
+        w.Edit();
+        Check(toggle.IconName == "weather-clear-symbolic" && toggle.GrabFocus() && toggle.Activate(),
+            "Linked theme does not have a keyboard-accessible sun button.");
+        await WaitUntil(() => w.Selection().SequenceEqual([1]), "The moon version was not selected.");
+        Check(w.Tab == 1 && toggle.IconName == "weather-clear-night-symbolic" &&
+            w.Fields["s1"].GetText() == w.Session.Themes[1]!["swatches"]!["s1"]!.ToString() &&
+            w.Appearance.Choice == appearance && !w.Session.Dirty, "Switching variants changed the app or lost Details.");
+        w.Fields["name"].SetText("Pending dark edit");
+        w.Themes.SelectRow(w.Themes.GetRowAtIndex(1)!);
+        Check(!toggle.Sensitive && toggle.TooltipText!.Contains("Apply") && w.Selection().SequenceEqual([1]) &&
+            w.Fields["name"].GetText() == "Pending dark edit", "A pending edit lost its selection lock.");
+        w.CancelEdit();
+        w.ThemeSearch.SetText("deep pine");
+        Check(w.Selection().SequenceEqual([3]) && w.Fields["name"].GetText() == "Apple" &&
+            Mode(1) is Gtk.Button { IconName: "weather-clear-night-symbolic" }, "Search missed the dark partner.");
+        w.ThemeSearch.SetText("");
+        w.Themes.SelectRow(w.Themes.GetRowAtIndex(0)!);
+        Check(w.Selection().SequenceEqual([1, 3]), "Multi-selection did not target the visible variants.");
+        ((Gtk.Button)Mode(0)).Activate();
+        await WaitUntil(() => w.Selection().SequenceEqual([0]), "Toggle did not select just the light variant.");
         w.SelectTab(1);
         await WaitUntil(() => w.LinkField.GetMapped(), "Missing link selector in Details.");
         await Inspect(w.Window, captures, "linked");
@@ -295,7 +318,8 @@ internal static partial class Program
         w.Edit();
         w.LinkField.Selected = 0;
         w.Apply();
-        Check(w.Session.Dirty && w.Session.Themes.Take(2).All(t => !t!.AsObject().ContainsKey("pairedThemeId")),
+        Check(w.Session.Dirty && w.Session.Themes.Take(2).All(t => !t!.AsObject().ContainsKey("pairedThemeId")) &&
+            w.Themes.GetRowAtIndex(8) != null && Mode(0) is Gtk.Image && Mode(1) is Gtk.Image,
             "Apply did not remove both ends of the link.");
         w.Themes.UnselectAll();
         w.Themes.SelectRow(w.Themes.GetRowAtIndex(1)!);
@@ -309,7 +333,9 @@ internal static partial class Program
         w.Edit();
         w.LinkField.Selected = 1;
         w.Apply();
-        Check(JsonNode.DeepEquals(w.Session.Document, original), "Re-linking did not restore both partners.");
+        Check(JsonNode.DeepEquals(w.Session.Document, original) && w.Themes.GetRowAtIndex(8) == null &&
+            w.Selection().SequenceEqual([1]) && Mode(0) is Gtk.Button { IconName: "weather-clear-night-symbolic" },
+            "Re-linking did not restore both partners and retain the dark selection.");
     }
 
     private static async Task TestWindow(Gtk.Application app, string dir, string input, string? captures)
@@ -320,7 +346,7 @@ internal static partial class Program
         w.Window.Present();
         await Inspect(w.Window, captures, "defaults");
         Check(w.Session.Path == null && recent.StartupPath(null) == null && !w.Session.Dirty &&
-            w.Session.Themes.Count == 16 && w.Themes.GetRowAtIndex(15) != null &&
+            w.Session.Themes.Count == 16 && w.Themes.GetRowAtIndex(7) != null && w.Themes.GetRowAtIndex(8) == null &&
             w.Selection().SequenceEqual([0]) && w.Preview.Widget.GetMapped(), "Missing default themes at startup.");
         await TestToolbar(w, captures, "wide");
         await TestShortcuts(w);

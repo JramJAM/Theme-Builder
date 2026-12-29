@@ -100,8 +100,9 @@ internal sealed partial class MainWindow
     {
         if (await Ask($"Remove “{title.GetText()}” ({draft.Appearance}) from this collection?",
             "The file will change when you save.", "Cancel", "Remove") != 1) return;
+        int next = themeSidebar.Rows[themeSidebar.RowOf(index)].IndexAfterRemoval;
         Session.Remove(index);
-        Refresh(index);
+        Refresh(next);
     });
 
     internal async Task<bool> CanLeave(Func<Task<int>> confirm)

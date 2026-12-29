@@ -17,8 +17,11 @@ public partial class MainWindow : Window
     private const string Filter = "Theme collections (*.json)|*.json";
     internal readonly CollectionSession Session;
     private readonly RecentCollection recent;
+    private readonly ThemeSidebar sidebar = new();
+    private bool variantsLocked;
     private bool editing, creating, refreshing;
-    private bool HasChanges => Session.Dirty || creating || editing && draft.HasChanges(Session, Index);
+    private bool PendingDraft => creating || editing && draft.HasChanges(Session, Index);
+    private bool HasChanges => Session.Dirty || PendingDraft;
     private int Index { get; set; } = -1;
 
     public MainWindow() : this(RecentCollection.ForCurrentUser()) { }
@@ -81,7 +84,13 @@ public partial class MainWindow : Window
 
     private void Announce()
     {
-        bool dirty = HasChanges;
+        bool pending = PendingDraft;
+        bool dirty = Session.Dirty || pending;
+        if (pending != variantsLocked)
+        {
+            variantsLocked = pending;
+            foreach (SidebarItem item in Themes.Items) item.SetLocked(pending);
+        }
         Title = $"{(dirty ? "*" : "")}{Session.Title} — JAM Theme Builder";
         SaveButton.ToolTip = Session.Path == null ? "Save collection (Ctrl+S)" : $"Save collection (Ctrl+S)\n{Session.Path}";
         System.Windows.Automation.AutomationProperties.SetHelpText(SaveButton, (string)SaveButton.ToolTip);
@@ -99,46 +108,30 @@ public partial class MainWindow : Window
         editing = creating = false;
         FindTheme.Clear();
         Themes.Items.Clear();
-        Count.Text = $"Themes  {Session.Themes.Count}";
-        var variants = ThemeFields.VariantNames(Session.Themes);
-        foreach (var theme in Session.Themes)
+        int position = sidebar.Refresh(Session.Themes, selection);
+        Count.Text = $"Themes  {sidebar.Rows.Count}";
+        foreach (var row in sidebar.Rows) Themes.Items.Add(new SidebarItem(this, row));
+        if (position >= 0)
         {
-            var strip = new UniformGrid { Rows = 1, Height = 12, Width = 74, Margin = new Thickness(4, 0, 0, 0) };
-            foreach (var key in ThemeFile.Swatches)
-                strip.Children.Add(new Border { Background = BrushFor(theme!["swatches"]![key]!.ToString()),
-                    Margin = new Thickness(0, 0, 2, 0), CornerRadius = new CornerRadius(2) });
-            var name = theme!["name"]!.ToString();
-            string mode = ThemeFields.Mode(theme);
-            string label = $"{name}, {mode}";
-            var row = new DockPanel();
-            DockPanel.SetDock(strip, Dock.Right);
-            row.Children.Add(strip);
-            if (variants.Contains(name))
-                row.Children.Add(new TextBlock { Text = mode == "Dark" ? "\uE708" : "\uE706",
-                    FontFamily = AppearanceButton.FontFamily, FontSize = 13, VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(0, 0, 6, 0) });
-            row.Children.Add(new TextBlock { Text = name, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis });
-            var item = new ListBoxItem { Padding = new Thickness(7, 2, 4, 2), MinHeight = 27, Margin = new Thickness(0),
-                Content = row, Tag = $"{name} {mode} " + theme["id"] + " " + theme["description"],
-                ToolTip = (theme["description"]?.ToString() is { Length: > 0 } description ? label + "\n" + description : label)
-                    + "\n" + Themes.ToolTip,
-                HorizontalContentAlignment = HorizontalAlignment.Stretch };
-            System.Windows.Automation.AutomationProperties.SetName(item, label);
-            item.ContextMenu = rowMenu;
-            item.PreviewMouseDown += (_, e) =>
-            {
-                // Keep the editor and any multi-selection intact on right-click.
-                if (editing || e.ChangedButton == MouseButton.Right) e.Handled = true;
-            };
-            Themes.Items.Add(item);
-        }
-        if (Themes.Items.Count > 0)
-        {
-            Themes.SelectedIndex = Math.Clamp(selection, 0, Themes.Items.Count - 1);
+            Themes.SelectedIndex = position;
             Themes.ScrollIntoView(Themes.SelectedItem);
         }
         refreshing = false;
         ShowSelection();
+    }
+
+    private void SwitchVariant(SidebarItem item)
+    {
+        if (transfer != null || PendingDraft || !item.Row.Paired) return;
+        int currentTab = tab;
+        item.Row.Toggle();
+        item.RenderVariant();
+        refreshing = true;
+        Themes.UnselectAll();
+        item.IsSelected = true;
+        refreshing = false;
+        ShowSelection();
+        SelectTab(currentTab);
     }
 
     private void SearchThemes(object sender, TextChangedEventArgs e)
@@ -148,9 +141,11 @@ public partial class MainWindow : Window
         refreshing = true;
         string query = FindTheme.Text.Trim();
         int visible = 0;
-        foreach (ListBoxItem item in Themes.Items)
+        foreach (SidebarItem item in Themes.Items)
         {
-            bool match = ((string)item.Tag).Contains(query, StringComparison.OrdinalIgnoreCase);
+            int before = item.Row.Index;
+            bool match = item.Row.Match(query);
+            if (before != item.Row.Index) item.RenderVariant();
             item.Visibility = VisibleWhen(match);
             if (match) visible++;
             else item.IsSelected = false;
@@ -171,7 +166,7 @@ public partial class MainWindow : Window
             // Keyboard navigation and automation must not redirect an open draft.
             refreshing = true;
             Themes.UnselectAll();
-            Themes.SelectedIndex = Index;
+            Themes.SelectedIndex = sidebar.RowOf(Index);
             refreshing = false;
             return;
         }
@@ -187,7 +182,7 @@ public partial class MainWindow : Window
         int count = Themes.SelectedItems.Count;
         ExportOne.IsEnabled = count > 0;
         ExportOne.Header = count > 1 ? $"Selected themes ({count})…" : "Selected theme…";
-        Index = Themes.SelectedIndex;
+        Index = Themes.SelectedItem is SidebarItem item ? item.Row.Index : -1;
         Workspace.Visibility = count == 1 ? Visibility.Visible : Visibility.Collapsed;
         MultiSelection.Visibility = count > 1 ? Visibility.Visible : Visibility.Collapsed;
         Empty.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -227,7 +222,7 @@ public partial class MainWindow : Window
             Announce();
             return false;
         }
-        int next = creating ? Themes.Items.Count : Index;
+        int next = creating ? Session.Themes.Count : Index;
         if (!Attempt(() => draft.Apply(Session, next))) return false;
         RefreshList(next);
         return true;
@@ -239,8 +234,9 @@ public partial class MainWindow : Window
     {
         if (MessageBox.Show(this, $"Remove “{ThemeName.Text}” ({draft.Appearance}) from this collection?\nThe file will change when you save.",
             "Remove theme", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        int next = ((SidebarItem)Themes.SelectedItem).Row.IndexAfterRemoval;
         Session.Remove(Index);
-        RefreshList(Index);
+        RefreshList(next);
     }
 
     internal Func<MessageBoxResult>? AskToSave { get; set; }

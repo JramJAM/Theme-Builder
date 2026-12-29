@@ -21,11 +21,41 @@ internal static class PaletteLibraryTests
         {
             ExerciseDefaults(dir.FullName);
             ExercisePairs(dir.FullName);
+            ExerciseSidebar();
             ExerciseEditorLinks(dir.FullName);
             Exercise(dir.FullName);
             ExerciseThemeCopies(dir.FullName);
         }
         finally { dir.Delete(true); }
+    }
+
+    private static void ExerciseSidebar()
+    {
+        var session = new CollectionSession();
+        session.Merge(PaletteSamples.Create(), false);
+        var themes = session.Themes;
+        themes[0]!["pairedThemeId"] = "SAMPLE-6";
+        themes[5]!["pairedThemeId"] = "sample-1";
+        themes[1]!["pairedThemeId"] = "sample-3"; // One way
+        themes[2]!["pairedThemeId"] = "sample-5"; // Same mode
+        themes[4]!["pairedThemeId"] = "sample-3";
+        themes[3]!["pairedThemeId"] = "missing";
+        var original = themes.DeepClone();
+        var sidebar = new ThemeSidebar();
+        Check(sidebar.Refresh(themes, 5) == 0 && sidebar.Rows.Count == 5 &&
+            sidebar.Rows.Skip(1).All(row => !row.Paired) && sidebar.RowOf(5) == sidebar.RowOf(0),
+            "Sidebar grouped invalid links or missed a non-adjacent pair.");
+        var first = sidebar.Rows[0];
+        Check(first.Dark && first.Name == "Plum" && first.IndexAfterRemoval == 0 &&
+            first.Match("clear sky") && !first.Dark && first.Index == 0 && first.IndexAfterRemoval == 4,
+            "Different partner names or reversed removal order broke navigation.");
+        first.Toggle();
+        Check(sidebar.Refresh(themes, 4) == 4 && sidebar.Rows[0].Index == 5 &&
+            JsonNode.DeepEquals(themes, original), "Refresh changed the active variant or the collection.");
+        session.Remove(0);
+        Check(sidebar.Refresh(themes, 4) == 4 && !sidebar.Rows[4].Paired && sidebar.Rows[4].Name == "Plum",
+            "Removal hid the surviving theme.");
+        Check(sidebar.Refresh(new JsonArray(), 0) == -1 && sidebar.RowOf(0) == -1, "Empty sidebar retained a selection.");
     }
 
     private static void ExerciseEditorLinks(string directory)

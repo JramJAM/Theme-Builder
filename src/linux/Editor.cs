@@ -280,7 +280,7 @@ internal sealed partial class MainWindow
         loading = wasLoading;
     }
 
-    private void Populate(JsonObject theme)
+    private void Populate(JsonObject theme, bool keepTab = false)
     {
         loading = true;
         draft = new ThemeDraft(theme);
@@ -299,7 +299,7 @@ internal sealed partial class MainWindow
         RefreshLinks();
         ChooseColor(current, false);
         RefreshRoles();
-        SelectTab(0);
+        if (!keepTab) SelectTab(0);
         loading = false;
         UpdateSample();
     }

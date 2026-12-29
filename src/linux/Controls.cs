@@ -105,6 +105,7 @@ internal static class Controls
             .builder.app-dark .app-toolbar .success { color: #73dc9b; }
             .builder .theme-list { background-color: transparent; }
             .builder .theme-list row { padding: 8px 6px; border-radius: 4px; }
+            .builder .theme-list button.variant { min-width: 24px; padding: 1px; }
             .builder scale { padding: 5px 8px; }
             .builder scale trough { min-height: 6px; }
             .builder scale highlight { background: transparent; border-color: transparent; min-height: 2px; min-width: 2px; }

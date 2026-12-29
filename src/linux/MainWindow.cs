@@ -20,6 +20,8 @@ internal sealed partial class MainWindow
     private readonly Box workspace = Column(8).Inset(12), actions = Row(), draftActions = Row();
     private readonly Label count = Text("", "heading", true);
     internal readonly ListBox Themes = ListBox.New();
+    private readonly ThemeSidebar themeSidebar = new();
+    private readonly List<(Action Update, Button? Toggle)> rowControls = new();
     private readonly Label empty = Text(""), multi = Text("", "title-2");
     private readonly Box selected = Column(14);
     private readonly Button create, exportSelected;
@@ -75,7 +77,7 @@ internal sealed partial class MainWindow
             // Keyboard and accessibility actions must respect the draft selection lock too.
             refreshing = true;
             Themes.UnselectAll();
-            if (index >= 0) Themes.SelectRow(Themes.GetRowAtIndex(index));
+            if (index >= 0) Themes.SelectRow(Themes.GetRowAtIndex(themeSidebar.RowOf(index)));
             refreshing = false;
         };
         Themes.TooltipText = "Themes. Use Ctrl or Shift to select multiple rows. Right-click or press Shift+F10 for theme options.";
@@ -130,8 +132,9 @@ internal sealed partial class MainWindow
             Shift+F10     Theme options on the focused theme
             Escape         Cancel a transfer or close a dialog
 
-            Click the sun or moon to switch between paired light and dark themes.
-            Right-click or Shift-click it to restore System Default.
+            In the sidebar, click the sun or moon to edit the linked version.
+            In the toolbar, click the sun or moon to change the app appearance.
+            Right-click or Shift-click the toolbar icon to restore System Default.
             Use Ctrl or Shift to select multiple themes.
             Use the arrow keys in the role grid and Space to assign a swatch.
             """, "Close", "License") == 1) ShowLicense();
@@ -144,11 +147,11 @@ internal sealed partial class MainWindow
         var before = Selection();
         ListBoxRow? first = null;
         refreshing = true;
-        foreach (var (i, theme) in Session.Themes.Index())
+        foreach (var (i, item) in themeSidebar.Rows.Index())
         {
-            bool match = $"{theme!["name"]} {theme["appearance"]}".Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                new[] { "id", "description" }.Any(key =>
-                theme![key]?.ToString().Contains(query, StringComparison.OrdinalIgnoreCase) == true);
+            int previous = item.Index;
+            bool match = item.Match(query);
+            if (previous != item.Index) rowControls[i].Update();
             var row = Themes.GetRowAtIndex(i)!;
             row.Visible = match;
             if (match) { first ??= row; matches++; }
@@ -157,8 +160,8 @@ internal sealed partial class MainWindow
         if (first != null && Selection().Length == 0) Themes.SelectRow(first);
         refreshing = false;
         if (!before.SequenceEqual(Selection())) SelectionChanged();
-        count.SetText(query.Length == 0 ? $"Themes  {matches}" : $"Themes  {matches}/{Session.Themes.Count}");
-        noThemes.Visible = matches == 0 && Session.Themes.Count > 0;
+        count.SetText(query.Length == 0 ? $"Themes  {matches}" : $"Themes  {matches}/{themeSidebar.Rows.Count}");
+        noThemes.Visible = matches == 0 && themeSidebar.Rows.Count > 0;
     }
 
     internal void Start(string? argument)
@@ -179,7 +182,7 @@ internal sealed partial class MainWindow
     internal int[] Selection()
     {
         var indices = new List<int>();
-        Themes.SelectedForeach((_, row) => indices.Add(row.GetIndex()));
+        Themes.SelectedForeach((_, row) => indices.Add(themeSidebar.Rows[row.GetIndex()].Index));
         return indices.ToArray();
     }
 
@@ -188,36 +191,15 @@ internal sealed partial class MainWindow
         refreshing = true;
         editing = creating = false;
         while (Themes.GetFirstChild() is Widget child) Themes.Remove(child);
+        rowControls.Clear();
         ThemeSearch.SetText("");
         noThemes.Visible = false;
-        count.SetText($"Themes  {Session.Themes.Count}");
-        var variants = ThemeFields.VariantNames(Session.Themes);
-        foreach (var theme in Session.Themes)
+        int selectedRow = themeSidebar.Refresh(Session.Themes, position);
+        count.SetText($"Themes  {themeSidebar.Rows.Count}");
+        foreach (var item in themeSidebar.Rows) AddThemeRow(item);
+        if (selectedRow >= 0)
         {
-            var row = Row(5);
-            var name = theme!["name"]!.ToString();
-            string mode = ThemeFields.Mode(theme);
-            if (variants.Contains(name))
-                row.Append(Image.NewFromIconName(mode == "Dark" ? "weather-clear-night-symbolic" : "weather-clear-symbolic"));
-            row.Append(Text(name, null, true));
-            var strip = Row(2);
-            strip.Homogeneous = true;
-            strip.Hexpand = false;
-            strip.Valign = Align.Center;
-            strip.WidthRequest = 75;
-            foreach (var key in ThemeFile.Swatches)
-            {
-                string color = theme["swatches"]![key]!.ToString();
-                strip.Append(Chip(() => color, 12));
-            }
-            row.Append(strip);
-            row.TooltipText = $"{name}, {mode}\n{Themes.TooltipText}";
-            Themes.Append(row);
-            AccessibleName(row.GetParent()!, $"{name}, {mode}");
-        }
-        if (Session.Themes.Count > 0)
-        {
-            var row = Themes.GetRowAtIndex(Math.Clamp(position, 0, Session.Themes.Count - 1))!;
+            var row = Themes.GetRowAtIndex(selectedRow)!;
             Themes.SelectRow(row);
             row.GrabFocus();
         }
@@ -225,7 +207,59 @@ internal sealed partial class MainWindow
         SelectionChanged();
     }
 
-    private void SelectionChanged()
+    private void AddThemeRow(ThemeRow item)
+    {
+        var content = Row(5);
+        string Icon() => item.Dark ? "weather-clear-night-symbolic" : "weather-clear-symbolic";
+        Button? toggle = null;
+        if (item.Paired)
+        {
+            toggle = Button.New();
+            toggle.Valign = Align.Center;
+            toggle.AddCssClass("variant");
+            content.Append(toggle);
+        }
+        else if (item.ShowMode) content.Append(Image.NewFromIconName(Icon()));
+        var name = Text(item.Name, null, true);
+        content.Append(name);
+        var strip = Row(2);
+        strip.Homogeneous = true;
+        strip.Hexpand = false;
+        strip.Valign = Align.Center;
+        strip.WidthRequest = 75;
+        var chips = ThemeFile.Swatches.Select(key => Chip(() => item.Theme["swatches"]![key]!.ToString(), 12)).ToArray();
+        foreach (var chip in chips) strip.Append(chip);
+        content.Append(strip);
+        Themes.Append(content);
+        var row = (ListBoxRow)content.GetParent()!;
+        void Update()
+        {
+            name.SetText(item.Name);
+            content.TooltipText = $"{item.Label}\n{Themes.TooltipText}";
+            AccessibleName(row, item.Label);
+            foreach (var chip in chips) chip.QueueDraw();
+            if (toggle == null) return;
+            toggle.IconName = Icon();
+            toggle.TooltipText = item.ToggleHelp;
+            AccessibleName(toggle, item.ToggleHelp);
+        }
+        rowControls.Add((Update, toggle));
+        Update();
+        if (toggle == null) return;
+        toggle.OnClicked += (_, _) =>
+        {
+            if (refreshing || busy || DraftPending || row.GetParent() != Themes) return;
+            item.Toggle();
+            Update();
+            refreshing = true;
+            Themes.UnselectAll();
+            Themes.SelectRow(row);
+            refreshing = false;
+            SelectionChanged(keepTab: true);
+        };
+    }
+
+    private void SelectionChanged(bool keepTab = false)
     {
         int[] rows = Selection();
         index = rows.Length == 1 ? rows[0] : -1;
@@ -237,7 +271,7 @@ internal sealed partial class MainWindow
         selected.Visible = rows.Length > 1;
         multi.SetText($"{rows.Length} themes selected");
         workspace.Visible = rows.Length == 1;
-        if (index >= 0) Populate(Session.Themes[index]!.DeepClone().AsObject());
+        if (index >= 0) Populate(Session.Themes[index]!.DeepClone().AsObject(), keepTab);
         SyncPreview();
         Announce();
     }
@@ -271,11 +305,20 @@ internal sealed partial class MainWindow
         Refresh(next);
     }
 
-    private bool HasChanges => Session.Dirty || creating || editing && draft.HasChanges(Session, index);
+    private bool DraftPending => creating || editing && draft.HasChanges(Session, index);
+    private bool HasChanges => Session.Dirty || DraftPending;
 
     private void Announce()
     {
-        bool dirty = HasChanges;
+        bool pending = DraftPending;
+        bool dirty = Session.Dirty || pending;
+        foreach (var (i, controls) in rowControls.Index())
+        {
+            if (controls.Toggle is not { } toggle || toggle.Sensitive != pending) continue;
+            toggle.Sensitive = !pending;
+            toggle.TooltipText = pending ? "Apply or cancel your changes before switching versions." :
+                themeSidebar.Rows[i].ToggleHelp;
+        }
         Window.Title = $"{(dirty ? "*" : "")}{Session.Title} — JAM Theme Builder";
         saveCollection.TooltipText = "Save collection (Ctrl+S)\n" +
             (Session.Path ?? "Choose Save as to create a working file.");

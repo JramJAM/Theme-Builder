@@ -139,8 +139,8 @@ public partial class MainWindow
 
     internal Task ExportSelected(string folder)
     {
-        int[] indices = Themes.Items.Cast<ListBoxItem>().Index().Where(row => row.Item.IsSelected)
-            .Select(row => row.Index).ToArray();
+        int[] indices = Themes.Items.Cast<SidebarItem>().Where(item => item.IsSelected)
+            .Select(item => item.Row.Index).ToArray();
         return RunTransfer(StatusAction.Export, $"Exporting {indices.Length} themes…", async token =>
         {
             var publishing = Publishing(token);

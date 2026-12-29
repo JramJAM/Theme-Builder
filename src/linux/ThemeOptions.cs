@@ -28,7 +28,13 @@ internal sealed partial class MainWindow
         click.OnPressed += (_, e) =>
         {
             bool context = click.GetCurrentButton() == 3;
-            if (!context && !editing) return;
+            if (!context)
+            {
+                if (!editing) return;
+                // Let the linked-version button receive the click in a clean editor.
+                for (var hit = Themes.Pick(e.X, e.Y, PickFlags.Default); hit != null && hit != Themes; hit = hit.GetParent())
+                    if (hit is Button) return;
+            }
             click.SetState(EventSequenceState.Claimed);
             if (context && Themes.GetRowAtY((int)e.Y) is { } row)
                 ShowThemeOptions(row, e.X, e.Y);
@@ -39,7 +45,7 @@ internal sealed partial class MainWindow
     internal bool ShowThemeOptions(ListBoxRow row, double? x = null, double? y = null)
     {
         if (busy || !row.GetMapped() || !row.ComputeBounds(sidebar, out var bounds)) return false;
-        menuIndex = row.GetIndex();
+        menuIndex = themeSidebar.Rows[row.GetIndex()].Index;
         using var rect = new Gdk.Rectangle
         {
             X = (int)(bounds.GetX() + bounds.GetWidth() / 2),
