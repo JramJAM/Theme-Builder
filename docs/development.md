@@ -64,7 +64,9 @@ Under **Details**, choose **Linked dark theme** or **Linked light theme**. The l
 
 The Color themes picker has its own library. It adds missing defaults after existing entries and preserves custom copies, order and selection. The first library edit writes the list and private markers in `color-themes.json`. The `jamDefaultThemes` marker preserves removals and `jamThemeLinks` prevents future launches from restoring links the user removed. The `jamThemeNames` marker records the one-time update of legacy default names. Use **Add/remove themes** to import the bundled file again and restore missing cards. Preserve the UUIDs when refining these palettes.
 
-The palette button opens Color themes. Choosing a card applies it immediately. The picker supports arrow keys, Home, End, Enter, Space and Escape. Removing the selected theme restores System Default.
+The palette button opens **Color themes**. The picker uses the same pairing rules as the sidebar and shows one card per linked pair. Its sun or moon shows the displayed mode. Use that button to preview the other version without changing the applied theme or the editor. Select the card to apply the displayed version. The footer identifies the active selection, and the check mark appears only when that version is visible. Reopening the picker shows the applied variant. Unlinked themes have a fixed mode label. **Add/remove themes** still manages each variant separately. Removing the selected theme restores System Default.
+
+Use Tab to reach preview buttons, Space to switch a preview and Escape to close the picker. With a card focused, the arrow keys, Home and End select cards. Enter or Space applies the displayed version.
 
 A sidebar row's **Apply to Theme Builder** and **Export theme…** commands target that row even when other themes are selected. Use the active draft for its own row. The editor's **…** menu also works for a new theme or variation before it has a row. A variation's parent row continues to represent the original. Both commands validate a detached snapshot and leave the working file, selection and pending edits intact.
 

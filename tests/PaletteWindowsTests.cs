@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -71,12 +72,48 @@ internal static partial class Program
         }
         Dialog<PalettePicker>(w, w.PaletteButton, picker =>
         {
-            var cards = picker.Choices.Children.Cast<RadioButton>().ToArray();
-            Check(cards.Length == 17 && cards[0].IsChecked == true, "Missing default themes");
+            var cards = picker.Cards.Select(c => c.Option).ToArray();
+            Check(cards.Length == 9 && cards[0].IsChecked == true && !picker.Cards[0].Toggle.IsVisible &&
+                picker.Cards.Skip(1).All(c => c.Toggle.IsVisible && c.Toggle.Focusable),
+                "Expected System Default and eight paired theme cards");
             Capture(picker, captures, "palette-defaults");
+            var first = picker.Cards[1];
+            ButtonBase? Hit(FrameworkElement element)
+            {
+                var point = element.TranslatePoint(new Point(element.ActualWidth / 2, element.ActualHeight / 2), picker);
+                var hit = picker.InputHitTest(point) as DependencyObject;
+                while (hit != null && hit is not ButtonBase) hit = VisualTreeHelper.GetParent(hit);
+                return hit as ButtonBase;
+            }
+            Check(Hit(first.Option) == first.Option && Hit(first.Toggle) == first.Toggle,
+                "Preview and apply buttons must have separate click targets.");
+            var sky = picker.Cards[^1];
+            Check(sky.Preview!.Current is { Name: "Sky", Dark: false } &&
+                AutomationProperties.GetName(sky.Toggle).Contains("Dark"), "Missing preview target");
+            sky.Toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Capture(picker, null, "");
+            Check(sky.Preview.Current.Dark && w.Palettes.Selected == null && profile.PaletteId == null &&
+                cards[0].IsChecked == true && cards[^1].IsChecked == false &&
+                AutomationProperties.GetName(sky.Toggle).Contains("Light"), "Preview applied or failed to update");
             KeyPress(cards[0], Key.End);
             Check(w.Palettes.Selected is { Name: "Sky", Dark: true } && cards[^1].IsChecked == true, "Last default inaccessible");
             Capture(picker, captures, "palette-sky");
+            sky.Toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(!sky.Preview.Current.Dark && sky.Option.IsChecked == false && w.Palettes.Selected is { Dark: true } &&
+                profile.PaletteId == w.Palettes.Selected.Id && picker.Selection.Text.Contains("Sky (Dark)"),
+                "Preview changed an active selection or marked an unapplied theme");
+            CheckDraft();
+        });
+        Dialog<PalettePicker>(w, w.PaletteButton, picker =>
+        {
+            var sky = picker.Cards[^1];
+            Check(sky.Option.IsChecked == true && sky.Preview!.Current.Dark, "Reopening forgot the applied variant");
+            sky.Toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            sky.Option.RaiseEvent(new RoutedEventArgs(RadioButton.ClickEvent));
+            Check(w.Palettes.Selected is { Name: "Sky", Dark: false } && sky.Option.IsChecked == true,
+                "Card did not apply the displayed variant");
+            sky.Toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            KeyPress(sky.Option, Key.Enter);
         });
         var toggle = w.AppearanceButton;
         var help = AutomationProperties.GetHelpText(toggle);
@@ -113,8 +150,9 @@ internal static partial class Program
                 KeyPress(manager, Key.Escape);
             });
             Capture(picker, null, "");
-            var cards = picker.Choices.Children.Cast<RadioButton>().ToArray();
-            Check(cards.Length == 7 && cards[0].IsChecked == true, "Incorrect initial selection");
+            var cards = picker.Cards.Select(c => c.Option).ToArray();
+            Check(cards.Length == 7 && cards[0].IsChecked == true && picker.Cards.All(c => !c.Toggle.IsVisible),
+                "Incorrect initial selection or an unlinked card offered a preview switch");
             KeyPress(cards[0], Key.Down);
             Check(cards[1].IsChecked == true && w.Palettes.Selected?.Id == "sample-1", "First theme unavailable");
             KeyPress(cards[1], Key.Right);
@@ -136,7 +174,7 @@ internal static partial class Program
                 picker.Width = width;
                 picker.Height = 490;
                 Capture(picker, captures, "palette-" + width);
-                Check(picker.Choices.ColumnDefinitions.Count == columns && Grid.GetColumnSpan(cards[0]) == columns &&
+                Check(picker.Choices.ColumnDefinitions.Count == columns && Grid.GetColumnSpan(picker.Cards[0].Root) == columns &&
                     picker.Viewport.ScrollableWidth == 0 && cards.All(x => x.IsVisible && x.Focusable) &&
                     picker.Done.TranslatePoint(new Point(picker.Done.ActualWidth, 0), picker).X <= picker.ActualWidth,
                     $"Palette layout at {width}");
@@ -177,7 +215,7 @@ internal static partial class Program
                     "Active removal did not restore System Default");
                 PressSpace(manager, manager.Dismiss);
             });
-            Check(picker.Choices.Children.Count == 6 && ((RadioButton)picker.Choices.Children[0]).IsChecked == true,
+            Check(picker.Choices.Children.Count == 6 && picker.Cards[0].Option.IsChecked == true,
                 "Picker did not refresh after removal");
             PressSpace(picker, picker.Done);
         });

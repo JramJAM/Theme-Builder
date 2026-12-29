@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 JramJAM
 // SPDX-License-Identifier: LicenseRef-MIT-Plus-Commons-Clause-1.0
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using System.Windows;
@@ -61,6 +62,8 @@ public partial class PalettePicker : Window
     private readonly MainWindow editor;
     private PaletteLibrary Library => editor.Palettes;
     private bool compact;
+    internal sealed record Card(FrameworkElement Root, RadioButton Option, Button Toggle, PalettePreview? Preview);
+    internal readonly List<Card> Cards = [];
 
     internal PalettePicker(MainWindow editor)
     {
@@ -78,10 +81,9 @@ public partial class PalettePicker : Window
             SystemParameters.StaticPropertyChanged += OnSystemChange;
             Refresh();
             Reflow();
-            var item = Choices.Children.Cast<RadioButton>().FirstOrDefault(b => b.IsChecked == true)
-                ?? (RadioButton)Choices.Children[0];
-            item.Focus();
-            item.BringIntoView();
+            var card = Cards.FirstOrDefault(c => c.Option.IsChecked == true) ?? Cards[0];
+            card.Option.Focus();
+            card.Root.BringIntoView();
         };
         Closed += (_, _) =>
         {
@@ -98,29 +100,47 @@ public partial class PalettePicker : Window
     private void Populate()
     {
         Choices.Children.Clear();
+        Cards.Clear();
         Choices.ColumnDefinitions.Clear();
         Add(null);
-        foreach (var palette in Library.Themes) Add(palette);
+        foreach (var preview in Library.CreatePreviews()) Add(preview);
         Reflow();
         Refresh();
     }
 
-    private void Add(AppPalette? palette)
+    private void Add(PalettePreview? preview)
     {
-        string name = palette?.Name ?? "System Default";
-        string description = palette?.Description ?? "";
-        string mode = palette?.Dark == true ? "Dark" : "Light";
-        var option = new RadioButton
+        var root = (FrameworkElement)((DataTemplate)FindResource("PaletteCard")).LoadContent();
+        var card = new Card(root, (RadioButton)root.FindName("Option"), (Button)root.FindName("Switch"), preview);
+        card.Option.Click += (_, _) => Select(card);
+        if (preview?.Alternate != null)
         {
-            Style = (Style)FindResource("Choice"), GroupName = "Palettes", Tag = palette, TabIndex = 0,
-            DataContext = new { Name = name, Description = description, Mode = mode,
-                DetailVisibility = description.Length == 0 ? Visibility.Collapsed : Visibility.Visible }
-        };
-        AutomationProperties.SetName(option, palette == null ? name : $"{name}, {mode}");
-        AutomationProperties.SetHelpText(option, palette == null ? "Follow Windows colors and appearance." : description);
+            card.Toggle.Click += (_, _) =>
+            {
+                preview.Toggle();
+                Render(card);
+                Refresh();
+                card.Root.BringIntoView();
+            };
+        }
+        Render(card);
+        Cards.Add(card);
+        Choices.Children.Add(root);
+    }
+
+    private void Render(Card card)
+    {
+        var palette = card.Preview?.Current;
+        var name = palette?.Name ?? "System Default";
+        var description = palette?.Description ?? "";
+        var label = palette == null ? name : $"{name}, {palette.Mode}";
+        AutomationProperties.SetName(card.Option, label);
+        AutomationProperties.SetHelpText(card.Option, palette == null ? "Follow Windows colors and appearance." : description);
+        card.Option.ToolTip = description.Length == 0 ? label : $"{label}\n{description}";
+        StackPanel? content = null;
         if (palette != null)
         {
-            var content = new StackPanel { IsHitTestVisible = false };
+            content = new StackPanel { IsHitTestVisible = false };
             var sample = (FrameworkElement)((DataTemplate)FindResource("Sample")).LoadContent();
             foreach (string role in ThemeFile.Roles)
                 sample.Resources[role] = ColorBrush(palette.Color(role));
@@ -137,34 +157,42 @@ public partial class PalettePicker : Window
                 swatches.Children.Add(chip);
             }
             content.Children.Add(swatches);
-            option.Content = content;
         }
-        option.Click += (_, _) => Select(option);
-        Choices.Children.Add(option);
+        bool paired = card.Preview?.Alternate != null;
+        card.Root.DataContext = new
+        {
+            Name = name, Description = description, Sample = content, Mode = palette?.Mode,
+            Glyph = palette?.Dark == true ? "\uE708" : "\uE706", ToggleHelp = card.Preview?.ToggleHelp,
+            SwitchVisibility = paired ? Visibility.Visible : Visibility.Collapsed,
+            SystemVisibility = palette == null ? Visibility.Visible : Visibility.Collapsed,
+            BadgeVisibility = palette != null && !paired ? Visibility.Visible : Visibility.Collapsed,
+            DetailVisibility = description.Length == 0 ? Visibility.Collapsed : Visibility.Visible
+        };
     }
 
     private static SolidColorBrush ColorBrush(string hex) => new((Color)ColorConverter.ConvertFromString(hex));
 
-    private void Select(RadioButton button)
+    private void Select(Card card)
     {
-        if (button.Tag is AppPalette palette) Library.Select(palette.Id);
+        if (card.Preview is { } preview) Library.Select(preview.Current.Id);
         else Library.Switch(AppAppearance.System);
         // A light/dark change rebuilds the Fluent scroll viewer template.
         // Restore keyboard focus to the same card after it is attached again.
         UpdateLayout();
-        button.Focus();
-        button.BringIntoView();
+        card.Option.Focus();
+        card.Root.BringIntoView();
     }
 
     private void Refresh()
     {
-        foreach (RadioButton item in Choices.Children)
-            item.IsChecked = Library.Mode == AppAppearance.System && (item.Tag as AppPalette)?.Id == Library.Selected?.Id;
+        foreach (var card in Cards)
+            card.Option.IsChecked = Library.Mode == AppAppearance.System && card.Preview?.Current.Id == Library.Selected?.Id;
         Hint.Text = SystemParameters.HighContrast ? "Windows contrast is active. Your choice will apply when it ends."
             : Library.Themes.Count == 0 ? "Use Add/remove themes to import a JSON theme or collection."
+            : Cards.Any(c => c.Preview?.Alternate != null) ? "Use the sun or moon to preview. Select a card to apply it."
             : Library.Mode != AppAppearance.System ? "Choose System Default to follow Windows."
             : "Choose a theme to apply it immediately.";
-        Selection.Text = Library.CurrentName + " selected.";
+        Selection.Text = Library.SelectionLabel + " selected.";
         Selection.ToolTip = Selection.Text;
         Warning.Text = Library.Warning ?? "";
         Warning.Visibility = Library.Warning == null ? Visibility.Collapsed : Visibility.Visible;
@@ -188,10 +216,10 @@ public partial class PalettePicker : Window
             Grid.SetColumn(Choices.Children[i], col);
             Grid.SetRow(Choices.Children[i], 1 + (i - 1) / columns);
         }
-        if (Keyboard.FocusedElement is RadioButton item && Choices.Children.Contains(item))
+        if (Cards.FirstOrDefault(c => c.Root.IsKeyboardFocusWithin) is { } focused)
             Dispatcher.InvokeAsync(() =>
             {
-                if (item.IsKeyboardFocused) item.BringIntoView();
+                if (focused.Root.IsKeyboardFocusWithin) focused.Root.BringIntoView();
             }, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
@@ -217,7 +245,8 @@ public partial class PalettePicker : Window
     {
         if (e.Key == Key.Escape) { e.Handled = true; Close(); return; }
         if (e.OriginalSource is not RadioButton current) return;
-        int index = Choices.Children.IndexOf(current);
+        int index = Cards.FindIndex(c => c.Option == current);
+        if (index < 0) return;
         int columns = Choices.ColumnDefinitions.Count;
         int last = Choices.Children.Count - 1;
         switch (e.Key)
@@ -229,17 +258,14 @@ public partial class PalettePicker : Window
             case Key.Up: index = Math.Max(0, index - columns); break;
             case Key.Down:
                 if (index == 0) index = 1;
-                else if (Grid.GetRow(current) < Choices.RowDefinitions.Count - 1) index = Math.Min(last, index + columns);
+                else if (Grid.GetRow(Cards[index].Root) < Choices.RowDefinitions.Count - 1) index = Math.Min(last, index + columns);
                 break;
             case Key.Enter: break;
             default: return;
         }
         e.Handled = true;
         if (index < 0 || index > last) return;
-        var next = (RadioButton)Choices.Children[index];
-        next.Focus();
-        next.BringIntoView();
-        Select(next);
+        Select(Cards[index]);
     }
 
     private void Dismiss(object sender, RoutedEventArgs e) => Close();

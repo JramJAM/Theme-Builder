@@ -21,27 +21,19 @@ internal sealed class ThemeSidebar
     {
         var active = Rows.Where(row => row.Paired).Select(row => row.Theme["id"]!.ToString())
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var indices = themes.Index().ToDictionary(entry => entry.Item!["id"]!.ToString(),
-            entry => entry.Index, StringComparer.OrdinalIgnoreCase);
         var variants = ThemeFields.VariantNames(themes);
         var rows = new List<ThemeRow>();
         positions = new int[themes.Count];
         if (themes.Count > 0) selectedIndex = Math.Clamp(selectedIndex, 0, themes.Count - 1);
-        for (int i = 0; i < themes.Count; i++)
+        foreach (var (i, partner) in ThemeLinks.Groups(themes))
         {
             var theme = themes[i]!.AsObject();
-            string id = theme["id"]!.ToString();
-            // Only reciprocal, opposite-mode links can collapse into a row.
-            // A missing or malformed partner must never hide an editable theme.
-            if (theme["pairedThemeId"]?.ToString() is string target &&
-                indices.TryGetValue(target, out int other) &&
-                ThemeLinks.Same(themes[other]!["pairedThemeId"]?.ToString(), id) &&
-                ThemeFields.Mode(themes[other]!) != ThemeFields.Mode(theme))
+            if (partner is int other)
             {
-                if (other < i) continue;
                 positions[i] = positions[other] = rows.Count;
                 var row = new ThemeRow(i, theme, true, other, themes[other]!.AsObject());
-                if (selectedIndex == other || (selectedIndex != i && active.Contains(target))) row.Toggle();
+                if (selectedIndex == other || (selectedIndex != i && active.Contains(themes[other]!["id"]!.ToString())))
+                    row.Toggle();
                 rows.Add(row);
             }
             else

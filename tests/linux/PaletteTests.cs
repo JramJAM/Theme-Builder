@@ -31,9 +31,44 @@ internal static partial class Program
         var picker = w.ColorThemes!;
         Check(library.Themes.Count == 16 && library.Selected == null, "Missing default themes.");
         await Inspect(picker.Window, captures, "palette-defaults");
-        Check(picker.Key(Gdk.Constants.KEY_End) && library.Selected is { Name: "Sky", Dark: true }, "Default navigation failed.");
+        var defaults = VisibleChildren(picker.Window).OfType<Gtk.ToggleButton>().ToArray();
+        var variants = VisibleChildren(picker.Window).OfType<Gtk.Button>()
+            .Where(b => b.TooltipText?.StartsWith("Preview ") == true).ToArray();
+        Check(defaults.Length == 9 && defaults[0].Active && variants.Length == 8, "Expected eight paired cards and System Default.");
+        // Keyboard activation alone would miss a toggle covering the preview.
+        Gtk.Button? Hit(Gtk.Widget widget)
+        {
+            if (!widget.ComputeBounds(picker.Window, out var bounds)) return null;
+            var hit = picker.Window.Pick(bounds.GetX() + bounds.GetWidth() / 2,
+                bounds.GetY() + bounds.GetHeight() / 2, Gtk.PickFlags.Default);
+            while (hit != null && hit is not Gtk.Button) hit = hit.GetParent();
+            return hit as Gtk.Button;
+        }
+        Check(Hit(defaults[1]) == defaults[1] && Hit(variants[0]) == variants[0],
+            "Preview and apply buttons must have separate click targets.");
+        var sky = defaults[^1];
+        var variant = variants[^1];
+        Check(sky.TooltipText!.StartsWith("Sky (Light)") && variant.GrabFocus() &&
+            !picker.Key(Gdk.Constants.KEY_Return) && variant.Activate(), "Cannot preview Sky Dark independently.");
+        await WaitUntil(() => sky.TooltipText!.StartsWith("Sky (Dark)") && variant.TooltipText!.Contains("Sky (Light)"),
+            "Sky preview did not switch to dark.");
+        Check(picker.Window.GetFocus() == variant && library.Selected == null && recent.PaletteId == null &&
+            defaults[0].Active && defaults[0].GrabFocus(), "Preview changed selection, saved preference or focus.");
+        Check(picker.Key(Gdk.Constants.KEY_End) && library.Selected is { Name: "Sky", Dark: true } && sky.Active &&
+            picker.Status.GetText().Contains("Sky (Dark)"), "Default navigation failed.");
+        var applied = recent.PaletteId;
+        Check(applied != null && variant.Activate(), "Cannot preview the other version of the active theme.");
+        await WaitUntil(() => !sky.Active && sky.TooltipText!.StartsWith("Sky (Light)"), "Active indicator did not clear.");
+        Check(library.Selected?.Id == applied && recent.PaletteId == applied && picker.Status.GetText().Contains("Sky (Dark)"),
+            "Preview replaced the applied theme.");
         picker.Window.Close();
         await WaitUntil(() => w.ColorThemes == null, "Default picker did not close.");
+        w.PaletteButton.Activate();
+        await WaitUntil(() => w.ColorThemes?.Window.GetMapped() == true, "Default picker did not reopen.");
+        Check(w.ColorThemes!.Window.GetFocus() is Gtk.ToggleButton { Active: true } active &&
+            active.TooltipText!.StartsWith("Sky (Dark)"), "Picker did not reopen on the applied version.");
+        w.ColorThemes.Window.Close();
+        await WaitUntil(() => w.ColorThemes == null, "Reopened picker did not close.");
         var toggle = w.Appearance.Toggle;
         Check(toggle.TooltipText!.Contains("Sky (Light)") && toggle.TooltipText.Contains("Right-click"),
             "Missing toggle instructions.");

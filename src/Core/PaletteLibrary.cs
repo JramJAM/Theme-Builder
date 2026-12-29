@@ -26,6 +26,20 @@ internal sealed class AppPalette(JsonObject theme)
     internal string Color(string role) => Swatch(theme["roles"]![role]!.GetValue<string>());
 }
 
+// Each open picker owns these previews. Only selecting a card changes the library.
+internal sealed class PalettePreview(AppPalette current, AppPalette? alternate)
+{
+    internal AppPalette Current => current;
+    internal AppPalette? Alternate => alternate;
+    internal string ToggleHelp => alternate == null ? "" :
+        $"Preview {alternate.Name} ({alternate.Mode}). Select the card to apply it.";
+
+    internal void Toggle()
+    {
+        if (alternate != null) (current, alternate) = (alternate, current);
+    }
+}
+
 internal sealed partial class RecentCollection
 {
     internal string PalettePath
@@ -138,6 +152,21 @@ internal sealed class PaletteLibrary
 
     private AppPalette? Find(string id) => Themes.FirstOrDefault(theme =>
         string.Equals(theme.Id, id, StringComparison.OrdinalIgnoreCase));
+
+    internal string SelectionLabel => Selected is { } active && Partner != null
+        ? $"{active.Name} ({active.Mode})" : CurrentName;
+
+    internal IReadOnlyList<PalettePreview> CreatePreviews()
+    {
+        var cards = new List<PalettePreview>();
+        foreach (var (first, partner) in ThemeLinks.Groups(document["themes"]!.AsArray()))
+        {
+            var card = new PalettePreview(Themes[first], partner is int i ? Themes[i] : null);
+            if (card.Alternate == Selected) card.Toggle();
+            cards.Add(card);
+        }
+        return cards;
+    }
 
     private AppPalette? Partner
     {

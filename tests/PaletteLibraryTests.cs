@@ -164,6 +164,10 @@ internal static class PaletteLibraryTests
         items[1]!["name"] = "Custom";
         var bytes = settings.SavePalettes(old, null);
         library = new PaletteLibrary(settings);
+        var previews = library.CreatePreviews();
+        Check(previews.Count == 8 && previews[0].Alternate == null &&
+            previews[1].Current.Name == "Custom" && previews[1].Alternate?.Name == "Apple",
+            "Missing, renamed or linked defaults were grouped incorrectly.");
         library.Select(library.Themes[2].Id);
         library.ToggleAppearance(true, false);
         Check(library.Selected?.Name == "Custom" && library.Themes.Count == 15 &&
@@ -185,6 +189,13 @@ internal static class PaletteLibraryTests
             Check(library.Import(path).Contains("Added 1 theme"), "Single paired theme import failed.");
         }
         library.Select("sample-1");
+        var imported = library.CreatePreviews().Last();
+        Check(imported.Current.Id == "sample-1" && imported.Alternate?.Id == "sample-2",
+            "A separately imported pair did not open on the selected variant.");
+        imported.Toggle();
+        Check(imported.Current.Id == "sample-2" && library.Selected?.Id == "sample-1" &&
+            settings.PaletteId == "sample-1" && library.CreatePreviews().Last().Current.Id == "sample-1",
+            "Previewing a custom pair changed the saved choice or a different picker.");
         library.ToggleAppearance(false, false);
         Check(library.Selected?.Id == "sample-2", "Imported pair did not match by ID.");
         library.ToggleAppearance(true, true);
@@ -192,6 +203,8 @@ internal static class PaletteLibraryTests
             settings.LoadAppearance() == AppAppearance.System, "Reset followed a link instead of the desktop.");
         editor.Themes[1]!["appearance"] = "light";
         library.Apply(editor.ThemeCopy(1));
+        Check(library.CreatePreviews().TakeLast(2).All(card => card.Alternate == null),
+            "The preview picker grouped two light themes.");
         library.ToggleAppearance(false, false);
         Check(library.Selected == null && library.Mode == AppAppearance.Dark, "Matched two light variants.");
         editor.Themes[1]!["appearance"] = "dark";

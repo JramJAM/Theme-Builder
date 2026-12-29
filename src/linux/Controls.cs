@@ -112,6 +112,7 @@ internal static class Controls
             .builder scale.hue trough { background: linear-gradient(to right, red, yellow, lime, cyan, blue, magenta, red); }
             .palette-dialog .palette-title { font-size: 1.56em; font-weight: bold; }
             .palette-dialog button { padding: 7px 15px; min-height: 20px; border-radius: 6px; }
+            .palette-dialog button.palette-variant { padding: 4px 8px; }
             .palette-dialog button.palette-card, .palette-dialog .palette-item {
                 padding: 10px; border: 1px solid alpha(currentColor, .24); border-radius: 12px;
                 background: transparent; color: inherit; text-shadow: none; box-shadow: none;

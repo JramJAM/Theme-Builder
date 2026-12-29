@@ -17,7 +17,8 @@ internal sealed class PalettePicker
     internal readonly Button Manage;
     internal PaletteManager? Manager { get; private set; }
     internal int Columns { get; private set; } = 1;
-    private readonly List<(ToggleButton Button, AppPalette? Theme, Label Check)> cards = [];
+    private sealed record Card(Widget Cell, ToggleButton Button, PalettePreview? Preview, Label Check, Button? Variant);
+    private readonly List<Card> cards = [];
     private IReadOnlyList<AppPalette>? catalog;
     private bool compact;
 
@@ -44,7 +45,9 @@ internal sealed class PalettePicker
         // Wait for the allocation before scrolling a focused card into view.
         scroll.Vadjustment!.OnChanged += (adjustment, _) => GLib.Functions.IdleAdd(200, () =>
         {
-            if (Window.GetMapped() && Window.GetFocus() is ToggleButton card && card.ComputeBounds(grid, out var rect))
+            if (Window.GetMapped() && Window.GetFocus() is Button focus &&
+                cards.Find(c => c.Button == focus || c.Variant == focus) is { } card &&
+                card.Cell.ComputeBounds(grid, out var rect))
                 adjustment.ClampPage(rect.GetY(), rect.GetY() + rect.GetHeight());
             return false;
         });
@@ -68,7 +71,7 @@ internal sealed class PalettePicker
         keys.OnKeyPressed += (_, e) => Key(e.Keyval);
         Window.AddController(keys);
         Update();
-        Window.SetFocus(cards.FirstOrDefault(c => c.Button.Active).Button ?? cards[0].Button);
+        Window.SetFocus(cards.FirstOrDefault(c => c.Button.Active)?.Button ?? cards[0].Button);
     }
 
     internal static Window Dialog(Window owner, string title)
@@ -116,22 +119,18 @@ internal sealed class PalettePicker
                 compact = false;
                 Size();
             }
+            var previews = Library.CreatePreviews();
             hint.SetText(catalog.Count == 0 ? "Use Add/remove themes to import a JSON theme or collection." :
+                previews.Any(p => p.Alternate != null) ? "Use the sun or moon to preview. Select a card to apply it." :
                 "Choose a theme to apply it immediately.");
             hint.TooltipText = hint.GetText();
-            foreach (var (button, _, _) in cards) grid.Remove(button);
+            foreach (var card in cards) grid.Remove(card.Cell);
             cards.Clear();
             AddCard(null);
-            foreach (var theme in catalog) AddCard(theme);
+            foreach (var preview in previews) AddCard(preview);
         }
-        foreach (var (button, theme, check) in cards)
-        {
-            bool selected = Library.Selected == theme && Library.Mode == AppAppearance.System;
-            check.SetText(selected ? "✓" : "");
-            button.Active = selected;
-            if (theme != null) button.Child!.GetFirstChild()!.Visible = !appearance.HighContrast;
-        }
-        Feedback(Status, Library.Warning ?? (Library.CurrentName + " selected." +
+        foreach (var card in cards) MarkSelection(card);
+        Feedback(Status, Library.Warning ?? (Library.SelectionLabel + " selected." +
             (appearance.HighContrast ? " High contrast takes priority." : "")));
     }
 
@@ -143,44 +142,115 @@ internal sealed class PalettePicker
             label.Announce(message, AccessibleAnnouncementPriority.Medium);
     }
 
-    private void AddCard(AppPalette? theme)
+    private void MarkSelection(Card card)
+    {
+        bool selected = Library.Selected == card.Preview?.Current && Library.Mode == AppAppearance.System;
+        card.Check.SetText(selected ? "✓" : "");
+        card.Button.Active = selected;
+        if (card.Preview != null) card.Button.Child!.GetFirstChild()!.Visible = !appearance.HighContrast;
+    }
+
+    private void AddCard(PalettePreview? preview)
     {
         var button = ToggleButton.New();
         button.AddCssClass("palette-card");
+        button.OnClicked += (_, _) => Choose(preview?.Current);
+        Widget cell = button;
+        Button? variant = null;
         var content = Column(6);
-        content.Valign = Align.Start;
         button.Child = content;
-        string name = theme?.Name ?? "System Default";
-        string mode = theme == null ? "Automatic" : theme.Dark ? "Dark" : "Light";
-        string description = theme?.Description ?? "Follow desktop colors and appearance.";
         var title = Row(8);
-        if (theme != null) content.Append(PaletteSample.Create(theme));
-        else title.Append(Image.NewFromIconName("video-display-symbolic"));
         content.Append(title);
-        var heading = Text(name.ReplaceLineEndings(" "), "palette-name");
-        heading.Ellipsize = Pango.EllipsizeMode.End;
-        title.Append(heading);
-        var caption = Text(description.ReplaceLineEndings(" "), null, true);
-        if (theme == null) title.Append(caption);
-        else
-        {
-            var badge = Text(mode, "palette-badge");
-            badge.Valign = Align.Center;
-            title.Append(badge);
-            title.Append(Text("", null, true));
-            if (description.Length > 0) content.Append(caption);
-        }
+        var name = Text("", "palette-name", preview != null);
+        name.Ellipsize = Pango.EllipsizeMode.End;
+        var caption = Text("", null, true);
         var check = Text("", "palette-check");
         check.Valign = Align.Center;
         check.Xalign = .5f;
-        title.Append(check);
-        button.TooltipText = $"{name} ({mode})" + (description.Length > 0 ? "\n" + description : "");
-        AccessibleName(button, button.TooltipText);
-        button.OnClicked += (_, _) => Choose(theme);
+        if (preview == null)
+        {
+            title.Append(Image.NewFromIconName("video-display-symbolic"));
+            title.Append(name);
+            title.Append(caption);
+            title.Append(check);
+        }
+        else if (preview.Alternate == null)
+        {
+            title.Append(name);
+            var badge = Text(preview.Current.Mode, "palette-badge");
+            badge.Valign = Align.Center;
+            title.Append(badge);
+            title.Append(check);
+            content.Append(caption);
+        }
+        else
+        {
+            // Sibling buttons keep pointer and keyboard activation independent.
+            var overlay = Overlay.New();
+            overlay.Child = button;
+            variant = Button.New();
+            variant.AddCssClass("palette-variant");
+            cell = overlay;
+
+            // Align the preview control with the name, leaving the full width
+            // for the description. Measure the slot with the current font.
+            var slot = Row();
+            var size = SizeGroup.New(SizeGroupMode.Both);
+            size.AddWidget(slot);
+            size.AddWidget(variant);
+            title.Append(name);
+            title.Append(check);
+            title.Append(slot);
+            content.Append(caption);
+            var controls = Column(content.Spacing);
+            controls.Halign = controls.Valign = Align.End;
+            controls.MarginBottom = controls.MarginEnd = 11;
+            controls.Append(variant);
+            var spacer = Row();
+            var captionHeight = SizeGroup.New(SizeGroupMode.Vertical);
+            captionHeight.AddWidget(spacer);
+            captionHeight.AddWidget(caption);
+            controls.Append(spacer);
+            overlay.AddOverlay(controls);
+        }
+
+        var card = new Card(cell, button, preview, check, variant);
+        Widget? sample = null;
+        void Render()
+        {
+            var theme = preview?.Current;
+            string label = theme?.Name ?? "System Default";
+            string description = theme?.Description ?? "Follow desktop colors and appearance.";
+            name.SetText(label.ReplaceLineEndings(" "));
+            caption.SetText(description.ReplaceLineEndings(" "));
+            caption.Visible = description.Length > 0 || variant != null;
+            button.TooltipText = $"{label} ({theme?.Mode ?? "Automatic"})" +
+                (description.Length > 0 ? "\n" + description : "");
+            AccessibleName(button, button.TooltipText);
+            if (theme == null) return;
+            if (sample != null) content.Remove(sample);
+            sample = PaletteSample.Create(theme);
+            content.Prepend(sample);
+            if (variant == null) return;
+            var badge = Row(5);
+            badge.Append(Image.NewFromIconName(theme.Dark ? "weather-clear-night-symbolic" : "weather-clear-symbolic"));
+            badge.Append(Text(theme.Mode));
+            variant.Child = badge;
+            variant.TooltipText = preview!.ToggleHelp;
+            AccessibleName(variant, preview.ToggleHelp);
+        }
+
+        if (variant != null) variant.OnClicked += (_, _) =>
+        {
+            preview!.Toggle();
+            Render();
+            MarkSelection(card);
+        };
+        Render();
         int i = cards.Count;
-        cards.Add((button, theme, check));
-        if (i == 0) grid.Attach(button, 0, 0, Columns, 1);
-        else grid.Attach(button, (i - 1) % Columns, 1 + (i - 1) / Columns, 1, 1);
+        cards.Add(card);
+        if (i == 0) grid.Attach(cell, 0, 0, Columns, 1);
+        else grid.Attach(cell, (i - 1) % Columns, 1 + (i - 1) / Columns, 1, 1);
     }
 
     private void Arrange(int width)
@@ -197,7 +267,7 @@ internal sealed class PalettePicker
         Columns = count;
         foreach (var (i, card) in cards.Index())
         {
-            var cell = (GridLayoutChild)grid.GetLayoutManager()!.GetLayoutChild(card.Button);
+            var cell = (GridLayoutChild)grid.GetLayoutManager()!.GetLayoutChild(card.Cell);
             if (i == 0) cell.ColumnSpan = Columns;
             else
             {
@@ -234,7 +304,7 @@ internal sealed class PalettePicker
         if (next == int.MinValue) return false;
         var card = cards[Math.Clamp(next, 0, last)];
         card.Button.GrabFocus();
-        Choose(card.Theme);
+        Choose(card.Preview?.Current);
         return true;
     }
 }
