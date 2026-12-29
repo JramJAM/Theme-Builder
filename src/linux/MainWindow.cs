@@ -11,7 +11,9 @@ internal sealed partial class MainWindow
     internal readonly CollectionSession Session;
     internal readonly Appearance Appearance;
     private readonly RecentCollection recent;
-    private readonly Box body = Row(0), sidebar = Column(8).Inset(10);
+    // Grids propagate the height of wrapped swatch names at the actual editor width.
+    private readonly Grid body = Grid.New();
+    private readonly Box sidebar = Column(8).Inset(10);
     private readonly Box transfers = Row(4);
     internal readonly Entry ThemeSearch = Search("Find a theme");
     private readonly Label noThemes = Text("No matching themes", "dim-label");
@@ -50,7 +52,7 @@ internal sealed partial class MainWindow
         body.HeightRequest = 510;
         layout.Append(Scroll(body));
         body.Vexpand = true;
-        body.Append(sidebar);
+        body.Attach(sidebar, 0, 0, 1, 1);
         sidebar.AddCssClass("sidebar");
         sidebar.WidthRequest = 210;
         sidebar.Hexpand = false;
@@ -94,19 +96,19 @@ internal sealed partial class MainWindow
         popup.Child = choices;
         menu.SetPopover(popup);
         transfers.Append(menu);
-        body.Append(Separator.New(Orientation.Vertical));
-        body.Append(empty);
+        body.Attach(Separator.New(Orientation.Vertical), 1, 0, 1, 1);
+        body.Attach(empty, 2, 0, 1, 1);
         empty.Hexpand = true;
         empty.Xalign = .5f;
         empty.AddCssClass("title-3");
-        body.Append(selected);
+        body.Attach(selected, 3, 0, 1, 1);
         selected.Halign = selected.Valign = Align.Center;
         selected.Hexpand = true;
         selected.Append(multi);
         multi.Xalign = .5f;
         selected.Append(Text("Export one JSON file per theme, or select one theme to edit it."));
         selected.Append(Command("Export selected themes…", () => Export(true), primary: true));
-        body.Append(workspace);
+        body.Attach(workspace, 4, 0, 1, 1);
         workspace.Hexpand = true;
         BuildEditor();
         var keys = EventControllerKey.New();

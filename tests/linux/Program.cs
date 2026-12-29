@@ -391,6 +391,7 @@ internal static partial class Program
         w.SelectTab(1);
         await Inspect(w.Window, captures, "details");
         w.SelectTab(0);
+        Check(w.Fields["s3"].GrabFocus(), "Cannot select Primary action.");
         w.Picker.Hue.SetValue(112);
         var color = w.Fields["s3"].GetText();
         Check(color != "#236BB5" && ThemeFields.IsHex(color), "No inline picker update.");

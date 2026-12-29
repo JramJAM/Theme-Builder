@@ -81,6 +81,8 @@ internal static class Controls
         css.LoadFromData("""
             .builder entry, .builder button { min-height: 22px; min-width: 0; padding: 2px 8px; }
             .builder .swatch { padding: 2px; }
+            .builder .swatch-name { font-weight: bold; }
+            .builder.narrow .swatch-name { font-size: .9em; }
             .builder .swatch:checked { outline: 2px solid mix(@theme_selected_bg_color, @theme_fg_color, 0.35); outline-offset: -1px; }
             .builder .swatch:focus-visible { outline-offset: 1px; }
             .builder .role-cell { min-height: 18px; min-width: 24px; padding: 0; border-radius: 4px; }

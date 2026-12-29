@@ -9,7 +9,7 @@ internal sealed partial class MainWindow
 {
     private readonly Box assignments = Column(5), roleGroups = Row(16);
     internal readonly Entry RoleSearch = Search("Find a role");
-    internal readonly DropDown RoleFilter = DropDown.NewFromStrings(["All colors", .. ThemeFile.Swatches.Select(ThemeFields.Words)]);
+    internal readonly DropDown RoleFilter = DropDown.NewFromStrings(["All colors"]);
     internal readonly Dictionary<string, Box> RoleRows = [];
     internal readonly Dictionary<(string Role, string Swatch), ToggleButton> Cells = [];
     private readonly List<(string Key, Label Number, DrawingArea Square)> roleHeaders = [];
@@ -38,7 +38,7 @@ internal sealed partial class MainWindow
         RoleSearch.OnChanged += (_, _) => FilterRoles();
         RoleFilter.OnNotify += (_, args) =>
         {
-            if (args.Pspec.GetName() == "selected") FilterRoles();
+            if (!loading && args.Pspec.GetName() == "selected") FilterRoles();
         };
 
         roleGroups.AddCssClass("compact");
@@ -81,7 +81,7 @@ internal sealed partial class MainWindow
                     var row = RoleRows[role] = Row(3);
                     var name = ThemeFields.Words(role);
                     var label = Text(name, null, true);
-                    label.TooltipText = name;
+                    label.TooltipText = $"{name} ({role})\n{ThemeFields.Purpose(role)}";
                     row.Append(label);
                     foreach (var key in ThemeFile.Swatches)
                     {
@@ -154,48 +154,60 @@ internal sealed partial class MainWindow
         foreach (var (key, number, square) in roleHeaders)
         {
             if (swatch != null && swatch != key) continue;
-            var description = $"{ThemeFields.Words(key)} · {draft.Color(key)}";
-            number.GetParent()!.TooltipText = description;
+            var description = $"{swatchNames[key].GetText()} · {draft.Color(key)}";
+            number.GetParent()!.TooltipText = $"{description}\n{swatchNames[key].TooltipText}";
             AccessibleName(number, description);
             square.QueueDraw();
         }
         foreach (var ((role, key), cell) in Cells)
         {
             if (swatch != null && swatch != key) continue;
-            cell.TooltipText = $"{ThemeFields.Words(role)} · {ThemeFields.Words(key)} · {draft.Color(key)}";
+            cell.TooltipText = $"{ThemeFields.Words(role)} · {swatchNames[key].GetText()} · {draft.Color(key)}";
             AccessibleName(cell, cell.TooltipText);
             cell.Child!.QueueDraw();
         }
     }
 
-    private void RefreshUsages()
+    private void RefreshRoles()
     {
         foreach (var (key, button) in usages)
         {
+            var name = draft.SwatchName(key);
+            var hint = draft.SwatchHint(key);
+            swatchNames[key].SetText(name);
+            swatchNames[key].TooltipText = hint;
+            samples[key].TooltipText = $"Choose {name}\n{hint}";
+            AccessibleName(samples[key], $"Choose {name}");
+            var entry = $"{name} hex value (#RRGGBB)";
+            Fields[key].TooltipText = $"{entry}\n{hint}";
+            AccessibleName(Fields[key], entry);
+            if (key == current) Picker.SetName(name, hint);
             var n = ThemeFile.Roles.Count(role => draft[role] == key);
             var count = n == 1 ? "1 role" : $"{n} roles";
-            button.Label = compactPicker || PreviewWindow != null ? $"{n} ›" : $"{count} ›";
-            button.TooltipText = $"Find {count} assigned to {ThemeFields.Words(key)}";
-            AccessibleName(button, button.TooltipText);
+            button.Label = $"{count} ›";
+            var action = $"Find {count} assigned to {name}";
+            button.TooltipText = $"{action}\n{hint}";
+            AccessibleName(button, action);
         }
-    }
-
-    private void RefreshRoles()
-    {
-        RefreshUsages();
+        // The filter identifies a swatch by position even when its representative role changes.
+        var index = RoleFilter.Selected;
+        RoleFilter.Model = StringList.New(["All colors", .. ThemeFile.Swatches.Select(key => swatchNames[key].GetText())]);
+        RoleFilter.Selected = index;
+        RefreshCells(null);
         foreach (var ((role, key), cell) in Cells)
         {
             cell.Active = draft[role] == key;
-            cell.Child!.QueueDraw();
         }
         FilterRoles();
     }
 
     private void FilterRoles()
     {
-        if (draft == null) return;
+        if (draft == null || RoleFilter.Selected > ThemeFile.Swatches.Count) return;
         var query = RoleSearch.GetText().Trim();
         var index = RoleFilter.Selected;
+        RoleFilter.TooltipText = index == 0 ? "Filter roles by color" :
+            swatchNames[ThemeFile.Swatches[(int)index - 1]].TooltipText;
         var n = 0;
         foreach (var (role, row) in RoleRows)
         {

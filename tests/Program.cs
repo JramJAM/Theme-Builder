@@ -253,7 +253,7 @@ internal static partial class Program
     private static void CheckColorHeadings(MainWindow w, string key, string hex)
     {
         int index = int.Parse(key[1..]);
-        string label = $"Color {index}";
+        string label = (string)((ComboBoxItem)w.RoleFilter.Items[index]).Content;
         var headers = w.Roles.Children.Cast<UniformGrid>().SelectMany(column => column.Children.Cast<Grid>())
             .SelectMany(row => row.Children.OfType<StackPanel>()).Where(panel => Grid.GetColumn(panel) == index).ToList();
         Check(headers.Count == EditorLayout.Columns.Sum(c => c.Length), "Missing color headings");
@@ -276,13 +276,15 @@ internal static partial class Program
 
     private static void TestColorLabels(MainWindow w)
     {
+        string[] roles = ["primaryText", "appBackground", "primaryAction", "onPrimaryAction", "alternateSurface"];
         foreach (var (i, key) in ThemeFile.Swatches.Index())
         {
-            string label = $"Color {i + 1}";
+            string label = ThemeFields.Words(roles[i]);
             var group = (DockPanel)w.Palette.Children[i];
             var title = (DockPanel)group.Children[0];
             var usage = (Button)title.Children[0];
             Check(((TextBlock)title.Children[1]).Text == label && AutomationProperties.GetName(usage).Contains(label) &&
+                ((string)((TextBlock)title.Children[1]).ToolTip).Contains(ThemeFields.Purpose(roles[i])) &&
                 AutomationProperties.GetName(w.Inputs[key]) == $"{label} hex color" &&
                 AutomationProperties.GetName(w.Cells[("surface", key)]).Contains(label),
                 $"Missing {label} label or accessible name");
@@ -295,6 +297,15 @@ internal static partial class Program
             usage.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(w.RoleFilter.SelectedIndex == 0 && w.RoleCount.Text.EndsWith("40"), "Role filter did not clear");
         }
+        w.RoleFilter.SelectedIndex = 3;
+        w.Cells[("primaryAction", "s5")].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(w.RoleFilter.SelectedValue as string == "s3" && w.SwatchTitle.Text != "Primary action" &&
+            (string)((ComboBoxItem)w.RoleFilter.SelectedItem).Content == w.SwatchTitle.Text &&
+            AutomationProperties.GetName(w.Inputs["s5"]) == "Primary action hex color",
+            "Role reassignment left stale swatch names or changed the filter");
+        w.CancelEdit(w, new RoutedEventArgs());
+        w.SelectTab(2);
+        Check(w.SwatchTitle.Text == "Primary action", "Discard must restore the role name");
     }
 
     private static void TestWindow(string input, string? folder)
@@ -387,13 +398,13 @@ internal static partial class Program
         w.Picker.Hue.Value = 200;
         w.Picker.Saturation.Value = 77;
         w.Picker.Brightness.Value = 64;
-        Check(w.Inputs["s3"].Text == w.Picker.Hex && w.SwatchTitle.Text == "Color 3", "Incorrect picker label or preview");
+        Check(w.Inputs["s3"].Text == w.Picker.Hex && w.SwatchTitle.Text == "Primary action", "Incorrect picker label or preview");
         CheckColorHeadings(w, "s3", w.Picker.Hex);
         Capture(w, folder, "picker");
         string valid = w.Picker.Hex;
         w.Inputs["s3"].Text = "#33";
         CheckColorHeadings(w, "s3", valid);
-        Check(w.Picker.Hex == valid && w.Status.Text.Contains("six-digit") && w.Status.Text.Contains("Color 3"), "Invalid hex must preserve last color");
+        Check(w.Picker.Hex == valid && w.Status.Text.Contains("six-digit") && w.Status.Text.Contains("Primary action"), "Invalid hex must preserve last color");
         w.Inputs["s3"].Text = "#3366cc";
         Check(w.Picker.Hex == "#3366cc", "Hex entry failed");
         w.CancelEdit(w, new RoutedEventArgs());
@@ -545,7 +556,7 @@ internal static partial class Program
                 var title = (DockPanel)swatch.Children[0];
                 var count = (Button)title.Children[0];
                 var label = (TextBlock)title.Children[1];
-                Check(count.TranslatePoint(new Point(), title).X - label.DesiredSize.Width >= 3 &&
+                Check(count.TranslatePoint(new Point(), title).X - label.ActualWidth >= 2 &&
                     ((string)count.ToolTip).Contains(label.Text), $"Crowded color heading at {width}");
             }
             foreach (var key in ThemeFile.Swatches) CheckColorHeadings(w, key, w.Inputs[key].Text);

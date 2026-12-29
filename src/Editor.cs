@@ -18,6 +18,8 @@ public partial class MainWindow
     private readonly Dictionary<string, SolidColorBrush> colors = new();
     private readonly Dictionary<string, string> originals = new();
     private readonly Dictionary<string, Button> usage = new();
+    private readonly Dictionary<string, TextBlock> swatchLabels = new();
+    private readonly Dictionary<string, Button> swatchButtons = new();
     private readonly Dictionary<string, Border> chips = new();
     internal readonly Dictionary<string, TextBox> Inputs = new();
     private string selectedColor = "s3";
@@ -120,7 +122,6 @@ public partial class MainWindow
         string hex = originals[key] = draft[key];
         var brush = colors[key];
         brush.Color = BrushFor(hex).Color;
-        string label = ThemeFields.Words(key);
         var title = new DockPanel { Margin = new Thickness(4, 0, 2, 0) };
         DockPanel.SetDock(title, Dock.Top);
         group.Children.Add(title);
@@ -129,7 +130,10 @@ public partial class MainWindow
             HorizontalAlignment = HorizontalAlignment.Right };
         DockPanel.SetDock(roles, Dock.Right);
         title.Children.Add(roles);
-        title.Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.SemiBold, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+        var label = swatchLabels[key] = new TextBlock { FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis,
+            Margin = new Thickness(0, 0, 3, 0), VerticalAlignment = VerticalAlignment.Center };
+        title.Children.Add(label);
         roles.Click += (_, _) =>
         {
             SelectTab(2);
@@ -139,14 +143,12 @@ public partial class MainWindow
         };
         var box = Inputs[key] = new TextBox { Text = hex, FontFamily = new FontFamily("Consolas"), FontSize = 12,
             VerticalContentAlignment = VerticalAlignment.Center, MinWidth = 0, Margin = new Thickness(3, 0, 3, 0),
-            Padding = new Thickness(4, 1, 1, 1), MinHeight = 25, ToolTip = "Enter #RRGGBB" };
-        AutomationProperties.SetName(box, $"{label} hex color");
+            Padding = new Thickness(4, 1, 1, 1), MinHeight = 25 };
         DockPanel.SetDock(box, Dock.Bottom);
         group.Children.Add(box);
         var sample = chips[key] = new Border { CornerRadius = new CornerRadius(4), Background = brush };
-        var button = new Button { Style = (Style)FindResource("Chip"), Content = sample,
-            ToolTip = $"Edit {label}", HorizontalAlignment = HorizontalAlignment.Stretch };
-        AutomationProperties.SetName(button, $"Edit {label}");
+        var button = swatchButtons[key] = new Button { Style = (Style)FindResource("Chip"), Content = sample,
+            HorizontalAlignment = HorizontalAlignment.Stretch };
         group.Children.Add(button);
         box.GotKeyboardFocus += (_, _) => SelectColor(key);
         box.TextChanged += (_, _) =>
@@ -180,7 +182,8 @@ public partial class MainWindow
 
     private void UpdateCompare()
     {
-        SwatchTitle.Text = ThemeFields.Words(selectedColor);
+        SwatchTitle.Text = swatchLabels[selectedColor].Text;
+        SwatchTitle.ToolTip = swatchLabels[selectedColor].ToolTip;
         BeforeChip.Background = BrushFor(originals[selectedColor]);
         AfterChip.Background = colors[selectedColor];
         BeforeChip.ToolTip = BeforeValue.Text = originals[selectedColor];

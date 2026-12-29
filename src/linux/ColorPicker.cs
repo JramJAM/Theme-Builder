@@ -14,7 +14,7 @@ internal sealed class ColorPicker
     private readonly Scale saturation = Scale.NewWithRange(Orientation.Horizontal, 0, 100, 1);
     private readonly Scale brightness = Scale.NewWithRange(Orientation.Horizontal, 0, 100, 1);
     private readonly DrawingArea field = DrawingArea.New();
-    private readonly Label slot = Text("", "heading", true), compactSlot = Text("", "heading");
+    private readonly Label slot = Text("", "swatch-name"), compactSlot = Text("", "swatch-name");
     private readonly List<(Label Label, DrawingArea Area, bool Original)> chips = [];
     private readonly CssProvider css = CssProvider.New();
     private readonly string scope = $"picker-{Guid.NewGuid():N}";
@@ -52,6 +52,9 @@ internal sealed class ColorPicker
         Widget.Append(grid);
 
         var top = Row();
+        slot.Hexpand = slot.Wrap = compactSlot.Wrap = true;
+        compactSlot.Hexpand = true;
+        slot.WrapMode = compactSlot.WrapMode = Pango.WrapMode.WordChar;
         top.Append(slot);
         top.Append(ResetButton());
         Comparison.Append(top);
@@ -110,10 +113,15 @@ internal sealed class ColorPicker
         grid.Attach(scale, 1, row, 1, 1);
     }
 
-    internal void SetColor(string key, string initial, string value)
+    internal void SetName(string name, string hint)
     {
-        slot.SetText(ThemeFields.Words(key));
-        compactSlot.SetText(ThemeFields.Words(key));
+        slot.SetText(name);
+        compactSlot.SetText(name);
+        slot.TooltipText = compactSlot.TooltipText = hint;
+    }
+
+    internal void SetColor(string initial, string value)
+    {
         original = initial;
         if (!updating && RgbColor.TryParse(value, out var rgb))
         {

@@ -62,15 +62,35 @@ internal static class SessionTests
             ThemeFields.Opacity("0.25").GetValue<double>() == 0.25 &&
             ThemeFields.Opacity("1e").GetValue<string>() == "1e", "Editor conversion failed");
         foreach (var (index, key) in ThemeFile.Swatches.Index())
-            Check(key == $"s{index + 1}" && ThemeFields.Words(key) == $"Color {index + 1}",
+            Check(key == $"s{index + 1}",
                 "Color labels must leave the serialized swatch keys intact");
+        var sample = new ThemeDraft(draft.DeepClone().AsObject());
+        string[] roles = ["primaryText", "appBackground", "primaryAction", "controlBorder", "surface"];
+        foreach (var (i, role) in roles.Index()) sample[role] = ThemeFile.Swatches[i];
+        foreach (var (i, role) in roles.Index())
+        {
+            string key = ThemeFile.Swatches[i];
+            Check(sample.SwatchName(key) == ThemeFields.Words(role) &&
+                sample.SwatchHint(key).Contains($"({role})") && sample.SwatchHint(key).Contains(ThemeFields.Purpose(role)),
+                "Swatch heading must describe its role");
+        }
+        foreach (var role in ThemeFile.Roles)
+        {
+            Check(ThemeFields.Purpose(role) != ThemeFields.Words(role), $"Missing explanation for {role}");
+            sample[role] = "s2";
+        }
+        Check(sample.SwatchName("s2") == "Primary text" && sample.SwatchHint("s2").Contains("(controlBorder)") &&
+            sample.SwatchName("s1") == "Unused 1" && sample.SwatchHint("s1").Contains("No roles"),
+            "Shared and unused colors need accurate labels");
+        sample["inputText"] = "s1";
+        Check(sample.SwatchName("s1") == "Input text", "Fallback must follow the actual role");
         var editor = new ThemeDraft(draft);
         foreach (string role in ThemeFile.Roles)
             Check(editor.RoleHex(role) == draft["swatches"]![editor[role]]!.ToString(), "Preview color mismatch");
         editor["s5"] = "#AA1122";
         editor["s5"] = "#1234";
         editor["surface"] = "s5";
-        Check(editor.RoleHex("surface") == "#AA1122" && editor.ColorWarning?.StartsWith("Color 5") == true,
+        Check(editor.RoleHex("surface") == "#AA1122" && editor.ColorWarning?.StartsWith("Surface") == true,
             "Reassigned role lost the swatch's last valid color");
         editor.PreviewColor("s5", "#335577");
         Check(editor.RoleHex("surface") == "#335577" && editor["s5"] == "#1234", "Picker changed draft");

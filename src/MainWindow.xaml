@@ -222,7 +222,7 @@
          <TextBlock Text="Colors" Style="{StaticResource Heading}"/>
          <Border x:Name="CompareHost" HorizontalAlignment="Right">
           <StackPanel x:Name="Compare" Orientation="Horizontal" VerticalAlignment="Center">
-           <TextBlock x:Name="SwatchTitle" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Margin="0,0,8,0"/>
+           <TextBlock x:Name="SwatchTitle" MaxWidth="132" TextWrapping="Wrap" FontSize="13" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Margin="0,0,8,0"/>
            <StackPanel x:Name="BeforeGroup" Orientation="Horizontal" VerticalAlignment="Center">
             <TextBlock Text="Original" FontSize="12" VerticalAlignment="Center"/>
             <Border x:Name="BeforeChip" CornerRadius="2" Width="18" Height="15" Margin="5,0"/>

@@ -16,10 +16,12 @@ internal sealed partial class MainWindow
     internal readonly DropDown AppearanceField = DropDown.NewFromStrings(ThemeFields.Choices("appearance"));
     internal readonly TextView Description = TextView.New();
     private readonly Dictionary<string, ToggleButton> samples = new();
+    private readonly Dictionary<string, Label> swatchNames = new();
     private readonly Dictionary<string, Button> usages = new();
     private readonly Dictionary<string, string> originals = new();
-    private readonly Box tabs = Row(4), palette = Column(6), swatches = Row(6), paletteHead = Row();
-    private readonly Box properties = Row(10), details = Column(5);
+    private readonly Box tabs = Row(4), palette = Column(6), paletteHead = Row();
+    private readonly Grid swatches = Grid.New(), properties = Grid.New();
+    private readonly Box details = Column(5);
     private readonly Grid detailFields = Grid.New();
     private readonly List<ToggleButton> tabButtons = [];
     private readonly ScrolledWindow description = ScrolledWindow.New();
@@ -67,18 +69,20 @@ internal sealed partial class MainWindow
         tabs.Append(togglePicker);
         workspace.Append(Separator.New(Orientation.Horizontal));
         workspace.Append(properties);
-        properties.Append(palette);
+        properties.Attach(palette, 0, 0, 1, 1);
         palette.Append(paletteHead);
         paletteHead.Append(Text("Colors", "heading", true));
         paletteHead.Append(Picker.Summary);
         palette.Append(swatches);
-        swatches.Homogeneous = true;
+        swatches.ColumnHomogeneous = true;
+        swatches.ColumnSpacing = 6;
+        swatches.RowSpacing = 4;
         BuildSwatches();
         palette.Append(Picker.Widget);
         Picker.Changed += color => Fields[current].SetText(color);
         Picker.Reset += () => Fields[current].SetText(originals[current]);
-        properties.Append(fieldDivider);
-        properties.Append(details);
+        properties.Attach(fieldDivider, 1, 0, 1, 1);
+        properties.Attach(details, 2, 0, 1, 1);
         details.Append(Text("Details", "heading"));
         details.Append(detailFields);
         detailFields.ColumnSpacing = 8;
@@ -113,14 +117,14 @@ internal sealed partial class MainWindow
     private void BuildSwatches()
     {
         ToggleButton? first = null;
-        foreach (var key in ThemeFile.Swatches)
+        foreach (var (i, key) in ThemeFile.Swatches.Index())
         {
-            var group = Column(4);
-            var row = Row(2);
-            var name = ThemeFields.Words(key);
-            row.Append(Text(name, "heading"));
-            row.Append(Text("", null, true));
-            row.Spacing = 0;
+            var row = Row(0);
+            row.Valign = Align.End;
+            var name = swatchNames[key] = Text("", "swatch-name");
+            name.Hexpand = name.Wrap = true;
+            name.WrapMode = Pango.WrapMode.WordChar;
+            row.Append(name);
             var usage = usages[key] = Command("", () =>
             {
                 RoleSearch.SetText("");
@@ -132,26 +136,21 @@ internal sealed partial class MainWindow
             usage.AddCssClass("flat");
             usage.AddCssClass("usage");
             row.Append(usage);
-            group.Append(row);
+            swatches.Attach(row, i, 0, 1, 1);
             var button = samples[key] = ToggleButton.New();
             if (first == null) first = button;
             else button.Group = first;
-            button.TooltipText = $"Choose {name}";
-            AccessibleName(button, button.TooltipText);
             button.AddCssClass("swatch");
             button.Child = Chip(() => draft.Color(key), 30);
             button.Vexpand = true;
             button.OnClicked += (_, _) => ChooseColor(key, true);
-            group.Append(button);
+            swatches.Attach(button, i, 1, 1, 1);
             var entry = Field(key);
             entry.AddCssClass("monospace");
-            entry.TooltipText = $"{name} hex value (#RRGGBB)";
-            AccessibleName(entry, entry.TooltipText);
             var focus = EventControllerFocus.New();
             focus.OnEnter += (_, _) => ChooseColor(key, false);
             entry.AddController(focus);
-            group.Append(entry);
-            swatches.Append(group);
+            swatches.Attach(entry, i, 2, 1, 1);
         }
     }
 
@@ -176,13 +175,21 @@ internal sealed partial class MainWindow
         Picker.Widget.Visible = full || pickerShown;
         // Reuse the inline comparison at narrow widths so the sliders retain their travel.
         paletteHead.Visible = full || compactPicker && pickerShown;
+        paletteHead.GetFirstChild()!.Visible = !compactPicker;
+        Picker.Summary.Hexpand = compactPicker;
         Picker.Comparison.Visible = !full && !compactPicker;
         description.HeightRequest = full ? 52 : 78;
         summary.Visible = !full;
         workspace.Spacing = full ? 6 : 8;
         sidebar.WidthRequest = narrow ? 164 : full ? 200 : 220;
-        properties.Spacing = narrow ? 5 : 10;
-        if (draft != null) RefreshUsages();
+        properties.ColumnSpacing = narrow ? 5 : 10;
+        foreach (var name in swatchNames.Values)
+        {
+            var stack = narrow || full;
+            ((Box)name.GetParent()!).SetOrientation(stack ? Orientation.Vertical : Orientation.Horizontal);
+            name.Xalign = stack ? .5f : 0;
+            name.Justify = stack ? Justification.Center : Justification.Left;
+        }
         roleGroups.SetOrientation(compactPicker ? Orientation.Vertical : Orientation.Horizontal);
         roleGroups.Homogeneous = !compactPicker;
         foreach (var cell in Cells.Values) cell.WidthRequest = narrow && !compactPicker ? 19 : 27;
@@ -259,7 +266,6 @@ internal sealed partial class MainWindow
         Description.Buffer!.Text = draft["description"];
         AppearanceField.Selected = (uint)Array.IndexOf(ThemeFields.Choices("appearance"), draft["appearance"]);
         ChooseColor(current, false);
-        RefreshCells(null);
         RefreshRoles();
         SelectTab(0);
         loading = false;
@@ -270,7 +276,8 @@ internal sealed partial class MainWindow
     {
         current = key;
         samples[key].Active = true;
-        Picker.SetColor(key, originals[key], draft.Color(key));
+        Picker.SetName(draft.SwatchName(key), draft.SwatchHint(key));
+        Picker.SetColor(originals[key], draft.Color(key));
         if (reveal)
         {
             pickerShown = true;

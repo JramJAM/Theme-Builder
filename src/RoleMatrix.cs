@@ -18,6 +18,7 @@ public partial class MainWindow
     private readonly List<(Grid Header, string[] Keys)> groups = new();
     internal readonly Dictionary<(string Role, string Slot), Button> Cells = new();
     private readonly Dictionary<string, SolidColorBrush> ticks = new();
+    private readonly List<(string Slot, TextBlock Number)> headingNumbers = new();
     private Button? currentCell;
 
     private static Grid MatrixLine(string name, bool header)
@@ -26,8 +27,8 @@ public partial class MainWindow
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = Star(4.85), MinWidth = 143 });
         foreach (var slot in ThemeFile.Swatches)
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = Star() });
-        var label = new TextBlock { Text = name, FontSize = 12, VerticalAlignment = VerticalAlignment.Center,
-            TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = name };
+        var label = new TextBlock { Text = header ? name : ThemeFields.Words(name), FontSize = 12, VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = header ? name : $"{ThemeFields.Words(name)} ({name})\n{ThemeFields.Purpose(name)}" };
         if (header)
         {
             label.FontWeight = FontWeights.SemiBold;
@@ -48,7 +49,7 @@ public partial class MainWindow
     {
         Palette.SizeChanged += (_, e) =>
         {
-            if ((e.PreviousSize.Width < 530) != (e.NewSize.Width < 530)) UpdateUsage();
+            if (PaletteLayout(e.PreviousSize.Width) != PaletteLayout(e.NewSize.Width)) UpdateUsage();
         };
         // Reuse each live brush for the palette, role cells and column headings.
         RoleFilter.Items.Add(new ComboBoxItem { Content = "All colors" });
@@ -73,12 +74,12 @@ public partial class MainWindow
                     var heading = new StackPanel { Orientation = Orientation.Horizontal,
                         VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
                         ToolTip = ThemeFields.Words(slot) };
-                    heading.ToolTipOpening += (_, _) => heading.ToolTip = $"{ThemeFields.Words(slot)} · {draft.Color(slot)}";
+                    heading.ToolTipOpening += (_, _) => heading.ToolTip = $"{draft.Color(slot)}\n{draft.SwatchHint(slot)}";
                     var square = new Border { Width = 10, Height = 10, CornerRadius = new CornerRadius(1),
                         Background = colors[slot], BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 2, 0) };
                     square.SetResourceReference(Border.BorderBrushProperty, "TextFillColorSecondaryBrush");
                     var number = new TextBlock { Text = slot[1..], FontSize = 11, FontWeight = FontWeights.SemiBold };
-                    AutomationProperties.SetName(number, ThemeFields.Words(slot));
+                    headingNumbers.Add((slot, number));
                     heading.Children.Add(square);
                     heading.Children.Add(number);
                     Grid.SetColumn(heading, index++);
@@ -86,7 +87,7 @@ public partial class MainWindow
                 }
                 foreach (var key in keys)
                 {
-                    var row = roleRows[key] = MatrixLine(ThemeFields.Words(key), false);
+                    var row = roleRows[key] = MatrixLine(key, false);
                     stack.Children.Add(row);
                     int i = 1;
                     foreach (var slot in ThemeFile.Swatches)
@@ -151,23 +152,38 @@ public partial class MainWindow
             ? System.Windows.Media.Colors.Black : System.Windows.Media.Colors.White;
     }
 
+    private static (double FontSize, bool ShortCount, bool TwoLines) PaletteLayout(double width) =>
+        (width < 540 ? 11 : 12, width < 780, width < 1020);
+
     private void UpdateUsage()
     {
+        var (fontSize, shortCount, twoLines) = PaletteLayout(Palette.ActualWidth);
         foreach (var (slot, button) in usage)
         {
             int count = ThemeFile.Roles.Count(key => draft[key] == slot);
             string summary = count == 1 ? "1 role" : $"{count} roles";
-            button.Content = Palette.ActualWidth < 530 ? $"{count} ›" : $"{summary} ›";
-            button.ToolTip = $"Show {summary} using {ThemeFields.Words(slot)}";
+            var label = swatchLabels[slot];
+            label.FontSize = fontSize;
+            ((DockPanel)label.Parent).Height = twoLines ? 32 : double.NaN;
+            button.Content = shortCount ? $"{count} ›" : $"{summary} ›";
+            button.ToolTip = $"Show {summary} using {label.Text}";
             AutomationProperties.SetName(button, (string)button.ToolTip);
         }
     }
 
     private void UpdateAssignments()
     {
-        UpdateUsage();
-        foreach (var slot in ThemeFile.Swatches)
+        foreach (ComboBoxItem item in RoleFilter.Items)
         {
+            if (item.Tag is not string slot) continue;
+            string label = draft.SwatchName(slot);
+            string hint = draft.SwatchHint(slot);
+            item.Content = swatchLabels[slot].Text = label;
+            item.ToolTip = swatchLabels[slot].ToolTip = swatchButtons[slot].ToolTip = hint;
+            Inputs[slot].ToolTip = $"Enter #RRGGBB\n{hint}";
+            AutomationProperties.SetName(Inputs[slot], $"{label} hex color");
+            AutomationProperties.SetName(swatchButtons[slot], $"Edit {label}");
+            AutomationProperties.SetHelpText(swatchButtons[slot], hint);
             UpdateCellContrast(slot);
             foreach (var key in ThemeFile.Roles)
             {
@@ -176,11 +192,15 @@ public partial class MainWindow
                 var chip = (Border)button.Content;
                 chip.Opacity = assigned ? 1 : .33;
                 chip.Child.Visibility = assigned ? Visibility.Visible : Visibility.Hidden;
-                string name = $"{ThemeFields.Words(key)} · {ThemeFields.Words(slot)}" + (assigned ? " (assigned)" : "");
+                string name = $"{ThemeFields.Words(key)} · {slot[1..]} ({label})" + (assigned ? " (assigned)" : "");
                 button.ToolTip = name;
                 AutomationProperties.SetName(button, name);
             }
         }
+        foreach (var (slot, number) in headingNumbers)
+            AutomationProperties.SetName(number, swatchLabels[slot].Text);
+        UpdateUsage();
+        UpdateCompare();
         FilterChanged(this, new RoutedEventArgs());
     }
 

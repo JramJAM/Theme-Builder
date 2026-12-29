@@ -22,6 +22,51 @@ internal static class ThemeFields
         _ => char.ToUpperInvariant(key[0]) + Regex.Replace(key[1..], "[A-Z]", m => " " + m.Value.ToLowerInvariant())
     };
 
+    internal static string Purpose(string role) => role switch
+    {
+        "appBackground" => "The background behind the main app content.",
+        "navigationBackground" => "The background of the navigation sidebar.",
+        "surface" => "The background of cards and panels.",
+        "alternateSurface" => "A contrasting background for grouped content.",
+        "elevatedSurface" => "The background of menus and pop-ups.",
+        "primaryText" => "Main text, including headings and labels.",
+        "secondaryText" => "Supporting text, such as descriptions and hints.",
+        "navigationText" => "Text in the navigation sidebar.",
+        "disabledText" => "Text on unavailable controls.",
+        "decorativeBorder" => "Dividers between sections.",
+        "controlBorder" => "Outlines around buttons and other controls.",
+        "selectedBorder" => "The outline around the selected item.",
+        "focusIndicator" => "The outline around the control with keyboard focus.",
+        "navigationFocus" => "The keyboard focus outline in the sidebar.",
+        "primaryAction" => "The main button, such as Save.",
+        "onPrimaryAction" => "Text and icons on the main button.",
+        "primaryHover" => "The main button under the pointer.",
+        "onPrimaryHover" => "Text and icons on the main button under the pointer.",
+        "primaryPressed" => "The main button while it is pressed.",
+        "onPrimaryPressed" => "Text and icons on the pressed main button.",
+        "secondaryAction" => "Other buttons, such as Cancel.",
+        "onSecondaryAction" => "Text and icons on secondary buttons.",
+        "inputBackground" => "The background of editable fields.",
+        "inputText" => "Text entered in a field.",
+        "placeholder" => "Hint text in an empty field.",
+        "inputBorder" => "Outlines around input fields.",
+        "selectedBackground" => "The highlight behind a selected item.",
+        "selectedForeground" => "Text and icons on a selected item.",
+        "linkText" => "Clickable text links.",
+        "linkHover" => "A link under the pointer.",
+        "modalScrim" => "The overlay that dims the window behind a dialog.",
+        "graphicAccent" => "Highlighted details in graphics and illustrations.",
+        "successBackground" => "The background of success messages.",
+        "successForeground" => "Text and icons in success messages.",
+        "warningBackground" => "The background of warnings.",
+        "warningForeground" => "Text and icons in warnings.",
+        "errorBackground" => "The background of error messages.",
+        "errorForeground" => "Text and icons in error messages.",
+        "informationBackground" => "The background of informational messages.",
+        "informationForeground" => "Text and icons in informational messages.",
+        _ => Words(role)
+    };
+
     internal static string[] Choices(string key) =>
         key == "appearance" ? Appearances : SwatchChoices;
 
@@ -77,6 +122,30 @@ internal sealed class ThemeDraft
         }
     }
 
+    // A color can serve several roles. Prefer familiar uses for the short
+    // heading, but always derive the name from the current assignments.
+    private static readonly string[] DisplayOrder = new[]
+    {
+        "primaryText", "appBackground", "primaryAction", "controlBorder", "surface"
+    }.Union(ThemeFile.Roles).ToArray();
+
+    private IEnumerable<string> AssignedRoles(string key) =>
+        DisplayOrder.Where(role => theme["roles"]![role]!.GetValue<string>() == key);
+
+    internal string SwatchName(string key) => AssignedRoles(key).FirstOrDefault() is string role
+        ? ThemeFields.Words(role) : $"Unused {key[1..]}";
+
+    internal string SwatchHint(string key)
+    {
+        var roles = AssignedRoles(key).ToArray();
+        if (roles.Length == 0) return "No roles use this color. Assign one in Color roles.";
+        static string Name(string role) => $"{ThemeFields.Words(role)} ({role})";
+        string hint = $"{Name(roles[0])}\n{ThemeFields.Purpose(roles[0])}";
+        if (roles.Length > 1)
+            hint += "\n\nAlso used for\n" + string.Join("\n", roles.Skip(1).Select(Name));
+        return hint;
+    }
+
     internal JsonObject Snapshot() => theme.DeepClone().AsObject();
 
     internal void Apply(CollectionSession session, int index) => session.Apply(index, theme);
@@ -89,7 +158,7 @@ internal sealed class ThemeDraft
         ThemeFile.ValidOpacity(theme) ? null : "Enter dialog background dimming from 0 to 1.");
 
     internal string? ColorWarning => ThemeFile.Swatches.FirstOrDefault(key => !ThemeFields.IsHex(this[key]))
-        is string bad ? $"{ThemeFields.Words(bad)} needs a six-digit hex value, such as #2266CC." : null;
+        is string bad ? $"{SwatchName(bad)} needs a six-digit hex value, such as #2266CC." : null;
 
     // Keep the last valid color per swatch, even when a role changes during typing.
     // The modal picker can temporarily replace that color without changing the draft.
