@@ -64,39 +64,57 @@ internal sealed partial class MainWindow
 
     private PopoverMenu OptionsMenu(Func<int> target)
     {
-        var choices = Gio.Menu.New();
         var actions = Gio.SimpleActionGroup.New();
-        void Add(string name, string label, bool export)
+        void Add(string name, Func<Task> command)
         {
-            choices.Append(label, "theme." + name);
             var action = Gio.SimpleAction.New(name, null);
-            action.OnActivate += (_, _) => Run(async () =>
-            {
-                var copy = OptionSnapshot(target(), includePartner: !export);
-                if (export)
-                {
-                    fileAction = StatusAction.Export;
-                    await WriteCopy(true, 0, copy);
-                    return;
-                }
-                fileAction = StatusAction.Appearance;
-                Appearance.Library.Apply(copy);
-                string message = Appearance.HighContrast
-                    ? "Theme selected. System high contrast is active."
-                    : $"Applied {Appearance.Library.CurrentName}";
-                Feedback.Completed(message, StatusAction.Appearance);
-            });
+            action.OnActivate += (_, _) => Run(command);
             actions.AddAction(action);
         }
-        Add("apply", "Apply to Theme Builder", false);
-        Add("export", "Export theme…", true);
-        var menu = PopoverMenu.NewFromModel(choices);
+        Add("apply", () =>
+        {
+            int row = target();
+            var copy = Session.ThemeCopy(row, OptionDraft(row), includePartner: true);
+            fileAction = StatusAction.Appearance;
+            Appearance.Library.Apply(copy);
+            string message = Appearance.HighContrast
+                ? "Theme selected. System high contrast is active."
+                : $"Applied {Appearance.Library.CurrentName}";
+            Feedback.Completed(message, StatusAction.Appearance);
+            return Task.CompletedTask;
+        });
+        Add("export", () =>
+        {
+            var copy = OptionSnapshot(target());
+            fileAction = StatusAction.Export;
+            return WriteCopy(true, 0, copy);
+        });
+        Add("separate", async () =>
+        {
+            var copy = OptionSnapshot(target());
+            fileAction = StatusAction.Export;
+            await ExportSeparate(copy, await ExportFolder("Export light and dark separately"));
+        });
+        var single = Gio.Menu.New();
+        var pair = Gio.Menu.New();
+        single.Append("Apply to Theme Builder", "theme.apply");
+        single.Append("Export theme…", "theme.export");
+        pair.Append("Apply to Theme Builder", "theme.apply");
+        pair.Append("Export light and dark together…", "theme.export");
+        pair.Append("Export light and dark separately…", "theme.separate");
+        var menu = PopoverMenu.NewFromModel(single);
         menu.InsertActionGroup("theme", actions);
+        menu.OnShow += (_, _) =>
+        {
+            int row = target();
+            menu.MenuModel = Session.CanExportPair(row, OptionDraft(row)) ? pair : single;
+        };
         return menu;
     }
 
     // A new variation has no row yet. Its source row still refers to the original.
-    internal CollectionSession OptionSnapshot(int target, bool includePartner = false) =>
-        Session.ThemeCopy(target, editing && target == (creating ? Session.Themes.Count : index) ? draft : null,
-            includePartner);
+    private ThemeDraft? OptionDraft(int target) =>
+        editing && target == (creating ? Session.Themes.Count : index) ? draft : null;
+
+    internal CollectionSession OptionSnapshot(int target) => Session.ExportCopy(target, OptionDraft(target));
 }

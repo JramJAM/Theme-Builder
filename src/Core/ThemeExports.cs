@@ -27,29 +27,58 @@ internal static class ThemeExports
 
     internal static string DefaultFileName(string name) => CanUseName(name) ? name + ".json" : "theme.json";
 
-    private static string FileStem(JsonNode theme, HashSet<string> variants)
+    private static string FileStem(JsonNode theme, HashSet<string> variants, bool together)
     {
         string name = theme["name"]!.GetValue<string>();
-        return variants.Contains(name) ? $"{name} {ThemeFields.Mode(theme)}" : name;
+        return !together && variants.Contains(name) ? $"{name} {ThemeFields.Mode(theme)}" : name;
     }
 
-    internal static string DefaultFileName(JsonNode theme, JsonArray collection) =>
-        DefaultFileName(FileStem(theme, ThemeFields.VariantNames(collection)));
+    internal static string DefaultFileName(CollectionSession source, int index, JsonArray collection) =>
+        DefaultFileName(FileStem(source.Themes[index]!, ThemeFields.VariantNames(collection), source.CanExportPair(index)));
 
     internal static void ExportMany(CollectionSession session, string folder, int[] indices,
+        CancellationToken cancellation = default, IProgress<bool>? publishing = null) =>
+        ExportFiles(session, folder, indices, true, cancellation, publishing);
+
+    internal static void ExportSeparate(CollectionSession copy, string folder,
         CancellationToken cancellation = default, IProgress<bool>? publishing = null)
     {
+        if (copy.Themes.Count != 2 || !copy.CanExportPair(0))
+            throw new InvalidDataException("Choose a linked light and dark theme to export separately.");
+        ExportFiles(copy, folder, [0, 1], false, cancellation, publishing);
+    }
+
+    private static void ExportFiles(CollectionSession session, string folder, int[] indices,
+        bool together, CancellationToken cancellation, IProgress<bool>? publishing)
+    {
+        cancellation.ThrowIfCancellationRequested();
         folder = Path.GetFullPath(folder);
         if (indices.Length == 0) throw new InvalidDataException("Select at least one theme to export.");
+        var partners = new Dictionary<int, int>();
+        if (together)
+            foreach (var (first, second) in ThemeLinks.Groups(session.Themes))
+                if (second is int other)
+                {
+                    partners[first] = other;
+                    partners[other] = first;
+                }
         var variants = ThemeFields.VariantNames(session.Themes);
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var files = new List<(int Index, string Target, string Temp)>();
+        var files = new List<(int Index, JsonNode? Partner, string Target, string Temp)>();
+        var included = new HashSet<int>();
         foreach (int index in indices)
         {
             cancellation.ThrowIfCancellationRequested();
             if (index < 0 || index >= session.Themes.Count)
                 throw new InvalidDataException("Select the themes again before exporting.");
-            string name = FileStem(session.Themes[index]!, variants);
+            if (!included.Add(index)) continue;
+            JsonNode? partner = null;
+            if (partners.TryGetValue(index, out int other))
+            {
+                included.Add(other);
+                partner = session.Themes[other];
+            }
+            string name = FileStem(session.Themes[index]!, variants, partner != null);
             if (!CanUseName(name))
                 throw new InvalidDataException($"Theme {index + 1} needs a valid file name. Rename it or export it individually.");
             string filename = name + ".json";
@@ -61,7 +90,7 @@ internal static class ThemeExports
             FileAccessPolicy.RejectLink(target);
             if (Path.Exists(target))
                 throw new IOException($"{filename} already exists. Choose a different folder.");
-            files.Add((index, target, Path.Combine(folder, Path.GetRandomFileName())));
+            files.Add((index, partner, target, Path.Combine(folder, Path.GetRandomFileName())));
         }
 
         // Stage all validated copies before making any final names visible. A concurrent
@@ -72,7 +101,7 @@ internal static class ThemeExports
             foreach (var file in files)
             {
                 cancellation.ThrowIfCancellationRequested();
-                session.Export(file.Temp, file.Index, null, cancellation);
+                ThemeFile.Save(file.Temp, session.ExportDocument(file.Index, file.Partner), null, cancellation);
                 staged++;
             }
             cancellation.ThrowIfCancellationRequested();
@@ -96,7 +125,7 @@ internal static class ThemeExports
                 }
             }
             if (ex is OperationCanceledException && remaining.Count == 0) throw;
-            string message = $"Exported {published} of {files.Count} themes. {ex.Message}";
+            string message = $"Exported {published} of {files.Count} files. {ex.Message}";
             if (published > 0)
                 message += "\nFiles exported\n" + string.Join("\n", files.Take(published).Select(f => Path.GetFileName(f.Target)));
             if (remaining.Count > 0)

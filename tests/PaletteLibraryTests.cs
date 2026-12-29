@@ -182,12 +182,9 @@ internal static class PaletteLibraryTests
         editor.Themes[0]!["pairedThemeId"] = "SAMPLE-2";
         editor.Themes[1]!["pairedThemeId"] = "sample-1";
         Check(!editor.Create(0).ContainsKey("pairedThemeId"), "New variation inherited its parent's partner.");
-        foreach (int index in new[] { 1, 0 })
-        {
-            var path = Path.Combine(directory, $"partner-{index}.json");
-            editor.Export(path, index, null);
-            Check(library.Import(path).Contains("Added 1 theme"), "Single paired theme import failed.");
-        }
+        ThemeExports.ExportSeparate(editor.ExportCopy(1), directory);
+        foreach (string file in new[] { "Midnight.json", "Clear Sky.json" })
+            Check(library.Import(Path.Combine(directory, file)).Contains("Added 1 theme"), "Single paired theme import failed.");
         library.Select("sample-1");
         var imported = library.CreatePreviews().Last();
         Check(imported.Current.Id == "sample-1" && imported.Alternate?.Id == "sample-2",
@@ -229,12 +226,14 @@ internal static class PaletteLibraryTests
         editor.Open(PaletteLibrary.DefaultPath);
         string folder = Directory.CreateDirectory(Path.Combine(directory, "variants")).FullName;
         ThemeExports.ExportMany(editor, folder, Enumerable.Range(0, 16).ToArray());
-        foreach (var item in editor.Themes)
+        Check(Directory.GetFiles(folder).Length == names.Length, "Linked defaults produced duplicate files.");
+        for (int i = 0; i < editor.Themes.Count; i += 2)
         {
-            var file = $"{item!["name"]} {ThemeFields.Mode(item)}.json";
-            Check(ThemeExports.DefaultFileName(item, editor.Themes) == file &&
-                JsonNode.DeepEquals(ThemeFile.Read(Path.Combine(folder, file), out _)["themes"]![0], item),
-                $"Export failed to distinguish {file} or changed its name.");
+            var file = names[i / 2] + ".json";
+            var expected = new JsonArray(editor.Themes[i]!.DeepClone(), editor.Themes[i + 1]!.DeepClone());
+            Check(ThemeExports.DefaultFileName(editor, i + 1, editor.Themes) == file &&
+                JsonNode.DeepEquals(ThemeFile.Read(Path.Combine(folder, file), out _)["themes"], expected),
+                $"Export changed the contents or name of {file}.");
         }
 
         // Simulate a saved library from the previous build. A deliberate

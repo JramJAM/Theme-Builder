@@ -61,11 +61,11 @@ internal sealed partial class CollectionSession(RecentCollection? recent = null)
         cancellation.ThrowIfCancellationRequested();
         CheckDestination(path);
         if (IsCurrent(path)) throw new IOException("Export to a different file. Use Save to update your working file.");
-        var output = index is int i ? SingleTheme(Themes[i]!.DeepClone()) : Document;
+        var output = index is int i ? ExportDocument(i, ExportPartner(i)) : Document;
         ThemeFile.Save(path, output, expected, cancellation, publishing);
     }
 
-    private JsonObject SingleTheme(JsonNode detached)
+    private JsonObject WithThemes(params JsonNode[] detached)
     {
         var output = new JsonObject();
         foreach (var (key, value) in Document)
@@ -73,17 +73,45 @@ internal sealed partial class CollectionSession(RecentCollection? recent = null)
         return output;
     }
 
+    // A combined export opens on Light regardless of the variant being edited.
+    // Keep the real collection and the active-first menu snapshot in their original order.
+    internal JsonObject ExportDocument(int index, JsonNode? partner)
+    {
+        var theme = Themes[index]!.DeepClone();
+        if (partner == null) return WithThemes(theme);
+        var other = partner.DeepClone();
+        return ThemeFields.Mode(theme) == "Light" ? WithThemes(theme, other) : WithThemes(other, theme);
+    }
+
+    private JsonObject? ExportPartner(int index, ThemeDraft? draft = null)
+    {
+        var theme = draft?.Snapshot() ?? Themes[index]!.AsObject();
+        var partner = ThemeLinks.Partner(theme, Themes);
+        if (partner == null) return null;
+        // Only an explicit draft link can create a reciprocal link in the
+        // exported copy. Never turn a one-way import into a pair by accident.
+        bool linking = draft != null && (index == Themes.Count ||
+            !ThemeLinks.Same(draft.LinkedId, Themes[index]!["pairedThemeId"]?.ToString()));
+        return linking || ThemeLinks.Same(partner["pairedThemeId"]?.ToString(), theme["id"]!.ToString())
+            ? partner : null;
+    }
+
+    internal bool CanExportPair(int index, ThemeDraft? draft = null) => ExportPartner(index, draft) != null;
+
+    internal CollectionSession ExportCopy(int index, ThemeDraft? draft = null) =>
+        ThemeCopy(index, draft, includePartner: CanExportPair(index, draft));
+
     // A menu action never commits the draft. Retain the working path solely
     // for the same overwrite protection as a normal single-theme export.
     internal CollectionSession ThemeCopy(int index, ThemeDraft? draft = null, bool includePartner = false)
     {
         var theme = draft?.Snapshot() ?? Themes[index]!.DeepClone().AsObject();
         if (index < Themes.Count) theme["id"] = Themes[index]!["id"]!.GetValue<string>();
-        var copy = SingleTheme(theme);
+        var copy = WithThemes(theme);
         if (includePartner && ThemeLinks.Partner(theme, Themes) is { } other)
         {
             var partner = other.DeepClone().AsObject();
-            partner["pairedThemeId"] = theme["id"]!.ToString();
+            partner["pairedThemeId"] ??= theme["id"]!.ToString();
             copy["themes"]!.AsArray().Add(partner);
         }
         ThemeFile.Validate(copy);

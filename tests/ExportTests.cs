@@ -10,14 +10,69 @@ namespace JAMThemeBuilder;
 
 internal static class ExportTests
 {
-    internal static void Run(string directory)
+    private static void Check(bool condition, string message)
     {
-        static void Check(bool condition, string message)
+        if (!condition) throw new Exception(message);
+    }
+
+    private static void ExercisePairs(string directory)
+    {
+        var source = new CollectionSession();
+        source.Merge(PaletteSamples.Create(), false);
+        var before = source.Document.DeepClone();
+        var draft = new ThemeDraft(source.Themes[5]!.DeepClone().AsObject())
+            { LinkedId = "sample-1", ["name"] = "Dusk", ["s3"] = "#123456" };
+        var copy = source.ExportCopy(5, draft);
+        Check(source.CanExportPair(5, draft) && copy.Themes.Count == 2 &&
+            copy.Themes[0]!["name"]!.ToString() == "Dusk" && copy.Themes[1]!["pairedThemeId"]!.ToString() == "sample-6",
+            "A pending link did not produce an active-first, reciprocal copy.");
+        var file = Path.Combine(directory, "Dusk.json");
+        copy.Export(file, 0, null);
+        var restored = new CollectionSession();
+        restored.Open(file);
+        Check(restored.CanExportPair(0) && restored.CanExportPair(1) &&
+            JsonNode.DeepEquals(restored.Themes[0], copy.Themes[1]) &&
+            JsonNode.DeepEquals(restored.Themes[1], draft.Snapshot()) && JsonNode.DeepEquals(before, source.Document),
+            "Dark draft export lost edits, changed the source, or failed to reopen light first.");
+
+        draft.Apply(source, 5);
+        draft.LinkedId = null;
+        Check(!source.CanExportPair(5, draft) && source.ExportCopy(5, draft).Themes.Count == 1,
+            "A pending unlink still exported the partner.");
+        var folder = Directory.CreateDirectory(Path.Combine(directory, "Pairs")).FullName;
+        ThemeExports.ExportMany(source, folder, [5, 2, 0]);
+        Check(Directory.GetFiles(folder).Length == 2 && File.Exists(Path.Combine(folder, "Orchard.json")) &&
+            JsonNode.DeepEquals(ThemeFile.Read(Path.Combine(folder, "Dusk.json"), out _), restored.Document),
+            "Mixed export lost the active name, repeated a pair, or omitted a single theme.");
+
+        source.Themes[5]!["name"] = "Clear Sky";
+        var pair = source.ExportCopy(5);
+        string existing = Path.Combine(folder, "Clear Sky Light.json");
+        File.WriteAllText(existing, "Keep");
+        try { ThemeExports.ExportSeparate(pair, folder); throw new Exception("Separate export ignored a collision."); }
+        catch (IOException) { }
+        Check(Directory.GetFiles(folder).Length == 3 && File.ReadAllText(existing) == "Keep",
+            "Separate export overwrote a file or published a partial pair.");
+        File.Delete(existing);
+        ThemeExports.ExportSeparate(pair, folder);
+        foreach (var item in pair.Themes)
         {
-            if (!condition) throw new Exception(message);
+            string path = Path.Combine(folder, $"Clear Sky {ThemeFields.Mode(item!)}.json");
+            Check(JsonNode.DeepEquals(ThemeFile.Read(path, out _)["themes"], new JsonArray(item!.DeepClone())),
+                "Separate export lost a link or included the partner.");
         }
 
+        source.Themes[0]!.AsObject().Remove("pairedThemeId");
+        var renamed = new ThemeDraft(source.Themes[5]!.DeepClone().AsObject()) { ["name"] = "Evening" };
+        Check(!source.CanExportPair(5) && !source.CanExportPair(5, renamed) && source.ExportCopy(5).Themes.Count == 1 &&
+            ThemeExports.DefaultFileName(source, 5, source.Themes) == "Clear Sky Dark.json",
+            "A one-way link grouped unrelated variants.");
+    }
+
+    internal static void Run(string directory)
+    {
         directory = Directory.CreateDirectory(Path.Combine(directory, "Batch")).FullName;
+        ExercisePairs(directory);
         var session = new CollectionSession();
         var input = Path.Combine(directory, "Example.json");
         ThemeFile.Save(input, TestCollection.Create(), null);

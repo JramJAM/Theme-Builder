@@ -4,7 +4,7 @@ Both targets compile the same C# sources from `src/Core/`. These handle the docu
 
 ## Theme JSON for app integration
 
-Save, Save As and Export write a UTF-8 JSON object with a `themes` array. Each single-theme export, including each file in a batch, uses the same object with one array entry and the collection metadata. Open expects a collection. Import also accepts a standalone theme object with `swatches` and no `themes` key.
+Save, Save As and Export write a UTF-8 JSON object with a `themes` array. Each exported file preserves the collection metadata. A linked theme has two entries, light first and dark second. Unlinked themes and separately exported variants have one entry per file. Open expects a collection. Import also accepts a standalone theme object with `swatches` and no `themes` key.
 
 Theme Builder automatically writes the case-sensitive `Source` field once per file. It identifies the app that wrote the file. An empty collection looks like this.
 
@@ -30,7 +30,7 @@ Readers should validate the contents even when there are no version fields. Use 
 | `roles` | Required object mapping all 40 roles to swatch keys. For example, resolve `roles.primaryText` through `swatches` to get its color. |
 | `scrimOpacity` | Optional JSON number from 0 to 1 inclusive. Default to 0.48 when missing. Zero means transparent and 1 means opaque. |
 
-Use the array order for display and export. Generate a fresh UUID for each new theme and variation. Accept older IDs as opaque strings, including IDs that are unrelated to the name. Preserve the original spelling on edits, renames and matching imports. Match IDs case-insensitively for conflicts. Replacement keeps the existing position. Append new themes in import order.
+Preserve array order when displaying and exporting a whole collection. Generate a fresh UUID for each new theme and variation. Accept older IDs as opaque strings, including IDs that are unrelated to the name. Preserve the original spelling on edits, renames and matching imports. Match IDs case-insensitively for conflicts. Replacement keeps the existing position. Append new themes in import order.
 
 To link a pair, set each theme's `pairedThemeId` to the other theme's `id`. Resolve these IDs case-insensitively in the installed library. Switch only when both links agree and the appearances differ. Keep the link in a single-theme export so the two files can be installed separately. A new variation starts without a link. For previously installed copies of the bundled themes, Theme Builder looks up missing links by ID in the shipped collection without overwriting edits or reinstalling removed themes.
 
@@ -54,13 +54,19 @@ The toolbar, Color themes picker and **Apply to Theme Builder** use the same 200
 
 ### Using Theme Builder files in an app selector
 
-Both packages include [Default Themes.json](../assets/Default%20Themes.json) under `app/assets/`. The collection pairs light and dark variants of Strawberry, Apple, Orange, Pineapple, Chocolate, Vanilla, Grape and Sky. Both variants share one name. Use `appearance` for the mode and `id` for identity. Where a name covers both modes, the sidebar shows sun and moon icons and individual exports use distinct filenames such as `Sky Light.json` and `Sky Dark.json`. For README captures, use an isolated profile and select a dark variant in Color themes.
+Both packages include [Default Themes.json](../assets/Default%20Themes.json) under `app/assets/`. The collection pairs light and dark variants of Strawberry, Apple, Orange, Pineapple, Chocolate, Vanilla, Grape and Sky. Both variants share one name. Use `appearance` for the mode and `id` for identity. Each linked pair shares one sidebar row and one default export file, such as `Sky.json`. For README captures, use an isolated profile and select a dark variant in Color themes.
 
 The sidebar opens the requested file or the last saved collection, even if it is empty. Only a profile with neither path starts with an editable copy of the 16 defaults. Opening the bundled file leaves the last path alone. Saving that copy prompts for a personal file. Save and Export both protect the bundled file.
 
 The sidebar shows the 16 defaults in eight rows. Each linked pair shares a row at its first position in the collection, even when the two names differ. Both IDs must point to each other and the appearances must differ. Unlinked themes keep separate rows. The sun or moon beside a name shows the current variant. Click it to switch the editor, swatches and preview without changing the app appearance. Apply or cancel pending edits before switching. Search checks both variants and shows the matching one.
 
-Selected-theme exports use the visible variant of each selected row. **Whole collection** includes every variant in the original order. Removing a variant leaves its former partner selected and unlinked.
+**Selected theme** exports both linked versions in one JSON file. With several rows selected, choose a folder to write one file per row. **Whole collection** includes every variant in the original order. Removing a variant leaves its former partner selected and unlinked.
+
+Right-click a linked row or open the editor's **…** menu to choose how to export it.
+
+- **Export light and dark together…** suggests the displayed name, such as `Sky.json`. If the versions have different names, the visible version supplies the filename. Both names stay intact inside the file.
+- **Export light and dark separately…** writes two files to a folder. Versions with a shared name become `Sky Light.json` and `Sky Dark.json`. Different names keep their own filenames. Both retain their link IDs so importing both restores the pair. Choose another folder if a file already exists.
+- Unlinked themes and themes with a missing, one-way or same-mode link offer **Export theme…**. Only the displayed theme goes into the file.
 
 Under **Details**, choose **Linked dark theme** or **Linked light theme**. The list includes the current partner and available opposite-mode themes from the same collection. Choose **Unlinked** to separate the pair. **Apply** updates both records, **Cancel** discards the draft and **Save collection** writes the file. Changing appearance or removing a theme also breaks its link. A partner outside the collection appears as **Partner unavailable** and survives unrelated edits.
 
@@ -70,9 +76,9 @@ The palette button opens **Color themes**. The picker uses the same pairing rule
 
 Use Tab to reach preview buttons, Space to switch a preview and Escape to close the picker. With a card focused, the arrow keys, Home and End select cards. Enter or Space applies the displayed version.
 
-A sidebar row's **Apply to Theme Builder** and **Export theme…** commands target that row even when other themes are selected. Use the active draft for its own row. The editor's **…** menu also works for a new theme or variation before it has a row. A variation's parent row continues to represent the original. Both commands validate a detached snapshot and leave the working file, selection and pending edits intact.
+A sidebar row's **Apply to Theme Builder** and export commands target that row even when other themes are selected. Use the active draft for its own row. The editor's **…** menu also works for a new theme or variation before it has a row. A variation's parent row continues to represent the original. These commands validate a detached snapshot and leave the working file, selection and pending edits intact.
 
-**Apply to Theme Builder** saves a copy of the theme and its available partner in Color themes, then selects the chosen theme. The sun or moon can now switch between them. Reapply to update these copies in place after editing or unlinking. Later edits or cancellation in the editor leave the applied copies alone. Importing through **Add/remove themes** skips existing IDs. **Export theme…** keeps the single-theme format, partner ID and collection metadata.
+**Apply to Theme Builder** saves a copy of the theme and its available partner in Color themes, then selects the chosen theme. The sun or moon can now switch between them. Reapply to update these copies in place after editing or unlinking. Later edits or cancellation in the editor leave the applied copies alone. Importing through **Add/remove themes** skips existing IDs.
 
 Use [PaletteLibrary](../src/Core/PaletteLibrary.cs) as a reference for importing editor exports into another app.
 

@@ -287,7 +287,7 @@ public partial class MainWindow : Window
         {
             Title = export ? "Export a copy" : "Save collection as",
             FileName = selected is int i
-                ? ThemeExports.DefaultFileName((source ?? Session).Themes[i]!, Session.Themes)
+                ? ThemeExports.DefaultFileName(source ?? Session, i, Session.Themes)
                 : "collection.json",
             DefaultExt = ".json", Filter = Filter, OverwritePrompt = false
         };

@@ -34,7 +34,7 @@ internal static partial class Program
             menu.Placement = PlacementMode.Bottom;
             menu.IsOpen = true;
             menu.UpdateLayout();
-            Check(menu.IsOpen && menu.Items.Count == 2, "Theme context menu failed");
+            Check(menu.IsOpen && menu.Items.Count == 3, "Theme context menu failed");
             var item = (MenuItem)menu.Items[command];
             menu.IsOpen = false;
             return item;
@@ -48,6 +48,9 @@ internal static partial class Program
         }
         w.Themes.SelectedItems.Add(third);
         ApplyToApp(second);
+        Check(((MenuItem)second.ContextMenu.Items[2]).Visibility == Visibility.Collapsed &&
+            (string)((MenuItem)second.ContextMenu.Items[1]).Header == "Export theme…",
+            "Unlinked theme offered a pair export.");
         Check(w.Palettes.Selected?.Id == "sample-2" && first.IsSelected && third.IsSelected && !second.IsSelected &&
             w.MultiSelection.IsVisible, "Menu ignored the target or changed multiple selection");
         w.Themes.UnselectAll();
@@ -84,6 +87,37 @@ internal static partial class Program
         Check(w.Palettes.Themes.Count == initialCount + 2 && w.Palettes.Selected?.Name == "Unsaved variation" &&
             w.Session.Themes.Count == 6 && !w.Session.Dirty && File.ReadAllBytes(source).SequenceEqual(bytes),
             "New theme was not independent");
+        w.CancelEdit(w, new RoutedEventArgs());
+        w.Start(PaletteLibrary.DefaultPath);
+        var sky = (MainWindow.SidebarItem)w.Themes.Items[^1];
+        sky.Toggle!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        w.Inputs["s3"].Text = "#345678";
+        var folder = Directory.CreateDirectory(Path.Combine(directory, "paired-menu")).FullName;
+        w.ChooseThemeExport = copy => Path.Combine(folder, ThemeExports.DefaultFileName(copy, 0, w.Session.Themes));
+        w.ChooseVariantFolder = () => folder;
+        void Export(FrameworkElement target, int command, string label)
+        {
+            var item = Open(target, command);
+            Check(item.IsEnabled && item.Visibility == Visibility.Visible && (string)item.Header == label, label);
+            RunOnDispatcher(async () =>
+            {
+                item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                for (int i = 0; i < 300 && !w.ContentArea.IsEnabled; i++) await Task.Delay(20);
+            });
+        }
+        Export(sky, 1, "Export light and dark together…");
+        var pair = ThemeFile.Read(Path.Combine(folder, "Sky.json"), out _)["themes"]!.AsArray();
+        Check(pair.Count == 2 && pair[1]!["swatches"]!["s3"]!.ToString() == "#345678" &&
+            w.Status.Text == "Exported light and dark together", "Combined export missed the pending dark edit.");
+        Export(w.DraftMenu, 2, "Export light and dark separately…");
+        foreach (var theme in pair)
+        {
+            string file = Path.Combine(folder, $"Sky {ThemeFields.Mode(theme!)}.json");
+            Check(JsonNode.DeepEquals(ThemeFile.Read(file, out _)["themes"]!.AsArray().Single(), theme),
+                "Split export disagrees with the combined file.");
+        }
+        Check(w.Status.Text == "Exported light and dark separately" && w.DraftActions.IsVisible &&
+            !w.Session.Dirty && sky.IsSelected && sky.Row.Dark, "Split export changed the editor.");
         w.CancelEdit(w, new RoutedEventArgs());
         w.Close();
     }

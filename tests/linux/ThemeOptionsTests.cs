@@ -5,10 +5,8 @@ using JAMThemeBuilder;
 
 internal static partial class Program
 {
-    private static async Task TestThemeOptions(MainWindow w, string dir)
+    private static void PrepareThemeMenus(MainWindow w)
     {
-        var library = w.Appearance.Library;
-        var original = w.Session.Document.DeepClone();
         // A headless Wayland compositor has no input seat for GTK's popup
         // grab. Exercise the same menus and actions with explicit dismissal.
         var seat = w.Window.GetDisplay().GetDefaultSeat();
@@ -17,6 +15,57 @@ internal static partial class Program
             w.ThemeMenu.Autohide = false;
             w.DraftOptions.GetPopover()!.Autohide = false;
         }
+    }
+
+    private static async Task TestPairedExports(MainWindow w, string dir)
+    {
+        PrepareThemeMenus(w);
+        async Task CheckMenu(Gtk.Popover menu, bool paired)
+        {
+            await WaitUntil(() => menu.GetMapped(), "Theme options did not open.");
+            var labels = VisibleChildren(menu).OfType<Gtk.Label>().Select(l => l.GetText())
+                .Where(text => text.StartsWith("Export")).ToArray();
+            Check(paired ? labels.SequenceEqual(["Export light and dark together…", "Export light and dark separately…"])
+                : labels.SequenceEqual(["Export theme…"]), "Wrong export actions for the current link.");
+            menu.Popdown();
+            await WaitUntil(() => !menu.GetMapped(), "Theme options did not close.");
+        }
+        var original = w.Session.Document.DeepClone();
+        Check(w.ShowThemeOptions(w.Themes.GetRowAtIndex(0)!), "Cannot open paired row menu.");
+        await CheckMenu(w.ThemeMenu, true);
+        w.LinkField.Selected = 0;
+        w.DraftOptions.Popup();
+        await CheckMenu(w.DraftOptions.GetPopover()!, false);
+        w.LinkField.Selected = 1;
+        w.Fields["s1"].SetText("#123456");
+        w.DraftOptions.Popup();
+        await CheckMenu(w.DraftOptions.GetPopover()!, true);
+
+        var copy = w.OptionSnapshot(1);
+        string folder = Directory.CreateDirectory(Path.Combine(dir, "paired-draft")).FullName;
+        string path = Path.Combine(folder, ThemeExports.DefaultFileName(copy, 0, w.Session.Themes));
+        await w.RunAsync(() => w.WriteTarget(copy, true, 0, path));
+        var pair = ThemeFile.Read(path, out _)["themes"]!.AsArray();
+        Check(Path.GetFileName(path) == "Strawberry.json" && pair.Count == 2 &&
+            pair[0]!["appearance"]!.ToString() == "light" && pair[1]!["swatches"]!["s1"]!.ToString() == "#123456" &&
+            w.Status.GetText() == "Exported light and dark together", "Combined export lost the pending dark edit.");
+        await w.RunAsync(() => w.ExportSeparate(copy, folder));
+        foreach (var item in pair)
+        {
+            string file = Path.Combine(folder, $"Strawberry {ThemeFields.Mode(item!)}.json");
+            Check(JsonNode.DeepEquals(item, ThemeFile.Read(file, out _)["themes"]!.AsArray().Single()),
+                "Separate export changed a variant.");
+        }
+        Check(w.Status.GetText() == "Exported light and dark separately" && w.Fields["s1"].GetText() == "#123456" &&
+            w.Selection().SequenceEqual([1]) && !w.Session.Dirty && JsonNode.DeepEquals(w.Session.Document, original),
+            "Separate export changed the draft or collection.");
+    }
+
+    private static async Task TestThemeOptions(MainWindow w, string dir)
+    {
+        PrepareThemeMenus(w);
+        var library = w.Appearance.Library;
+        var original = w.Session.Document.DeepClone();
         var bytes = File.ReadAllBytes(w.Session.Path!);
         async Task Apply(Gtk.Popover menu, bool checkFade = false)
         {

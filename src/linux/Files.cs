@@ -161,7 +161,7 @@ internal sealed partial class MainWindow
         var source = snapshot ?? Session;
         var dialog = FilePicker(export ? "Export a copy" : "Save collection as");
         dialog.InitialName = selectedIndex is int i
-            ? ThemeExports.DefaultFileName(source.Themes[i]!, Session.Themes) : "collection.json";
+            ? ThemeExports.DefaultFileName(source, i, Session.Themes) : "collection.json";
         var target = PathOf(await PaletteStyle.WithScrim(Window, () => dialog.SaveAsync(Window)));
         return await WriteTarget(source, export, selectedIndex, target);
     }
@@ -184,8 +184,10 @@ internal sealed partial class MainWindow
         {
             var progress = Publishing(token);
             await Task.Run(() => source.Export(target, selectedIndex, existing, token, progress), token);
-            int count = selectedIndex == null ? source.Themes.Count : 1;
-            Feedback.Completed(count == 1 ? "Exported 1 theme" : $"Exported {count} themes");
+            Feedback.Completed(selectedIndex is int index && source.CanExportPair(index)
+                ? "Exported light and dark together"
+                : selectedIndex != null || source.Themes.Count == 1 ? "Exported 1 theme"
+                : $"Exported {source.Themes.Count} themes");
         }
         else
         {
@@ -259,13 +261,26 @@ internal sealed partial class MainWindow
         int[] rows = Selection();
         if (useSelection && rows.Length > 1)
         {
-            var dialog = FileDialog.New();
-            dialog.Title = $"Export {rows.Length} themes as separate JSON files";
-            string folder = PathOf(await PaletteStyle.WithScrim(Window, () => dialog.SelectFolderAsync(Window)));
+            string folder = await ExportFolder($"Export {rows.Length} themes as individual JSON files");
             await ExportFiles(folder, rows);
         }
         else await WriteCopy(true, useSelection ? rows.Single() : null);
     });
+
+    private async Task<string> ExportFolder(string title)
+    {
+        var dialog = FileDialog.New();
+        dialog.Title = title;
+        return PathOf(await PaletteStyle.WithScrim(Window, () => dialog.SelectFolderAsync(Window)));
+    }
+
+    internal async Task ExportSeparate(CollectionSession copy, string folder)
+    {
+        var token = BeginTransfer("Exporting…");
+        var progress = Publishing(token);
+        await Task.Run(() => ThemeExports.ExportSeparate(copy, folder, token, progress), token);
+        Feedback.Completed("Exported light and dark separately");
+    }
 
     internal async Task ExportFiles(string folder, int[] rows)
     {

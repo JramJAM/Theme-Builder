@@ -166,7 +166,7 @@
      <TextBlock x:Name="Empty" Text="Choose Create or Import to add a theme." VerticalAlignment="Center" HorizontalAlignment="Center" FontSize="17" TextAlignment="Center" TextWrapping="Wrap"/>
      <StackPanel x:Name="MultiSelection" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center">
       <TextBlock x:Name="SelectionTitle" FontSize="21" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-      <TextBlock Text="Export one JSON file per theme, or select one theme to edit it." TextWrapping="Wrap" TextAlignment="Center" Margin="0,8,0,18"/>
+      <TextBlock Text="Export one JSON file per selected theme. Linked versions stay together." TextWrapping="Wrap" TextAlignment="Center" Margin="0,8,0,18"/>
       <Button Content="Export selected themes…" Click="ExportTheme" HorizontalAlignment="Center" Style="{DynamicResource AccentButtonStyle}" Padding="16,7"/>
      </StackPanel>
      <Grid x:Name="Workspace">

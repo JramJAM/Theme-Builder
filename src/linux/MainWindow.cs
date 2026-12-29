@@ -108,7 +108,7 @@ internal sealed partial class MainWindow
         selected.Hexpand = true;
         selected.Append(multi);
         multi.Xalign = .5f;
-        selected.Append(Text("Export one JSON file per theme, or select one theme to edit it."));
+        selected.Append(Text("Export one JSON file per selected theme. Linked versions stay together."));
         selected.Append(Command("Export selected themes…", () => Export(true), primary: true));
         body.Attach(workspace, 4, 0, 1, 1);
         workspace.Hexpand = true;

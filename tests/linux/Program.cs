@@ -281,7 +281,7 @@ internal static partial class Program
         Check(w.LicenseWindow == null && !w.Session.Dirty, "Normal dismissal failed.");
     }
 
-    private static async Task TestLinks(MainWindow w, string? captures)
+    private static async Task TestLinks(MainWindow w, string dir, string? captures)
     {
         var original = w.Session.Document.DeepClone();
         var appearance = w.Appearance.Choice;
@@ -294,6 +294,7 @@ internal static partial class Program
         Check(w.Tab == 1 && toggle.IconName == "weather-clear-night-symbolic" &&
             w.Fields["s1"].GetText() == w.Session.Themes[1]!["swatches"]!["s1"]!.ToString() &&
             w.Appearance.Choice == appearance && !w.Session.Dirty, "Switching variants changed the app or lost Details.");
+        await TestPairedExports(w, dir);
         w.Fields["name"].SetText("Pending dark edit");
         w.Themes.SelectRow(w.Themes.GetRowAtIndex(1)!);
         Check(!toggle.Sensitive && toggle.TooltipText!.Contains("Apply") && w.Selection().SequenceEqual([1]) &&
@@ -305,6 +306,11 @@ internal static partial class Program
         w.ThemeSearch.SetText("");
         w.Themes.SelectRow(w.Themes.GetRowAtIndex(0)!);
         Check(w.Selection().SequenceEqual([1, 3]), "Multi-selection did not target the visible variants.");
+        string batch = Directory.CreateDirectory(Path.Combine(dir, "paired-batch")).FullName;
+        await w.RunAsync(() => w.ExportFiles(batch, w.Selection()));
+        Check(Directory.GetFiles(batch).Length == 2 && new[] { "Strawberry", "Apple" }.All(name =>
+            ThemeFile.Read(Path.Combine(batch, name + ".json"), out _)["themes"]!.AsArray().Count == 2),
+            "Batch export split the selected pairs.");
         ((Gtk.Button)Mode(0)).Activate();
         await WaitUntil(() => w.Selection().SequenceEqual([0]), "Toggle did not select just the light variant.");
         w.SelectTab(1);
@@ -367,7 +373,7 @@ internal static partial class Program
         Check(MainWindow.ImportPaths(files).Single() == input, "Wrong path from native multi-file selection.");
         using var chooser = MainWindow.FilePicker("Open test");
         Check(chooser.Filters?.GetNItems() == 1, "Missing native file filter.");
-        await TestLinks(w, captures);
+        await TestLinks(w, dir, captures);
         var empty = Path.Combine(dir, "Empty collection.json");
         new CollectionSession().Save(empty);
         w.Start(empty);

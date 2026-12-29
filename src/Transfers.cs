@@ -102,7 +102,7 @@ public partial class MainWindow
         if (count == 1) await ExportCopy(Index);
         else if (count > 1)
         {
-            var dialog = new OpenFolderDialog { Title = $"Export {count} themes as separate JSON files" };
+            var dialog = new OpenFolderDialog { Title = $"Export {count} themes as individual JSON files" };
             if (dialog.ShowDialog(this) == true) await ExportSelected(dialog.FolderName);
             else feedback.Cancelled();
         }
@@ -132,10 +132,20 @@ public partial class MainWindow
             token.ThrowIfCancellationRequested();
             if (existing != null && !ConfirmReplace(target)) return null;
             var publishing = Publishing(token);
-            await Task.Run(() => (copy ?? Session).Export(target, index, existing, token, publishing), token);
-            int count = index == null ? Session.Themes.Count : 1;
+            var source = copy ?? Session;
+            await Task.Run(() => source.Export(target, index, existing, token, publishing), token);
+            if (index is int i && source.CanExportPair(i)) return "Exported light and dark together";
+            int count = index == null ? source.Themes.Count : 1;
             return count == 1 ? "Exported 1 theme" : $"Exported {count} themes";
         }, allowDraft: copy != null);
+
+    private Task ExportSeparate(string folder, CollectionSession copy) =>
+        RunTransfer(StatusAction.Export, "Exporting light and dark separately…", async token =>
+        {
+            var publishing = Publishing(token);
+            await Task.Run(() => ThemeExports.ExportSeparate(copy, folder, token, publishing), token);
+            return "Exported light and dark separately";
+        }, allowDraft: true);
 
     internal Task ExportSelected(string folder)
     {

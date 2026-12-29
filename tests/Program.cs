@@ -360,8 +360,10 @@ internal static partial class Program
         try
         {
             RunOnDispatcher(() => w.ExportSelected(exports.FullName));
-            Check(exports.GetFiles().Select(f => f.Name).Order().SequenceEqual(["Apple Dark.json", "Sky Dark.json"]),
-                "Multi-export used the row numbers instead of the visible variants.");
+            var files = exports.GetFiles();
+            Check(files.Select(f => f.Name).Order().SequenceEqual(["Apple.json", "Sky.json"]) &&
+                files.All(file => ThemeFile.Read(file.FullName, out _)["themes"]!.AsArray().Count == 2),
+                "Multi-export did not write one complete pair per selected row.");
         }
         finally { exports.Delete(true); }
         Switch(0);
