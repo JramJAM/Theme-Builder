@@ -73,9 +73,10 @@ internal static partial class Program
         Dialog<PalettePicker>(w, w.PaletteButton, picker =>
         {
             var cards = picker.Cards.Select(c => c.Option).ToArray();
-            Check(cards.Length == 9 && cards[0].IsChecked == true && !picker.Cards[0].Toggle.IsVisible &&
+            Check(cards[0].IsChecked == true && !picker.Cards[0].Toggle.IsVisible &&
+                picker.Cards.Skip(1).Select(c => c.Preview!.Current.Name).SequenceEqual(PaletteLibraryTests.DefaultNames) &&
                 picker.Cards.Skip(1).All(c => c.Toggle.IsVisible && c.Toggle.Focusable),
-                "Expected System Default and eight paired theme cards");
+                "Expected System Default and all paired theme cards in order");
             Capture(picker, captures, "palette-defaults");
             var first = picker.Cards[1];
             ButtonBase? Hit(FrameworkElement element)

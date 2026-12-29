@@ -9,6 +9,12 @@ namespace JAMThemeBuilder;
 
 internal static class PaletteLibraryTests
 {
+    internal static readonly string[] DefaultNames =
+    [
+        "Strawberry", "Apple", "Orange", "Pineapple", "Chocolate", "Vanilla", "Grape",
+        "Blueberry", "Passion Fruit", "Kiwi", "Dragonfruit", "Banana", "Sky"
+    ];
+
     private static void Check(bool condition, string message)
     {
         if (!condition) throw new Exception(message);
@@ -165,12 +171,12 @@ internal static class PaletteLibraryTests
         var bytes = settings.SavePalettes(old, null);
         library = new PaletteLibrary(settings);
         var previews = library.CreatePreviews();
-        Check(previews.Count == 8 && previews[0].Alternate == null &&
+        Check(previews.Count == DefaultNames.Length && previews[0].Alternate == null &&
             previews[1].Current.Name == "Custom" && previews[1].Alternate?.Name == "Apple",
             "Missing, renamed or linked defaults were grouped incorrectly.");
         library.Select(library.Themes[2].Id);
         library.ToggleAppearance(true, false);
-        Check(library.Selected?.Name == "Custom" && library.Themes.Count == 15 &&
+        Check(library.Selected?.Name == "Custom" && library.Themes.Count == items.Count &&
             File.ReadAllBytes(settings.PalettePath).SequenceEqual(bytes), "Lost a saved customization or removal.");
         library.Select(library.Themes[0].Id);
         library.ToggleAppearance(false, false);
@@ -216,20 +222,19 @@ internal static class PaletteLibraryTests
     {
         var settings = new RecentCollection(Path.Combine(directory, "defaults"));
         var library = new PaletteLibrary(settings);
-        string[] names = ["Strawberry", "Apple", "Orange", "Pineapple", "Chocolate", "Vanilla", "Grape", "Sky"];
         Check(library.Warning == null && library.Selected == null && library.Mode == AppAppearance.System &&
-            library.Themes.Select(t => t.Name).SequenceEqual(names.SelectMany(n => new[] { n, n })),
+            library.Themes.Select(t => t.Name).SequenceEqual(DefaultNames.SelectMany(n => new[] { n, n })),
             "Missing or reordered default themes.");
         var editor = new CollectionSession(settings);
         Check(!File.Exists(settings.PalettePath) && editor.Themes.Count == 0 && settings.StartupPath(null) == null,
             "Showing defaults wrote a library or populated the working collection.");
         editor.Open(PaletteLibrary.DefaultPath);
         string folder = Directory.CreateDirectory(Path.Combine(directory, "variants")).FullName;
-        ThemeExports.ExportMany(editor, folder, Enumerable.Range(0, 16).ToArray());
-        Check(Directory.GetFiles(folder).Length == names.Length, "Linked defaults produced duplicate files.");
+        ThemeExports.ExportMany(editor, folder, Enumerable.Range(0, editor.Themes.Count).ToArray());
+        Check(Directory.GetFiles(folder).Length == DefaultNames.Length, "Linked defaults produced duplicate files.");
         for (int i = 0; i < editor.Themes.Count; i += 2)
         {
-            var file = names[i / 2] + ".json";
+            var file = DefaultNames[i / 2] + ".json";
             var expected = new JsonArray(editor.Themes[i]!.DeepClone(), editor.Themes[i + 1]!.DeepClone());
             Check(ThemeExports.DefaultFileName(editor, i + 1, editor.Themes) == file &&
                 JsonNode.DeepEquals(ThemeFile.Read(Path.Combine(folder, file), out _)["themes"], expected),
@@ -256,7 +261,7 @@ internal static class PaletteLibraryTests
         var export = Path.Combine(directory, "defaults-export.json");
         editor.Export(export, null, null);
         Check(JsonNode.DeepEquals(editor.Document, ThemeFile.Read(export, out _)) &&
-            library.Import(export).Contains("Skipped 16"), "Default themes did not round trip with stable IDs.");
+            library.Import(export).Contains($"Skipped {editor.Themes.Count}"), "Default themes did not round trip with stable IDs.");
         foreach (var theme in library.Themes)
         {
             Check(Guid.TryParse(theme.Id, out _) &&
@@ -269,6 +274,7 @@ internal static class PaletteLibraryTests
             Contrast("secondaryText", "surface");
             Contrast("secondaryText", "appBackground");
             Contrast("navigationText", "navigationBackground");
+            Contrast("secondaryText", "navigationBackground");
             Contrast("inputText", "inputBackground");
             Contrast("placeholder", "inputBackground");
             Contrast("onSecondaryAction", "secondaryAction");
@@ -293,7 +299,8 @@ internal static class PaletteLibraryTests
         var bytes = settings.SavePalettes(prior, null);
         settings.SavePalette(library.Themes[0].Id);
         library = new PaletteLibrary(settings);
-        Check(library.Selected?.Name == "Clear Sky" && library.Themes.Count == 21 &&
+        int mergedCount = editor.Themes.Count + prior["themes"]!.AsArray().Count - 1;
+        Check(library.Selected?.Name == "Clear Sky" && library.Themes.Count == mergedCount &&
             library.Themes[1].Name == "Midnight" && File.ReadAllBytes(settings.PalettePath).SequenceEqual(bytes),
             "Upgrade changed the user library or replaced a matching theme.");
         var sky = library.Themes.Last().Id;
@@ -302,7 +309,7 @@ internal static class PaletteLibraryTests
         Check(library.Selected is { Name: "Sky", Dark: true }, "Default selection did not survive restart.");
         library.Remove(sky);
         library = new PaletteLibrary(settings);
-        Check(library.Selected == null && library.Themes.Count == 20 && library.Themes.All(t => t.Id != sky) &&
+        Check(library.Selected == null && library.Themes.Count == mergedCount - 1 && library.Themes.All(t => t.Id != sky) &&
             library.Import(export).Contains("Added 1 theme") && library.Themes.Last().Id == sky,
             "Removed default reappeared or could not be restored.");
     }

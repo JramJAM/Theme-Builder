@@ -29,12 +29,15 @@ internal static partial class Program
         Check(w.PaletteButton.GrabFocus() && w.PaletteButton.Activate(), "Palette button inaccessible.");
         await WaitUntil(() => w.ColorThemes?.Window.GetMapped() == true, "Missing palette picker.");
         var picker = w.ColorThemes!;
-        Check(library.Themes.Count == 16 && library.Selected == null, "Missing default themes.");
+        var names = PaletteLibraryTests.DefaultNames;
+        Check(library.Themes.Count == 2 * names.Length && library.Selected == null, "Missing default themes.");
         await Inspect(picker.Window, captures, "palette-defaults");
         var defaults = VisibleChildren(picker.Window).OfType<Gtk.ToggleButton>().ToArray();
         var variants = VisibleChildren(picker.Window).OfType<Gtk.Button>()
             .Where(b => b.TooltipText?.StartsWith("Preview ") == true).ToArray();
-        Check(defaults.Length == 9 && defaults[0].Active && variants.Length == 8, "Expected eight paired cards and System Default.");
+        Check(defaults.Length == names.Length + 1 && defaults[0].Active && variants.Length == names.Length &&
+            names.Index().All(pair => defaults[pair.Index + 1].TooltipText?.StartsWith($"{pair.Item} (Light)") == true),
+            "Expected System Default and all paired theme cards in order.");
         // Keyboard activation alone would miss a toggle covering the preview.
         Gtk.Button? Hit(Gtk.Widget widget)
         {

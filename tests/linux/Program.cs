@@ -335,7 +335,7 @@ internal static partial class Program
         w.LinkField.Selected = 0;
         w.Apply();
         Check(w.Session.Dirty && w.Session.Themes.Take(2).All(t => !t!.AsObject().ContainsKey("pairedThemeId")) &&
-            w.Themes.GetRowAtIndex(8) != null && Mode(0) is Gtk.Image && Mode(1) is Gtk.Image,
+            w.Themes.GetRowAtIndex(PaletteLibraryTests.DefaultNames.Length) != null && Mode(0) is Gtk.Image && Mode(1) is Gtk.Image,
             "Apply did not remove both ends of the link.");
         w.Themes.UnselectAll();
         w.Themes.SelectRow(w.Themes.GetRowAtIndex(1)!);
@@ -349,7 +349,7 @@ internal static partial class Program
         w.Edit();
         w.LinkField.Selected = 1;
         w.Apply();
-        Check(JsonNode.DeepEquals(w.Session.Document, original) && w.Themes.GetRowAtIndex(8) == null &&
+        Check(JsonNode.DeepEquals(w.Session.Document, original) && w.Themes.GetRowAtIndex(PaletteLibraryTests.DefaultNames.Length) == null &&
             w.Selection().SequenceEqual([1]) && Mode(0) is Gtk.Button { IconName: "weather-clear-night-symbolic" },
             "Re-linking did not restore both partners and retain the dark selection.");
     }
@@ -361,8 +361,11 @@ internal static partial class Program
         w.Start(null);
         w.Window.Present();
         await Inspect(w.Window, captures, "defaults");
+        var names = PaletteLibraryTests.DefaultNames;
         Check(w.Session.Path == null && recent.StartupPath(null) == null && !w.Session.Dirty &&
-            w.Session.Themes.Count == 16 && w.Themes.GetRowAtIndex(7) != null && w.Themes.GetRowAtIndex(8) == null &&
+            w.Session.Themes.Count == 2 * names.Length && w.Themes.GetRowAtIndex(names.Length) == null &&
+            names.Index().All(pair => w.Themes.GetRowAtIndex(pair.Index)?.GetFirstChild()
+                ?.TooltipText?.StartsWith($"{pair.Item}, Light") == true) &&
             w.Selection().SequenceEqual([0]) && w.Preview.Widget.GetMapped(), "Missing default themes at startup.");
         await TestToolbar(w, captures, "wide");
         await TestShortcuts(w);
