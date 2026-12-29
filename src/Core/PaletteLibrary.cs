@@ -134,34 +134,9 @@ internal sealed class PaletteLibrary
         {
             unavailable = "Cannot read saved color themes. Check color-themes.json in the settings folder and restart.";
         }
-        if (unavailable == null && !document.ContainsKey("jamThemeNames"))
+        if (unavailable == null)
         {
-            try
-            {
-                var defaults = ThemeFile.Read(DefaultPath, out _);
-                if (!document.ContainsKey("jamDefaultThemes"))
-                {
-                    // Save this marker with the first library edit so removals persist.
-                    document = ThemeFile.Merge(document, defaults, replace: false);
-                    document["jamDefaultThemes"] = true;
-                }
-                // Migrate only recognized defaults. Keep custom names and
-                // explicit unlinks, and persist changes with the next library edit.
-                var bundled = defaults["themes"]!.AsArray().ToDictionary(t => t!["id"]!.ToString(),
-                    StringComparer.OrdinalIgnoreCase);
-                bool migrateLinks = !document.ContainsKey("jamThemeLinks");
-                foreach (var theme in document["themes"]!.AsArray())
-                {
-                    if (bundled.GetValueOrDefault(theme!["id"]!.ToString()) is not JsonNode original) continue;
-                    if (migrateLinks && theme["pairedThemeId"] == null && original["pairedThemeId"]?.ToString() is string partner)
-                        theme["pairedThemeId"] = partner;
-                    var name = original["name"]!.ToString();
-                    if (theme["name"]!.ToString() == $"{name} {ThemeFields.Mode(original)}")
-                        theme["name"] = name;
-                }
-                document["jamThemeLinks"] = true;
-                document["jamThemeNames"] = true;
-            }
+            try { LoadDefaults(); }
             catch (Exception ex) when (FileError(ex))
             {
                 defaultsWarning = $"Cannot load {DefaultName}.json. Check the app's assets folder.";
@@ -173,6 +148,66 @@ internal sealed class PaletteLibrary
             Selected = Find(id);
             if (Selected == null) preferenceWarning = "The selected color theme is unavailable. Using System Default.";
         }
+    }
+
+    // The original boolean marker covered these eight pairs. Match either
+    // variant by the light ID, even when names or library order have changed.
+    private static readonly HashSet<string> OriginalPairs = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "421d13b7-38d0-4e08-b97b-f294af775769", // Strawberry
+        "a7e0b427-a8d4-4789-b13d-6c8d03b95538", // Apple
+        "a78d259f-5bd6-4ca9-82b3-183eef0a9a59", // Orange
+        "50b3d83d-70a6-4294-8146-8dc857085077", // Pineapple
+        "1b20d85d-8dc3-43f0-b81d-f991de8fb5fa", // Chocolate
+        "cccd55e3-ff66-431a-b4fc-3b2db445fba2", // Vanilla
+        "7da8a904-a1a1-4498-a356-f21a5690cf60", // Grape
+        "1b429d03-6650-4ae0-bd10-5139b67e1ce8"  // Sky
+    };
+
+    private void LoadDefaults()
+    {
+        var bundled = ThemeFile.Read(DefaultPath, out _)["themes"]!.AsArray()
+            .ToDictionary(t => t!["id"]!.ToString(), StringComparer.OrdinalIgnoreCase);
+        var installed = document["themes"]!.AsArray();
+        var ids = installed.Select(t => t!["id"]!.ToString()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (document["jamDefaultThemes"] is JsonArray previous)
+        {
+            foreach (var id in previous.OfType<JsonValue>())
+                if (id.TryGetValue<string>(out var value)) seen.Add(value);
+        }
+        else if (document.ContainsKey("jamDefaultThemes"))
+        {
+            // Preserve a cleared library, removed originals and partial pairs.
+            bool cleared = !ids.Overlaps(bundled.Keys);
+            foreach (var (id, theme) in bundled)
+            {
+                string partner = theme!["pairedThemeId"]?.ToString() ?? "";
+                if (cleared || OriginalPairs.Contains(id) || OriginalPairs.Contains(partner) || ids.Contains(partner))
+                    seen.Add(id);
+            }
+        }
+
+        // Track every offered ID, even if removed later. As with other upgrades,
+        // persist this only on the next library edit, never just by opening it.
+        foreach (var (id, theme) in bundled)
+            if (seen.Add(id) && !ids.Contains(id)) installed.Add(theme!.DeepClone());
+        document["jamDefaultThemes"] = new JsonArray(seen.Order(StringComparer.OrdinalIgnoreCase)
+            .Select(id => JsonValue.Create(id)).ToArray());
+
+        if (document.ContainsKey("jamThemeNames")) return;
+        bool migrateLinks = !document.ContainsKey("jamThemeLinks");
+        foreach (var theme in installed)
+        {
+            if (bundled.GetValueOrDefault(theme!["id"]!.ToString()) is not JsonNode original) continue;
+            if (migrateLinks && theme["pairedThemeId"] == null && original["pairedThemeId"]?.ToString() is string partner)
+                theme["pairedThemeId"] = partner;
+            var name = original["name"]!.ToString();
+            if (theme["name"]!.ToString() == $"{name} {ThemeFields.Mode(original)}")
+                theme["name"] = name;
+        }
+        document["jamThemeLinks"] = true;
+        document["jamThemeNames"] = true;
     }
 
     private static bool FileError(Exception ex) => ex is IOException or InvalidDataException or

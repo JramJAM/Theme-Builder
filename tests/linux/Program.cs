@@ -686,6 +686,21 @@ internal static partial class Program
         Check(missing.Status.GetText().Contains("Could not open") && recent.StartupPath(null) == save,
             "Bad startup path replaced last valid choice.");
         missing.Window.Destroy();
+        var backup = save + ".offline";
+        File.Move(save, backup);
+        var fallback = new MainWindow(app, RecentCollection.ForCurrentUser());
+        fallback.Start(null);
+        Check(fallback.Session.ShowingDefaults && fallback.Session.Path == null && !fallback.Session.Dirty &&
+            fallback.Session.Themes.Count == 2 * names.Length && fallback.Fields["name"].GetText() == "Apple" &&
+            fallback.Feedback.Current.Kind == StatusKind.Idle && recent.StartupPath(null) == save && !File.Exists(save),
+            "Missing remembered collection should show JAM Themes quietly and keep the remembered path.");
+        fallback.Window.Destroy();
+        File.Move(backup, save);
+        var restored = new MainWindow(app, RecentCollection.ForCurrentUser());
+        restored.Start(null);
+        Check(restored.Session.Path == save && JsonNode.DeepEquals(restored.Session.Document, snapshot),
+            "Restored collection did not reopen automatically.");
+        restored.Window.Destroy();
         var preference = Path.Combine(dir, "config", "jam-theme-builder", "last-collection.txt");
         File.WriteAllText(preference, "relative.json");
         var damaged = new MainWindow(app, RecentCollection.ForCurrentUser());

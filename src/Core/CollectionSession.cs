@@ -21,6 +21,20 @@ internal sealed partial class CollectionSession(RecentCollection? recent = null)
     public bool Dirty { get; private set; }
     private byte[]? original;
 
+    internal void OpenStartup(string? argument, out string? path)
+    {
+        path = argument ?? recent?.StartupPath(null) ?? PaletteLibrary.DefaultPath;
+        try { Open(path); }
+        catch (IOException ex) when (argument == null && path != PaletteLibrary.DefaultPath &&
+            ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            // A moved file or disconnected drive may come back. Opening the
+            // bundled copy leaves the remembered path and the missing file alone.
+            path = PaletteLibrary.DefaultPath;
+            Open(path);
+        }
+    }
+
     public void Open(string path)
     {
         path = System.IO.Path.GetFullPath(path);

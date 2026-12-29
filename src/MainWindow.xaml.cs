@@ -52,8 +52,7 @@ public partial class MainWindow : Window
         string? path = null;
         try
         {
-            path = recent.StartupPath(argument) ?? PaletteLibrary.DefaultPath;
-            Session.Open(path);
+            Session.OpenStartup(argument, out path);
         }
         catch (Exception ex) when (IsFileError(ex))
         {

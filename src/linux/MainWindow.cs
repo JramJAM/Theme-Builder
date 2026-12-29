@@ -174,7 +174,7 @@ internal sealed partial class MainWindow
     {
         try
         {
-            Session.Open(recent.StartupPath(argument) ?? PaletteLibrary.DefaultPath);
+            Session.OpenStartup(argument, out _);
             Feedback.Reset();
             Refresh();
         }

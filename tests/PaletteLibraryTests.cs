@@ -26,6 +26,7 @@ internal static class PaletteLibraryTests
         try
         {
             ExerciseDefaults(dir.FullName);
+            ExerciseLibraryUpgrade(dir.FullName);
             ExercisePairs(dir.FullName);
             ExerciseSidebar();
             ExerciseEditorLinks(dir.FullName);
@@ -355,6 +356,59 @@ internal static class PaletteLibraryTests
             "Removed default reappeared or could not be restored.");
     }
 
+    private static JsonArray DefaultIds() => new(ThemeFile.Read(PaletteLibrary.DefaultPath, out _)["themes"]!
+        .AsArray().Select(t => t!["id"]!.ToString()).Order(StringComparer.OrdinalIgnoreCase)
+        .Select(id => JsonValue.Create(id)).ToArray());
+
+    private static void ExerciseLibraryUpgrade(string directory)
+    {
+        var settings = new RecentCollection(Path.Combine(directory, "eight-pairs"));
+        var previous = ThemeFile.Read(PaletteLibrary.DefaultPath, out _);
+        var themes = previous["themes"]!.AsArray();
+        string[] additions = ["Blueberry", "Passion Fruit", "Kiwi", "Dragonfruit", "Banana"];
+        foreach (var item in themes.Where(t => additions.Contains(t!["name"]!.ToString())).ToArray())
+            themes.Remove(item);
+        previous["jamDefaultThemes"] = true;
+        previous["jamThemeNames"] = true;
+        previous["jamThemeLinks"] = true;
+        var bytes = settings.SavePalettes(previous, null);
+        var library = new PaletteLibrary(settings);
+        Check(library.Warning == null && library.Themes.Count == 26 &&
+            library.CreatePreviews(false).Select(p => p.Current.Name).SequenceEqual(DefaultNames.Order()) &&
+            library.CreatePreviews(true).All(p => p.Current.Dark && p.Alternate?.Dark == false) &&
+            File.ReadAllBytes(settings.PalettePath).SequenceEqual(bytes),
+            "The previous eight-pair picker did not upgrade to all thirteen pairs in memory.");
+
+        themes[0]!["name"] = "Personal Strawberry";
+        themes[0]!.AsObject().Remove("pairedThemeId");
+        themes.RemoveAt(1);
+        themes.Add(PaletteSamples.Create()["themes"]![0]!.DeepClone());
+        settings.SavePalettes(previous, bytes);
+        settings.SavePalette(themes[0]!["id"]!.ToString());
+        library = new PaletteLibrary(settings);
+        Check(library.Selected is { Name: "Personal Strawberry", PairedThemeId: null } &&
+            library.Themes.Count == 26 && library.Themes[15].Name == "Clear Sky",
+            "Upgrading reset an edited palette, selection, removal or custom theme.");
+        foreach (var item in library.Themes.Where(t => t.Name == "Kiwi").ToArray()) library.Remove(item.Id);
+        library = new PaletteLibrary(settings);
+        Check(library.Themes.Count == 24 && library.Themes.All(t => t.Name != "Kiwi"),
+            "A removed new default returned on restart.");
+
+        // Model a later release offering one previously unseen pair.
+        var saved = ThemeFile.Read(settings.PalettePath, out var original);
+        var installed = saved["themes"]!.AsArray();
+        var seen = saved["jamDefaultThemes"]!.AsArray();
+        foreach (var item in installed.Where(t => t!["name"]!.ToString() == "Banana").ToArray())
+        {
+            seen.Remove(seen.Single(id => id!.ToString() == item!["id"]!.ToString()));
+            installed.Remove(item);
+        }
+        settings.SavePalettes(saved, original);
+        library = new PaletteLibrary(settings);
+        Check(library.Themes.Count == 24 && library.Themes.Count(t => t.Name == "Banana") == 2 &&
+            library.Themes.All(t => t.Name != "Kiwi"), "An upgrade confused new defaults with previous removals.");
+    }
+
     // Exercise the empty library after the user has removed every default.
     private static void StartEmpty(RecentCollection settings) =>
         settings.SavePalettes(new JsonObject { ["themes"] = new JsonArray(), ["jamDefaultThemes"] = true,
@@ -385,7 +439,7 @@ internal static class PaletteLibraryTests
             ["author"] = "Collection only", ["themes"] = new JsonArray(expected.DeepClone())
         });
         StorageTests.CheckCurrentFile(settings.PalettePath, new JsonObject
-            { ["themes"] = new JsonArray(expected.DeepClone()), ["jamDefaultThemes"] = true, ["jamThemeLinks"] = true, ["jamThemeNames"] = true });
+            { ["themes"] = new JsonArray(expected.DeepClone()), ["jamDefaultThemes"] = DefaultIds(), ["jamThemeLinks"] = true, ["jamThemeNames"] = true });
         Check(JsonNode.DeepEquals(edited, expected) && draft.HasChanges(session, 1), "Copy changed or committed the draft.");
         try { copy.Export(source, 0, bytes); throw new Exception("Copy overwrote the working file."); }
         catch (IOException) { }
@@ -466,7 +520,7 @@ internal static class PaletteLibraryTests
             library.Themes[1].ScrimOpacity == .48, "Mixed import lost selection or replaced an existing ID.");
         Check(library.Import(all).Contains("Skipped 22"), "Repeat import added duplicates.");
         fixture.Remove("author");
-        fixture["jamDefaultThemes"] = true;
+        fixture["jamDefaultThemes"] = DefaultIds();
         fixture["jamThemeLinks"] = true;
         fixture["jamThemeNames"] = true;
         StorageTests.CheckCurrentFile(settings.PalettePath, fixture);
