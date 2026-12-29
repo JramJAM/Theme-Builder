@@ -9,6 +9,14 @@ internal static partial class Program
     {
         var library = w.Appearance.Library;
         var original = w.Session.Document.DeepClone();
+        // A headless Wayland compositor has no input seat for GTK's popup
+        // grab. Exercise the same menus and actions with explicit dismissal.
+        var seat = w.Window.GetDisplay().GetDefaultSeat();
+        if (seat?.GetKeyboard() == null && seat?.GetPointer() == null)
+        {
+            w.ThemeMenu.Autohide = false;
+            w.DraftOptions.GetPopover()!.Autohide = false;
+        }
         var bytes = File.ReadAllBytes(w.Session.Path!);
         async Task Apply(Gtk.Popover menu)
         {
