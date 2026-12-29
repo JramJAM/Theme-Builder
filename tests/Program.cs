@@ -244,8 +244,11 @@ internal static partial class Program
         Check(w.Status.Text.Contains("Added 2"), "Import summary missing");
         await Task.Delay(3300);
         Check(w.Status.Text.Contains("Added 2"), "A stale cancellation timer cleared the import result");
-        await Task.Delay(2000);
-        Check(w.Status.Text == "Unsaved changes", "Import summary did not restore unsaved state");
+        // The five-second expiry and the test both resume on the UI dispatcher.
+        // Wait for the actual transition even if a busy runner queues both together.
+        for (int i = 0; i < 80 && w.Status.Text.Contains("Added 2"); i++) await Task.Delay(50);
+        Check(w.Status.Text == "Unsaved changes" && w.UnsavedDot.IsVisible && w.Session.Dirty,
+            $"Import summary did not restore unsaved state. Status was '{w.Status.Text}'.");
         w.Start(input);
         Check(JsonNode.DeepEquals(w.Session.Document, original), "Transfers wrote the working file");
     }
