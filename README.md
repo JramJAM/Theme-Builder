@@ -2,105 +2,65 @@
 
 ## Overview
 
-JAM Theme Builder lets you design a color theme for a compatible app. Pick five colors and try them on the text, buttons and backgrounds of a sample photo gallery. Press the sample Save button to check that its label stays easy to read.
-
-A **collection** is one JSON file that holds your themes. You can work offline, open the same file on Windows and Linux, or export just the themes you want to share.
-
-New here? [Check the requirements](#system-requirements) and [install Theme Builder](#installation) first. The screenshots use sample themes. A new collection starts empty.
+Design five-color themes for compatible apps on Windows and Linux. Try them in a sample photo gallery, check readability and share JSON collections. You can work offline.
 
 ## Getting Started
 
-The editor reopens your last collection. To work with a different file, choose **Open**. To make your first theme, follow these steps.
+1. [Install Theme Builder](#installation) and open the launcher. The editor reopens your last collection, even an empty one. On first use it shows an editable copy of **JAM Themes**.
+2. Select **Apple** and choose **Create** to make a variation. Give it a new name on **Details**.
+3. On **Colors**, select the third swatch and adjust the accent. Watch the gallery’s Save button change.
+4. Choose **Apply** to keep the variation in memory. Choose **Save as** to save the entire collection in a personal folder.
 
-1. Open **JAM Theme Builder.exe** on Windows or run `./"JAM Theme Builder"` in the extracted folder on Linux.
-2. Choose **Create**. In an empty collection, your first theme starts with desktop colors.
-3. On **Details**, give your theme a name such as `Glacier`. You can keep the **Unique ID** the editor suggests.
-4. Open **Colors** and select the third rectangle, **s3**. Pick a new accent color, choose **Use color** and check the **Save** button in the gallery preview.
-5. Choose **Apply** to add the theme to your collection. Then choose **Save as** at the top of the window and save the file as `Seasons.json` in Documents or another folder you’ll keep.
-
-![Glacier selected in Seasons.json on Windows with the gallery preview above the five colors](docs/screenshots/collection.png)
-
-**Apply** lets you switch themes while you work. **Save** in the top toolbar writes the entire collection to disk, including the current edit. The **Save** button inside the gallery is only a preview.
+![Windows editor showing Apple in dark mode above five color swatches](docs/screenshots/collection.png)
 
 ## How to Use
 
-### Make a variation or edit the original
+### Edit a collection
 
-Select one theme in the list. Choose **Create** to start a new theme with the same colors and settings, or **Edit** to change the selected theme. Give each variation a distinct name so you can tell them apart when you export them.
+**Open** switches files. **Import** adds themes from one or more files. Save first. If IDs match, you can keep the first copies, replace them with the last imported copies or cancel. Replacement can discard unsaved changes.
 
-![The Linux Details tab shows the name Fjord, its unique ID and the light appearance setting](docs/screenshots/details.png)
+Use **Find a theme** to search both versions of a linked theme. Choose **Edit** to make changes, **Apply** to keep them or **Cancel** to discard them. **Remove** takes a theme out of the working collection after confirmation. **Save collection** writes the entire file, including the current edit. An asterisk marks unsaved work.
 
-- **Unique ID** tells Theme Builder which themes match during import. Renaming a theme leaves its ID unchanged.
-- **Appearance** marks the theme as light or dark. Use **Colors** to change the actual shades.
-- **Source order** is a positive whole number saved with the theme. The list follows the order in the file. **Collection version** applies to the entire file. You can leave both as they are.
+On **Details**, set the name, description and light or dark appearance. The appearance label leaves the colors unchanged. Keep the unique ID so updates still match. Choose an available opposite version to link two themes, or **Unlinked** to separate them. Apply and save. Linked versions share one alphabetical row. Its sun or moon switches versions without changing the editor’s appearance.
 
-Choose **Apply** to keep the edit or **Cancel** to discard it. To delete a theme, select it, choose **Remove** and confirm. Save the collection to make the removal permanent.
+### Pick colors and test the gallery
 
-To change the editor itself, select the **sun or moon** beside the app name. The change lasts for this session and leaves your desktop and theme colors alone. A desktop contrast theme can disable this control.
+Select a swatch. Drag in the inline color field, adjust hue, saturation and brightness or enter a code such as `#3366CC`. Compare Original and New color. The preview keeps the last complete color while you type. **Hide picker** frees up space.
 
-### Pick a color
+![Linux editor with Apple selected, the inline color field and original and new colors](docs/screenshots/details.png)
 
-On **Colors**, type a six-digit color code such as `#3366CC` below a rectangle, or select the rectangle to open the picker.
+The mountain album preview shows navigation, an album name field and sample buttons. The gallery’s Save button only previews your design. Compare **Normal**, **Hover**, **Pressed**, **Focus** and **Disabled**. Check the contrast readings for body text, the Save label and selections. Choose **Pop out** to move the preview to another window and dock it again when convenient.
 
-While you type, the preview keeps the last complete color for that rectangle. For example, if you’re changing **s3** and have only typed `#33`, a button assigned to **s3** still shows its previous shade. Finish all six digits to see the new color.
+### Assign colors to controls
 
-![The Linux color picker compares the original orange with the new blue, #3366CC](docs/screenshots/picker.png)
+Open **Color roles**. Search for a role or filter by color. Select a column from 1 to 5 to assign a swatch. Changing a swatch affects every role that uses it. The gallery previews some of the 40 roles. **Dialog background dimming** ranges from 0 for transparent to 1 for opaque.
 
-1. Move **Hue** to pick a color family. Drag in the large color field or adjust **Saturation** and **Brightness** to refine it.
-2. Compare **Original** with **New color**. For the exact blue shown above, enter `3366CC` in **Hex**.
-3. Choose **Use color** to keep the new shade. **Cancel** restores the previous preview and leaves whatever you typed in **Colors** intact.
+![Windows Color roles grid showing Apple’s surfaces, text and focus colors](docs/screenshots/roles.png)
 
-### Decide where each color appears
+### Change Theme Builder’s appearance
 
-The five colors are labeled **s1** through **s5**. Each of the 40 **Color roles** assigns one of those colors to part of the interface. Changing a color affects every role that uses it.
+Open **Color themes** with the palette button. **System Default** follows the desktop. Use a card’s sun or moon to preview its other version, then select the card to apply it. The toolbar sun or moon switches the active pair or changes light and dark mode. Right-click or Shift-click it to restore System Default. High contrast takes priority.
 
-![Windows Color roles for Night harbor with App background set to s5 and Primary text set to s1](docs/screenshots/roles.png)
+![Dark Color themes picker with System Default and miniature gallery previews](docs/screenshots/picker.png)
 
-In the **Night harbor** example, **App background** and **Alternate surface** both use **s5**. To change just the background, open **Color roles** and pick a different label beside **App background**. Check that the text is still easy to read.
+The picker reads two independent files at startup and every time it opens.
 
-The gallery previews some of the roles. Hover over the sample **Save** button, then press and hold it to check the hover and pressed colors.
+- **JAM Themes.json** in `app/assets/` supplies installed defaults. Replacing it replaces all defaults, including names and colors, and can restore removed defaults.
+- **User Themes.json** in your personal settings folder is created on the first successful personal addition. Choose **Add/remove themes → Add themes** to import. Existing personal IDs and unchanged defaults are skipped. A different personal version with the same ID takes priority. Names can repeat. The old combined `color-themes.json` stays untouched and is ignored.
 
-**Treatments** holds the names of effects for hover, press, selection, keyboard focus and disabled controls. Keep the existing names unless your app supports others. **Scrim opacity** sets how much a dialog overlay dims the background. Enter a number from 0 to 1, such as `0.48`.
+**Remove** in this manager immediately changes the file named in the confirmation, including the installed file. Removing a personal override reveals the underlying default. Removing the active theme restores System Default. Clearing a file leaves a valid empty collection.
 
-### Add themes from other files
+Choose **Apply to Theme Builder** from a row’s context menu or the editor’s **…** menu to try a design. This selects an unchanged default directly or saves a personal copy of a new or edited theme. Reapply after further edits. Save your working collection separately.
 
-**Open** switches to another collection. **Import** adds themes to the collection you’re working on.
+### Share themes
 
-1. Save any changes you want to keep. Select **Import** and choose one or more JSON files. Each file can hold a single theme or a collection.
-2. If any IDs match, choose how to handle all matches. For example, `harbor` and `Harbor` count as the same ID.
+In the editor, **Export → Selected theme** keeps linked versions together. The row menu also offers separate files. **Whole collection** keeps the original file order. Hold Ctrl to select individual rows or Shift for a range, then choose **Export selected themes** and pick an empty folder.
 
-| What you want to do | Windows | Linux |
-| --- | --- | --- |
-| Keep the existing or first copy and add new themes | **No** | **Keep** |
-| Use the last imported copy, replacing even unsaved edits to matching themes | **Yes** | **Replace** |
-| Stop the entire import | **Cancel** | **Cancel** |
+![Apple and Banana selected for export as two files on Windows](docs/screenshots/multiple.png)
 
-After importing, review the list and choose **Save**. The collection keeps its current version.
+In **Add/remove themes**, use **Export** beside a variant for one theme, a linked pair together or two separate files. **Export collection** saves the combined list. Choose new filenames. Check extra information in exported files before sharing.
 
-### Share themes or move a collection
-
-- **One theme** — Select it and choose **Export → Selected theme**. You’ll get a collection file containing just that theme.
-- **Several themes** — Hold **Ctrl** while selecting individual themes or use **Shift** to select a range. Choose **Export selected themes** and pick an empty folder.
-- **All themes in one file** — Choose **Export → Whole collection**.
-
-![Glacier and Orchard selected on Windows with the Export selected themes button](docs/screenshots/multiple.png)
-
-The selection above creates two files, `Glacier.json` and `Orchard.json`. Exports include extra information stored in the collection, so check the files before sharing.
-
-**Export** leaves your working file and any unsaved changes alone. **Save as** switches to the new file. Hover over the filename at the top to check where it’s stored.
-
-To move your work to another computer, save the collection, copy the JSON file and choose **Open** there. Each computer remembers the last collection you opened or saved.
-
-### Keyboard shortcuts
-
-| Action | Shortcut |
-| --- | --- |
-| Create a theme | Ctrl+N |
-| Open a collection | Ctrl+O |
-| Apply an edit | Ctrl+Enter |
-| Save the collection | Ctrl+S |
-| Save as a new working file | Ctrl+Shift+S |
-| Cancel a transfer while cancellation is available | Esc |
+Open **Shortcuts** for keyboard help. Use Ctrl+N to create, Ctrl+F to search, Ctrl+O to open, Ctrl+Enter to apply, Ctrl+S to save and Ctrl+Shift+S to save a copy and switch to it.
 
 ## System Requirements
 
@@ -141,7 +101,7 @@ On either system, keep the **app** folder beside the launcher. You can read the 
 
 ### Upgrade safely
 
-1. In the old editor, use **Save as** to put a copy of your collection outside the application folder. On older Windows copies, check `app/modern-color-schemes.json` for your work.
+1. Back up changes to `app/assets/JAM Themes.json` before upgrading. Personal themes stay in your settings folder. In the old editor, use **Save as** to put a copy of your collection outside the application folder. On older Windows copies, check `app/modern-color-schemes.json` for your work.
 2. Close the old editor and extract the new download into a fresh folder.
 3. Launch the new copy. Check the filename and your themes. If needed, choose **Open** and select the copy you saved. Keep the old folder until you’ve verified your work.
 
@@ -153,9 +113,13 @@ Check the [requirements](#system-requirements) and extract the whole archive aga
 
 ### My themes are missing or a file won’t open
 
-A fresh installation has no starter themes. Use **Open** to locate a saved collection or backup. For a standalone theme, use **Import**. On Linux, select the actual file if you’ve chosen a symbolic link.
+If your last file is missing, the editor shows JAM Themes and remembers the old location. Use **Open** to locate a saved collection or backup. For a standalone theme, use **Import**. On Linux, select the actual file if you’ve chosen a symbolic link.
 
-If the file still won’t open, keep the original. Check that it’s a UTF-8 JSON file in Theme Builder’s schema version 2 format, with no duplicate keys and a size of at most 16 MiB. If two collections have conflicting extra details, open each separately.
+If the file still won’t open, keep the original. Check that it’s a UTF-8 JSON file with a themes array, with no duplicate keys and a size of at most 16 MiB. If two collections have conflicting extra details, open each separately.
+
+### My appearance themes are missing
+
+Reopen Color themes after replacing or repairing a file. Missing defaults are never recreated automatically. Personal themes and imports still work if the installed file is missing or damaged. With neither file available, use System Default or the light and dark controls. Check write permissions and reopen the picker if another window changed the file.
 
 ### I can’t switch themes or apply an edit
 
