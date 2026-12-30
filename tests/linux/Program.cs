@@ -409,7 +409,9 @@ internal static partial class Program
 
     private static async Task TestWindow(Gtk.Application app, string dir, string input, string? captures)
     {
-        var recent = RecentCollection.ForCurrentUser();
+        var defaults = Path.Combine(dir, "JAM Themes.json");
+        File.Copy(PaletteLibrary.DefaultPath, defaults);
+        var recent = new RecentCollection(Path.Combine(dir, "config", "jam-theme-builder")) { SelectorDefaults = defaults };
         Check(recent.SaveAppearance(AppAppearance.Dark), "Could not set up dark startup.");
         var w = new MainWindow(app, recent);
         w.Start(null);

@@ -68,6 +68,7 @@ public partial class PalettePicker : Window
     internal PalettePicker(MainWindow editor)
     {
         this.editor = editor;
+        Library.Reload();
         InitializeComponent();
         MaxHeight = SystemParameters.WorkArea.Height;
         MaxWidth = SystemParameters.WorkArea.Width;

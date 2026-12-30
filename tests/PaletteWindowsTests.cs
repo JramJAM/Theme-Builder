@@ -19,7 +19,9 @@ internal static partial class Program
     private static void TestPalettes(string input, string? captures)
     {
         var dir = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(input)!, "palettes")).FullName;
-        var profile = new RecentCollection(Path.Combine(dir, "profile"));
+        var defaults = Path.Combine(dir, "JAM Themes.json");
+        File.Copy(PaletteLibrary.DefaultPath, defaults);
+        var profile = new RecentCollection(Path.Combine(dir, "profile")) { SelectorDefaults = defaults };
         string source = Path.Combine(dir, "demo.json"), export = Path.Combine(dir, "copy.json");
         ThemeFile.Save(source, PaletteSamples.Create(), null);
         var author = new CollectionSession();
@@ -157,7 +159,8 @@ internal static partial class Program
         Check(reset.Handled && w.Palettes.Selected == null && w.Palettes.Mode == AppAppearance.System &&
             profile.PaletteId == null && profile.LoadAppearance() == AppAppearance.System, "Right-click did not reset");
         CheckDraft();
-        foreach (var theme in w.Palettes.Themes) w.Palettes.Remove(theme.Id);
+        // Change the installed file outside the app. Reopening must reread it.
+        File.WriteAllText(defaults, """{"themes":[]}""");
         Dialog<PalettePicker>(w, w.PaletteButton, picker =>
         {
             Capture(picker, captures, "palette-empty");
@@ -233,7 +236,7 @@ internal static partial class Program
                 "Reopening checked the wrong card after sorting");
             Dialog<PaletteManager>(picker, picker.Manage, manager =>
             {
-                var remove = (Button)((FrameworkElement)manager.Rows.Children[1]).FindName("Request");
+                var remove = (Button)((FrameworkElement)manager.Rows.Children[2]).FindName("Request");
                 PressSpace(manager, remove);
                 Capture(manager, captures, "palette-confirm");
                 Check(manager.Confirm.IsVisible && !manager.Rows.IsEnabled, "Removal needs confirmation");

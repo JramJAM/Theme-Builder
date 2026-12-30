@@ -9,10 +9,14 @@
  <DockPanel Margin="20">
   <StackPanel DockPanel.Dock="Top">
    <TextBlock Text="Your themes" FontSize="22" FontWeight="SemiBold"/>
-   <TextBlock Text="Add a JSON theme or collection. Theme Builder skips existing IDs and leaves the original file unchanged."
+   <TextBlock Text="Add a JSON theme or collection to User Themes.json. IDs already in that file are skipped. A personal theme with the same ID takes priority over a JAM theme."
               TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,12"/>
+   <WrapPanel>
    <Button x:Name="Add" HorizontalAlignment="Left" Style="{DynamicResource AccentButtonStyle}" Content="Add themes…"
-           Click="Choose" TabIndex="0" Margin="0,0,0,12" Padding="12,7"/>
+           Click="Choose" TabIndex="0" Margin="0,0,8,12" Padding="12,7"/>
+   <Button x:Name="ExportAll" Content="Export collection…" Click="ExportCollection" TabIndex="0"
+           ToolTip="Export all listed themes to one new JSON file" Margin="0,0,0,12" Padding="12,7"/>
+   </WrapPanel>
   </StackPanel>
   <Button DockPanel.Dock="Bottom" Content="_Close" x:Name="Dismiss" Click="DismissManager"
           MinWidth="88" Padding="12,6" Margin="0,12,0,0" HorizontalAlignment="Right" TabIndex="3"/>
@@ -35,11 +39,14 @@
               CornerRadius="10" Padding="11" Margin="0,3">
        <DockPanel>
         <Button x:Name="Request" DockPanel.Dock="Right" Content="Remove…" AutomationProperties.Name="{Binding Action}"
-                Margin="8,0,0,0" Padding="12,6" TabIndex="1" VerticalAlignment="Center"/>
+                Margin="8,0,0,0" Padding="8,6" TabIndex="1" VerticalAlignment="Center"/>
+        <Button x:Name="ExportMenu" DockPanel.Dock="Right" Content="Export ▾" AutomationProperties.Name="{Binding ExportAction}"
+                Margin="6,0,0,0" Padding="8,6" TabIndex="1" VerticalAlignment="Center"/>
         <StackPanel VerticalAlignment="Center">
          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" ToolTip="{Binding Name}" TextTrimming="CharacterEllipsis"/>
          <TextBlock Text="{Binding Id}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"
                     ToolTip="{Binding Id}" TextTrimming="CharacterEllipsis"/>
+         <TextBlock Text="{Binding Owner}" FontSize="12" ToolTip="{Binding Owner}" TextTrimming="CharacterEllipsis"/>
         </StackPanel>
        </DockPanel>
       </Border>

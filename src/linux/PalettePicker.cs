@@ -27,6 +27,7 @@ internal sealed class PalettePicker
     internal PalettePicker(Window owner, Appearance appearance)
     {
         this.appearance = appearance;
+        Library.Reload();
         Window = Dialog(owner, "Color themes");
         compact = Library.Themes.Count == 0;
         Size();

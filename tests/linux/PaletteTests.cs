@@ -110,7 +110,8 @@ internal static partial class Program
         w.Appearance.Switch(system: true);
         Check(library.Selected == null && recent.PaletteId == null && recent.LoadAppearance() == AppAppearance.System,
             "System reset did not clear the saved pair.");
-        foreach (var theme in library.Themes) library.Remove(theme.Id);
+        // Change the installed file outside the app. Reopening must reread it.
+        File.WriteAllText(recent.SelectorDefaults, """{"themes":[]}""");
         w.PaletteButton.Activate();
         await WaitUntil(() => w.ColorThemes?.Window.GetMapped() == true, "Empty picker did not reopen.");
         picker = w.ColorThemes!;
@@ -248,7 +249,7 @@ internal static partial class Program
                     dialog.GetMapped()) return dialog;
             return null;
         }
-        var remove = VisibleChildren(manager).OfType<Gtk.Button>().Where(b => b.Label == "Remove…").ElementAt(1);
+        var remove = VisibleChildren(manager).OfType<Gtk.Button>().Where(b => b.Label == "Remove…").ElementAt(2);
         remove.Activate();
         await WaitUntil(() => Prompt() != null, "Removal skipped confirmation.");
         Prompt()!.Close();
