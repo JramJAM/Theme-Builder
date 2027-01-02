@@ -417,12 +417,18 @@ internal static partial class Program
         if (!SystemParameters.HighContrast)
         {
             w.Palettes.Switch(AppAppearance.Dark);
+            WaitForFade(w);
             Capture(w, folder, "sky-dark-compare");
             w.Palettes.Switch(AppAppearance.Light);
             WaitForFade(w);
         }
+        // Fluent replaces the scroll viewer template on a mode change. Even
+        // when animations are disabled, let WPF reattach both panes first.
+        Capture(w, null, "");
         Check(w.Comparing && w.ReferencePreview.IsVisible && !w.ReferencePreview.IsHitTestVisible &&
-            w.Preview.ActualWidth > 230 && w.ReferencePreview.ActualWidth > 230, "Missing protected reference");
+            w.Preview.ActualWidth > 230 && w.ReferencePreview.ActualWidth > 230,
+            $"Protected pair: comparing={w.Comparing}, visible={w.ReferencePreview.IsVisible}, " +
+            $"interactive={w.ReferencePreview.IsHitTestVisible}, widths={w.Preview.ActualWidth}/{w.ReferencePreview.ActualWidth}");
         PressSpace(w, w.EditReference);
         Check(Row(sky).Row.Index != darkSky && w.Inputs["s3"].Text != "#6ED9C2" && !w.LinkField.IsEnabled,
             "Wrong draft loaded or link unlocked");
