@@ -2,16 +2,15 @@
 <!-- SPDX-License-Identifier: LicenseRef-MIT-Plus-Commons-Clause-1.0 -->
 <Window x:Class="JAMThemeBuilder.PreviewWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- xmlns:local="clr-namespace:JAMThemeBuilder"
  Title="Live preview — JAM Theme Builder" Width="896" Height="560" MinWidth="480" MinHeight="360"
  Background="{DynamicResource ApplicationBackgroundBrush}" FontSize="13" UseLayoutRounding="True" WindowStartupLocation="CenterScreen">
  <Grid Margin="12,0,12,10">
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
-  <local:PreviewHeader x:Name="Header" Margin="0,8">
-   <Border x:Name="Readout"/>
-   <Border x:Name="States"/>
-   <Button x:Name="Dock" Content="Dock preview" Click="ReturnToEditor" VerticalAlignment="Center" MinHeight="28" Padding="9,2"/>
-  </local:PreviewHeader>
+  <DockPanel Margin="0,8">
+   <Button x:Name="Dock" DockPanel.Dock="Right" Margin="10,0,0,0" Content="Dock preview" Click="ReturnToEditor"
+           VerticalAlignment="Center" MinHeight="28" Padding="9,2"/>
+   <Border x:Name="Header"/>
+  </DockPanel>
   <Border Grid.Row="1" x:Name="Gallery"/>
   <TextBlock Grid.Row="1" x:Name="Empty" HorizontalAlignment="Center" VerticalAlignment="Center" Text="Select one theme to preview it"/>
  </Grid>

@@ -36,7 +36,7 @@
    <Setter Property="Template">
     <Setter.Value>
      <ControlTemplate TargetType="RadioButton">
-      <Border x:Name="TabFrame" Margin="0,0,10,0" Background="Transparent" Padding="8,0" BorderThickness="0,0,0,2">
+      <Border x:Name="TabFrame" Margin="0,0,4,0" Background="Transparent" Padding="6,0" BorderThickness="0,0,0,2">
       <ContentPresenter VerticalAlignment="Center" ContentTemplate="{StaticResource IconLabel}"/>
       </Border>
       <ControlTemplate.Triggers>
@@ -170,21 +170,16 @@
       <Button Content="Export selected themes…" Click="ExportTheme" HorizontalAlignment="Center" Style="{DynamicResource AccentButtonStyle}" Padding="16,7"/>
      </StackPanel>
      <Grid x:Name="Workspace">
+      <Grid.ColumnDefinitions><ColumnDefinition x:Name="GalleryWidth"/><ColumnDefinition x:Name="InspectorWidth" Width="350"/></Grid.ColumnDefinitions>
       <Grid.RowDefinitions>
-       <RowDefinition Height="43"/><RowDefinition Height="Auto"/>
-       <RowDefinition Height="*" x:Name="GalleryRow"/><RowDefinition Height="*" x:Name="EditorRow"/>
+       <RowDefinition Height="45"/><RowDefinition Height="Auto"/><RowDefinition/>
       </Grid.RowDefinitions>
-      <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+      <Border x:Name="ThemeHeader" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
        <DockPanel>
+        <Button x:Name="PopButton" DockPanel.Dock="Right" Content="↗  Pop out" Click="PopOut" Margin="3,0,0,0" Padding="7,2" ToolTip="Open a separate live preview and show all editing tools"/>
         <StackPanel x:Name="Actions" DockPanel.Dock="Right" Orientation="Horizontal">
-         <Button Content="Edit" Click="Edit" Tag="&#xE70F;" ContentTemplate="{StaticResource IconLabel}"/>
-         <Button Content="Remove" Click="Remove" Tag="&#xE74D;" ContentTemplate="{StaticResource IconLabel}"/>
-        </StackPanel>
-        <StackPanel x:Name="DraftActions" DockPanel.Dock="Right" Orientation="Horizontal">
-         <Button x:Name="DraftMenu" Content="&#xE712;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                 Width="32" Padding="0" Click="OpenButtonMenu" AutomationProperties.Name="Theme options"
-                 ToolTip="Apply the draft to Theme Builder or export it without saving"/>
-         <Button Content="Cancel" Click="CancelEdit"/><Button Content="Apply" Click="ApplyEdit" ToolTip="Apply to collection (Ctrl+Enter)"/>
+         <Button Content="Edit" AutomationProperties.Name="Edit" ToolTip="Edit" Click="Edit" Tag="&#xE70F;" ContentTemplate="{StaticResource IconLabel}"/>
+         <Button Content="Remove" AutomationProperties.Name="Remove" ToolTip="Remove" Click="Remove" Tag="&#xE74D;" ContentTemplate="{StaticResource IconLabel}"/>
         </StackPanel>
         <StackPanel x:Name="WindowTools" DockPanel.Dock="Right" Visibility="Collapsed" Orientation="Horizontal" Margin="0,0,9,0">
          <Button Content="Show preview" Click="PopOut" Tag="&#xE8A7;" ContentTemplate="{StaticResource IconLabel}"/>
@@ -192,24 +187,26 @@
         </StackPanel>
         <TextBlock x:Name="ThemeName" FontSize="18" MaxWidth="240" VerticalAlignment="Center" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
         <TextBlock x:Name="Appearance" FontSize="12" VerticalAlignment="Center" Margin="12,0"/>
+        <Button x:Name="OtherDraft" Visibility="Collapsed" Padding="6,1" Click="ResumeDraft"
+                ToolTip="Switch to the other draft. Save collection keeps both variants."/>
         <TextBlock x:Name="Summary" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" Margin="4,0,10,0"/>
        </DockPanel>
       </Border>
-      <local:PreviewHeader Grid.Row="1" x:Name="PreviewBar" Margin="0,5">
-       <Border x:Name="ContrastHost"/>
-       <Border BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="1,0,0,0" Padding="8,0,0,0" VerticalAlignment="Center">
-        <TextBlock Text="Live preview" Style="{StaticResource Heading}"/>
-       </Border>
-       <Border x:Name="StateHost"/>
-       <Button x:Name="PopButton" Content="↗  Pop out" Click="PopOut" Margin="0" Padding="7,2" ToolTip="Open a separate live preview and show all editing tools"/>
-      </local:PreviewHeader>
-      <Border Grid.Row="2" x:Name="GalleryHost"><local:ThemePreview x:Name="Preview"/></Border>
-      <ScrollViewer Grid.Row="3" x:Name="EditorScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-      <Grid x:Name="EditorContent" Width="{Binding ViewportWidth, ElementName=EditorScroll}">
+      <Border x:Name="PreviewBar" Grid.Row="1" Margin="0,10"/>
+      <Border Grid.Row="2" x:Name="GalleryHost"/>
+      <Border x:Name="Inspector" Grid.Column="1" Grid.RowSpan="3" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+       <DockPanel>
+        <StackPanel x:Name="DraftActions" DockPanel.Dock="Bottom" HorizontalAlignment="Right" Margin="0,5" Orientation="Horizontal">
+         <Button x:Name="DraftMenu" Content="&#xE712;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                 Width="32" Padding="0" Click="OpenButtonMenu" AutomationProperties.Name="Theme options"
+                 ToolTip="Apply the draft to Theme Builder or export it without saving"/>
+         <Button Content="Cancel" MinWidth="100" ToolTip="Cancel changes to this variant" Click="CancelEdit"/><Button Content="Apply" Click="ApplyEdit" ToolTip="Apply the active variant to the collection (Ctrl+Enter)" Style="{DynamicResource AccentButtonStyle}" MinWidth="112" Padding="9,4"/>
+        </StackPanel>
+      <ScrollViewer x:Name="EditorScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <Grid x:Name="EditorContent" Height="{Binding ViewportHeight, ElementName=EditorScroll}" Width="{Binding ViewportWidth, ElementName=EditorScroll}">
        <Grid.RowDefinitions><RowDefinition x:Name="TabRow" Height="41"/><RowDefinition/></Grid.RowDefinitions>
       <Border x:Name="TabBar" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
        <DockPanel>
-        <Button DockPanel.Dock="Right" x:Name="TogglePicker" Click="ToggleInline" Content="Hide picker"/>
         <StackPanel x:Name="Tabs" Orientation="Horizontal"/>
        </DockPanel>
       </Border>
@@ -218,7 +215,7 @@
        <Grid.RowDefinitions><RowDefinition x:Name="TopRow"/><RowDefinition x:Name="MatrixRow"/></Grid.RowDefinitions>
        <Border x:Name="LeftRule" Grid.Column="1" Width="1" HorizontalAlignment="Left" Margin="0,8,0,6" Background="{DynamicResource DividerStrokeColorDefaultBrush}"/>
        <Grid x:Name="ColorsPanel" Margin="0,6,0,4">
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="1.1*" x:Name="PickerRow"/></Grid.RowDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition x:Name="SwatchesRow"/><RowDefinition Height="Auto"/><RowDefinition Height="1.1*" x:Name="PickerRow"/></Grid.RowDefinitions>
         <DockPanel x:Name="ColorTitle">
          <TextBlock Text="Colors" Style="{StaticResource Heading}"/>
          <Border x:Name="CompareHost" HorizontalAlignment="Right">
@@ -239,7 +236,13 @@
          </Border>
         </DockPanel>
         <UniformGrid Grid.Row="1" x:Name="Palette" Rows="1"/>
-        <local:ColorPicker Grid.Row="2" x:Name="Picker" Margin="3,3,3,1"/>
+        <Border x:Name="PickerHeading" Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="0,6,0,1" Padding="3,6,0,3">
+         <DockPanel>
+          <Button DockPanel.Dock="Right" x:Name="TogglePicker" Click="ToggleInline" Content="Hide picker" FontSize="12" Padding="6,1"/>
+          <TextBlock Text="{Binding Text, ElementName=SwatchTitle}" Style="{StaticResource Heading}" TextTrimming="CharacterEllipsis"/>
+         </DockPanel>
+        </Border>
+        <local:ColorPicker Grid.Row="3" x:Name="Picker" Margin="3,3,3,1"/>
        </Grid>
        <DockPanel x:Name="Details" Margin="8,6,6,4">
         <TextBlock x:Name="DetailsLabel" DockPanel.Dock="Top" Text="Details" Style="{StaticResource Heading}" Margin="0,0,0,3"/>
@@ -248,13 +251,14 @@
        <DockPanel x:Name="RolesPanel" LastChildFill="True">
         <Border DockPanel.Dock="Top" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" Padding="0,4">
          <DockPanel>
+          <TextBlock x:Name="RoleCount" DockPanel.Dock="Top" Margin="0,1,0,5" Text="Color roles   40" Style="{StaticResource Heading}"/>
           <Button DockPanel.Dock="Right" x:Name="ClearFilter" Content="Clear" Click="ClearRoles" Visibility="Collapsed"/>
-          <ComboBox DockPanel.Dock="Right" x:Name="RoleFilter" SelectionChanged="FilterChanged" MinWidth="98" MinHeight="27" Padding="7,2" FontSize="12" SelectedValuePath="Tag" AutomationProperties.Name="Filter roles by color"/>
-          <Grid DockPanel.Dock="Right" Margin="0,0,8,0">
-           <TextBox x:Name="FindRole" Width="186" Style="{StaticResource Search}" AutomationProperties.Name="Find a role" TextChanged="FilterChanged"/>
+          <ComboBox DockPanel.Dock="Right" x:Name="RoleFilter" SelectionChanged="FilterChanged" MinWidth="98" MaxWidth="141" MinHeight="27" Padding="7,2" FontSize="12" SelectedValuePath="Tag" AutomationProperties.Name="Filter roles by color"/>
+          <Grid Margin="0,0,8,0" MaxWidth="186" HorizontalAlignment="Left">
+           <TextBox x:Name="FindRole" MinWidth="106" Style="{StaticResource Search}" AutomationProperties.Name="Find a role" TextChanged="FilterChanged"/>
            <TextBlock x:Name="RoleHint" Text="Find a role" Margin="9,0" IsHitTestVisible="False" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
           </Grid>
-          <TextBlock x:Name="RoleCount" Text="Color roles   40" Style="{StaticResource Heading}"/>
+
          </DockPanel>
         </Border>
         <Grid>
@@ -267,6 +271,8 @@
       </Grid>
       </Grid>
       </ScrollViewer>
+       </DockPanel>
+      </Border>
      </Grid>
     </Grid>
    </Grid>

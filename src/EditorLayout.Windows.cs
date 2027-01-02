@@ -58,18 +58,25 @@ public partial class MainWindow
         WindowTools.Visibility = VisibleWhen(full);
         PreviewBar.Visibility = TabBar.Visibility = VisibleWhen(!full);
         TabRow.Height = new(full ? 0 : 41);
-        Shell.MinWidth = full ? 980 : 0;
-        EditorContent.MinWidth = tab == 2 || full ? 740 : 630;
-        bool scrollEditor = !full && Shell.ActualWidth < Rail.Width.Value + 24 + EditorContent.MinWidth;
-        Shell.MinHeight = !full && Shell.ActualWidth < 950 ? 660 : 546;
-        ThemeName.MaxWidth = full ? 240 : Math.Clamp(Shell.ActualWidth - 450, 64, 240);
-        // Keep the editor allocation from the original split. The preview gets
-        // the space recovered by moving the contrast readings into its header.
-        GalleryRow.Height = full ? new(0) : Star();
-        const double fixedHeight = 43 + 39 + 41 + 34 + 6; // Title, preview header, tabs, old readings and inset.
-        double editorHeight = (Shell.ActualHeight - fixedHeight) / (tab == 2 ? 1.76 : 2);
-        EditorRow.Height = full ? Star() : new(TabRow.Height.Value + Math.Max(0, editorHeight)
-            + (scrollEditor ? SystemParameters.HorizontalScrollBarHeight : 0));
+        Shell.MinWidth = full ? 980 : 924;
+        Shell.MinHeight = full ? 546 : 584;
+        GalleryWidth.Width = full ? new(0) : Star();
+        InspectorWidth.Width = full ? Star() : new(350);
+        Grid.SetColumnSpan(ThemeHeader, full ? 2 : 1);
+        Grid.SetRow(Inspector, full ? 1 : 0);
+        Grid.SetRowSpan(Inspector, full ? 2 : 3);
+        Inspector.BorderThickness = full ? new Thickness(0) : new Thickness(1, 0, 0, 0);
+        Inspector.Margin = full ? new Thickness(0) : new Thickness(14, 0, 0, 0);
+        Inspector.Padding = full ? new Thickness(0) : new Thickness(11, 0, 0, 0);
+        PopButton.Visibility = GalleryHost.Visibility = VisibleWhen(!full);
+        // Reserve room for the appearance and the hidden-draft action even at
+        // the smallest viewport. Keep full accessible names for the icon buttons.
+        bool compact = !full && Shell.ActualWidth < 1060;
+        foreach (Button action in Actions.Children)
+            action.ContentTemplate = (DataTemplate)FindResource(compact ? "IconOnly" : "IconLabel");
+        ThemeName.MaxWidth = full ? 240 : Math.Clamp(Shell.ActualWidth - 918, 64, 240);
+        Appearance.Margin = compact ? new Thickness(5, 0, 5, 0) : new Thickness(12, 0, 12, 0);
+        EditorContent.MinHeight = !full && tab == 0 && pickerVisible ? 610 : 0;
         TopRow.Height = full ? new(shortWindow ? 208 : Math.Clamp(Shell.ActualHeight * .31, 227, 290)) : Star();
         MatrixRow.Height = full ? Star() : new(0);
         ColorsWidth.Width = Star(full ? 1.4 : 1);
@@ -87,11 +94,22 @@ public partial class MainWindow
             description.VerticalScrollBarVisibility = full ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Auto;
             description.MaxHeight = full ? 32 : 86;
         }
-        TogglePicker.Visibility = VisibleWhen(tab == 0);
+        PickerHeading.Visibility = VisibleWhen(!full);
+        SwatchesRow.Height = full ? Star() : new(Math.Clamp(Shell.ActualHeight * .32, 220, 275));
+        Picker.SliderHeight.Height = full ? new(0) : new(98);
+        Picker.SliderWidth.Width = full ? Star() : new(0);
+        Grid.SetColumn(Picker.Sliders, full ? 1 : 0);
+        Grid.SetRow(Picker.Sliders, full ? 0 : 1);
+        Grid.SetColumn(Picker.CompareSlot, full ? 2 : 0);
+        Grid.SetRow(Picker.CompareSlot, full ? 0 : 2);
+        Picker.Field.Margin = new Thickness(0, 4, full ? 10 : 0, 4);
+        ArrangeSwatches(full);
         ColorTitle.Visibility = DetailsLabel.Visibility = VisibleWhen(full);
         Picker.Visibility = VisibleWhen(full || pickerVisible);
         PickerRow.Height = full || pickerVisible ? Star(1.1) : new(0);
-        Identity.Columns = full ? 1 : 2;
+        Identity.Columns = 1;
+        Identity.VerticalAlignment = full ? VerticalAlignment.Stretch : VerticalAlignment.Top;
+        Identity.Height = full ? double.NaN : 300;
         if (full && CompareHost.Child == null)
         {
             Picker.CompareSlot.Child = null;
@@ -103,13 +121,43 @@ public partial class MainWindow
             Picker.CompareSlot.Child = Compare;
         }
         BeforeGroup.Orientation = AfterGroup.Orientation = full ? Orientation.Horizontal : Orientation.Vertical;
-        BeforeChip.Width = AfterChip.Width = full ? 18 : 75;
+        BeforeChip.Width = AfterChip.Width = full ? 18 : 110;
         BeforeChip.Height = AfterChip.Height = full ? 15 : 33;
         BeforeValue.Visibility = AfterValue.Visibility = VisibleWhen(!full || !narrow);
-        Compare.Margin = full ? new Thickness(0) : new Thickness(12, 0, 0, 0);
+        SwatchTitle.Visibility = VisibleWhen(full);
+        Compare.HorizontalAlignment = HorizontalAlignment.Center;
         ColorsPanel.Margin = new Thickness(0, 6, full ? 6 : 0, 4);
-        Roles.MinHeight = full ? 16 * 17 : 16 * 25;
+        Roles.Rows = full ? 1 : 3;
+        Roles.Columns = full ? 3 : 1;
+        Roles.MinHeight = full ? 16 * 17 : 48 * 26;
         foreach (UniformGrid column in Roles.Children)
             column.Margin = new Thickness(narrow ? 3 : 7, 0, narrow ? 3 : 7, 0);
+    }
+
+    private void ArrangeSwatches(bool full)
+    {
+        Palette.Rows = full ? 1 : 5;
+        Palette.Columns = full ? 5 : 1;
+        foreach (var (key, label) in swatchLabels)
+        {
+            var title = (DockPanel)label.Parent;
+            var group = (DockPanel)title.Parent;
+            var button = swatchButtons[key];
+            var box = Inputs[key];
+            if (group.Children[0] == (full ? (UIElement)title : button)) continue;
+            group.Children.Clear();
+            DockPanel.SetDock(usage[key], full ? Dock.Right : Dock.Bottom);
+            usage[key].HorizontalAlignment = full ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+            DockPanel.SetDock(box, full ? Dock.Bottom : Dock.Right);
+            box.Width = full ? double.NaN : 88;
+            box.VerticalAlignment = full ? VerticalAlignment.Stretch : VerticalAlignment.Center;
+            button.Width = full ? double.NaN : 44;
+            button.Height = full ? double.NaN : 40;
+            button.VerticalAlignment = full ? VerticalAlignment.Stretch : VerticalAlignment.Center;
+            group.Children.Add(full ? title : button);
+            group.Children.Add(box);
+            group.Children.Add(full ? button : title);
+        }
+        if (draft != null) UpdateUsage();
     }
 }

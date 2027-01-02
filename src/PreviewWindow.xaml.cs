@@ -13,7 +13,7 @@ public partial class PreviewWindow : Window
     internal void Display(ThemeDraft? theme)
     {
         var active = theme != null;
-        Gallery.Visibility = Readout.Visibility = States.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        Gallery.Visibility = Header.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
         Empty.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
         Title = (theme == null ? "" : $"{theme["name"]} ({theme.Appearance}) — ") + "Live preview — JAM Theme Builder";
         Header.ToolTip = theme?["description"] is { Length: > 0 } description ? description : null;

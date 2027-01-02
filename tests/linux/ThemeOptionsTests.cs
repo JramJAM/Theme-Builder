@@ -135,9 +135,22 @@ internal static partial class Program
         w.CancelEdit();
         w.Create();
         w.Fields["name"].SetText("Variation");
-        Check(w.ShowThemeOptions(w.Themes.GetRowAtIndex(1)!), "Variation blocked source row actions.");
+        // Creating a variation focuses the inspector. In stacked layouts, scroll each
+        // popup anchor back into view before invoking it, as keyboard users do.
+        async Task FocusAnchor(Gtk.Widget widget)
+        {
+            Check(widget.GrabFocus(), "Cannot focus the variation's menu anchor.");
+            await WaitUntil(() => widget.ComputeBounds(w.Window, out var r) &&
+                w.ToolbarActions.ComputeBounds(w.Window, out var toolbar) &&
+                r.GetY() >= toolbar.GetY() + toolbar.GetHeight() &&
+                r.GetY() + r.GetHeight() <= w.Window.GetHeight(), "The menu anchor remained offscreen.");
+        }
+        var source = w.Themes.GetRowAtIndex(1)!;
+        await FocusAnchor(source);
+        Check(w.ShowThemeOptions(source), "Variation blocked source row actions.");
         await Apply(w.ThemeMenu);
         Check(library.Selected?.Id == id && library.Selected.Name != "Variation", "Variation replaced its parent.");
+        await FocusAnchor(w.DraftOptions);
         w.DraftOptions.Popup();
         await Apply(w.DraftOptions.GetPopover()!);
         Check(library.Selected?.Name == "Variation" && library.Selected.Id != id &&

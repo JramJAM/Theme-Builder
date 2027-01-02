@@ -59,15 +59,9 @@ public partial class MainWindow
         };
         StatusIcon.Visibility = VisibleWhen(StatusIcon.Text.Length > 0);
         UnsavedDot.Visibility = VisibleWhen(kind == StatusKind.Unsaved);
-        var color = kind switch
-        {
-            StatusKind.Error => IsDark ? "#FF99A4" : "#B10E29",
-            StatusKind.Success => IsDark ? "#75D99E" : "#0C713C",
-            StatusKind.Warning or StatusKind.Unsaved => IsDark ? "#FFCB69" : "#895000",
-            _ => null
-        };
         var brush = SystemParameters.HighContrast ? SystemColors.WindowTextBrush
-            : color != null ? BrushFor(color) : (Brush)FindResource("TextFillColorPrimaryBrush");
+            : (Brush)FindResource(kind == StatusKind.Unsaved
+                ? "AccentTextFillColorPrimaryBrush" : "TextFillColorPrimaryBrush");
         string? severity = kind switch
         {
             StatusKind.Error => "error",

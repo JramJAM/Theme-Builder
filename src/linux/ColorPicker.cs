@@ -7,14 +7,14 @@ namespace JAMThemeBuilder;
 
 internal sealed class ColorPicker
 {
-    internal readonly Box Widget = Row(12), Comparison = Column(4), Summary = Row(6);
+    internal readonly Box Widget = Column(8), Summary = Row(6);
     internal event Action<string>? Changed;
     internal event Action? Reset;
     internal readonly Scale Hue = Scale.NewWithRange(Orientation.Horizontal, 0, 360, 1);
     private readonly Scale saturation = Scale.NewWithRange(Orientation.Horizontal, 0, 100, 1);
     private readonly Scale brightness = Scale.NewWithRange(Orientation.Horizontal, 0, 100, 1);
     private readonly DrawingArea field = DrawingArea.New();
-    private readonly Label slot = Text("", "swatch-name"), compactSlot = Text("", "swatch-name");
+    private readonly Label slot = Text("", "swatch-name", true);
     private readonly List<(Label Label, DrawingArea Area, bool Original)> chips = [];
     private readonly CssProvider css = CssProvider.New();
     private readonly string scope = $"picker-{Guid.NewGuid():N}";
@@ -26,7 +26,8 @@ internal sealed class ColorPicker
         Widget.SetName(scope);
         Widget.OnRealize += (_, _) => StyleContext.AddProviderForDisplay(Widget.GetDisplay(), css, 600);
         Widget.OnUnrealize += (_, _) => StyleContext.RemoveProviderForDisplay(Widget.GetDisplay(), css);
-        field.ContentHeight = 90;
+        field.ContentHeight = 108;
+        field.Vexpand = true;
         field.ContentWidth = 110;
         field.Hexpand = true;
         field.SetCursorFromName("crosshair");
@@ -51,43 +52,29 @@ internal sealed class ColorPicker
         AddScale(grid, 2, "_Brightness", brightness, "%");
         Widget.Append(grid);
 
-        var top = Row();
-        slot.Hexpand = slot.Wrap = compactSlot.Wrap = true;
-        compactSlot.Hexpand = true;
-        slot.WrapMode = compactSlot.WrapMode = Pango.WrapMode.WordChar;
-        top.Append(slot);
-        top.Append(ResetButton());
-        Comparison.Append(top);
+        Summary.Append(slot);
+        var reset = Command("↶ Reset", () => Reset?.Invoke(), "Restore this swatch's original color");
+        reset.AddCssClass("flat");
+        Summary.Append(reset);
         var pair = Row(8);
         pair.Homogeneous = true;
-        Comparison.Append(pair);
-        Summary.Append(compactSlot);
+        Widget.Append(pair);
         foreach (bool old in new[] { true, false })
         {
             var box = Column(4);
-            Swatch(box, old, false);
+            Swatch(box, old);
             pair.Append(box);
-            Swatch(Summary, old, true);
         }
-        Summary.Append(ResetButton());
-        Widget.Append(Comparison);
     }
 
-    private Button ResetButton()
+    private void Swatch(Box box, bool old)
     {
-        var button = Command("↶", () => Reset?.Invoke(), "Restore this swatch's original color");
-        button.AddCssClass("flat");
-        return button;
-    }
-
-    private void Swatch(Box box, bool old, bool small)
-    {
-        box.Append(Text(old ? "Original" : small ? "New" : "New color", "dim-label"));
-        var area = Chip(() => old ? original : current, small ? 16 : 40);
-        area.WidthRequest = small ? 18 : 95;
-        area.Vexpand = !small;
-        area.Hexpand = !small;
+        var heading = Text(old ? "Original" : "New color", "dim-label");
+        heading.Xalign = .5f;
+        box.Append(heading);
+        var area = Chip(() => old ? original : current, 28);
         var hex = Text("", "monospace");
+        hex.Xalign = .5f;
         box.Append(area);
         box.Append(hex);
         chips.Add((hex, area, old));
@@ -116,8 +103,7 @@ internal sealed class ColorPicker
     internal void SetName(string name, string hint)
     {
         slot.SetText(name);
-        compactSlot.SetText(name);
-        slot.TooltipText = compactSlot.TooltipText = hint;
+        slot.TooltipText = hint;
     }
 
     internal void SetColor(string initial, string value)

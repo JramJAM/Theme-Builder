@@ -124,9 +124,10 @@ internal static partial class Program
         await WaitUntil(() => w.DismissButton.GetMapped() && w.DismissButton.GetWidth() > 0,
             "Error cannot be dismissed.");
         await Inspect(w.Window, captures, size + "-error");
-        Check(Actions(w) == location && w.Status.GetParent()!.TooltipText == problem &&
-            w.Status.Ellipsize == Pango.EllipsizeMode.End && !w.Status.GetText().Contains('\n'),
-            "Long error lost its tooltip or moved actions.");
+        Check(w.Status.GetParent()!.TooltipText == problem && w.Status.Ellipsize == Pango.EllipsizeMode.End &&
+            !w.Status.GetText().Contains('\n'), "Long error lost its tooltip or ellipsis.");
+        var after = Actions(w);
+        Check(after == location, $"Long error moved {size} toolbar actions from {location} to {after}.");
         w.DismissButton.Activate();
         await WaitUntil(() => w.Feedback.Current.Kind == StatusKind.Idle, "Dismissal failed.");
         Check(Actions(w) == location, "Dismissal shifted the toolbar.");
@@ -173,9 +174,10 @@ internal static partial class Program
         var labels = widgets.OfType<Gtk.Label>().ToArray();
         var readings = labels.Where(l => l.GetText().Contains(":1")).ToArray();
         var placement = widgets.OfType<Gtk.Button>().Single(b => b.Label == (detached ? "Dock preview" : "Pop out"));
-        var live = labels.SingleOrDefault(l => l.GetText() == "Live preview");
-        Check((live == null) == detached && labels.All(l => l.GetText() != "Save button state") &&
-            readings.Select(l => l.GetText().Split('\n')[0]).SequenceEqual(["Body text", "Save label", "Selection"]) &&
+        Check(w.Compare.GetMapped() && !w.Compare.Active && !w.Compare.Sensitive &&
+            labels.Any(l => l.GetText() == "Compare Light & Dark") &&
+            readings.Length == 3 && new[] { "Body text", "Save label", "Selection" }
+                .Index().All(pair => readings[pair.Index].GetText().StartsWith(pair.Item)) &&
             readings.All(l => l.TooltipText != null && !l.GetLayout().IsEllipsized()), "Missing preview information.");
         (float X, float Y, float Right, float Bottom) Bounds(Gtk.Widget widget)
         {
@@ -184,10 +186,8 @@ internal static partial class Program
         }
         var sample = Bounds(w.Preview.Widget);
         var client = Bounds(window.Child!);
-        List<Gtk.Widget> header = [labels.Single(l => l.GetText() == "Contrast"), .. readings];
-        if (live != null) header.Add(live);
-        header.AddRange(w.States.Values);
-        header.Add(placement);
+        List<Gtk.Widget> header = [w.Compare, .. w.States.Values];
+        if (detached) header.Add(placement);
         var previous = Bounds(header.First());
         foreach (var widget in header)
         {
@@ -198,8 +198,9 @@ internal static partial class Program
             previous = bounds;
         }
         Check(Bounds(widgets.OfType<Gtk.Button>().Single(b => b.Label == "Save")).Right <= client.Right &&
-            (detached ? Math.Abs(sample.Bottom - client.Bottom + 12) <= 1 :
-            sample.Bottom <= Bounds(w.Fields["s1"]).Y), $"Preview didn't use its space in {name}.");
+            readings.All(r => Bounds(r).Y >= sample.Bottom && Bounds(r).Right <= client.Right) &&
+            (detached || (width < 990 ? sample.Bottom <= Bounds(w.Fields["s1"]).Y :
+            sample.Right <= Bounds(w.Fields["s1"]).X)), $"Preview didn't use its space in {name}.");
         return placement;
     }
 
@@ -308,7 +309,7 @@ internal static partial class Program
         await TestPairedExports(w, dir);
         w.Fields["name"].SetText("Pending dark edit");
         w.Themes.SelectRow(w.Themes.GetRowAtIndex(1)!);
-        Check(!toggle.Sensitive && toggle.TooltipText!.Contains("Apply") && w.Selection().SequenceEqual([3]) &&
+        Check(toggle.Sensitive && !Mode(1).Sensitive && w.Selection().SequenceEqual([3]) &&
             w.Fields["name"].GetText() == "Pending dark edit", "A pending edit lost its selection lock.");
         w.CancelEdit();
         Check(w.Selection().SequenceEqual([2]) && SidebarMatches(w, false),
@@ -407,6 +408,94 @@ internal static partial class Program
         settings.GtkThemeName = prior;
     }
 
+    private static async Task TestComparison(MainWindow w, string dir, string? captures)
+    {
+        string path = Path.Combine(dir, "Pair test.json");
+        File.Copy(PaletteLibrary.DefaultPath, path);
+        w.Start(path);
+        w.ThemeSearch.SetText("Sky");
+        w.ThemeSearch.SetText("");
+        var original = w.Session.Document.DeepClone();
+        int light = w.Selection().Single();
+        Check(w.Compare.Sensitive && !w.Compare.Active && w.Fields["name"].GetText() == "Sky" &&
+            w.Session.Themes[light]!["appearance"]!.ToString() == "light", "Expected a single Sky light preview.");
+        w.Fields["s3"].SetText("#225599");
+        w.Compare.Active = true;
+        await WaitUntil(() => w.EditReference.GetMapped() && w.EditReference.GetWidth() > 0,
+            "Comparison did not show an editable partner.");
+        Check(w.EditReference.GrabFocus() && w.EditReference.Activate(), "Linked comparison has no keyboard action.");
+        await WaitUntil(() => w.Selection().Single() != light && w.EditReference.ComputeBounds(w.Window, out var edit) &&
+            w.Preview.Widget.ComputeBounds(w.Window, out var active) && edit.GetX() < active.GetX(),
+            "Editing dark did not switch the inspector.");
+        int dark = w.Selection().Single();
+        Check(!w.LinkField.Sensitive && !w.AppearanceField.Sensitive && w.Tab == 0 &&
+            w.Fields["s3"].GetText() == w.Session.Themes[dark]!["swatches"]!["s3"]!.ToString(),
+            "Switching copied over the reference or left the link editable.");
+        w.Fields["s3"].SetText("#6ED9C2");
+        var copy = w.OptionSnapshot(dark);
+        Check(copy.Themes[0]!["swatches"]!["s3"]!.ToString() == "#6ED9C2" &&
+            copy.Themes[1]!["swatches"]!["s3"]!.ToString() == "#225599" && !w.Session.Dirty,
+            "Export omitted a draft or changed the working document.");
+        foreach (bool night in new[] { false, true })
+        {
+            if (w.Appearance.Dark != night) w.Appearance.Switch(false);
+            await WaitUntil(() => !w.Appearance.IsFading, "Desktop appearance did not settle.");
+            string mode = night ? "dark" : "light";
+            await Inspect(w.Window, captures, mode + "-compare");
+            Check(w.EditReference.ComputeBounds(w.Window, out var reference) &&
+                w.Preview.Widget.ComputeBounds(w.Window, out var active) &&
+                reference.GetX() + reference.GetWidth() < active.GetX() &&
+                w.Fields["s3"].ComputeBounds(w.Window, out var inspector) &&
+                active.GetX() + active.GetWidth() < inspector.GetX() &&
+                inspector.GetX() + inspector.GetWidth() <= w.Window.GetWidth(),
+                "Linked previews or inspector overlap.");
+            int pairedWidth = w.Preview.Widget.GetWidth();
+            w.Compare.Active = false;
+            await WaitUntil(() => !w.EditReference.GetMapped() && w.Preview.Widget.GetWidth() > pairedWidth,
+                "The active variant did not expand.");
+            await Inspect(w.Window, captures, mode + "-single");
+            Check(w.Selection().Single() == dark && w.Fields["s3"].GetText() == "#6ED9C2",
+                "Collapsing comparison changed the active draft.");
+            w.Compare.Active = true;
+        }
+        w.PopOut();
+        await WaitUntil(() => w.EditReference.GetMapped(), "Detaching dropped comparison.");
+        w.SwitchVariant();
+        Check(w.Fields["s3"].GetText() == "#225599", "Detach lost light edits.");
+        w.Dock();
+        w.Fields["s3"].SetText("#1");
+        w.SwitchVariant();
+        Check(w.Shortcut(Gdk.Constants.KEY_s, Gdk.ModifierType.ControlMask) &&
+            w.Feedback.Current.Kind == StatusKind.Warning && JsonNode.DeepEquals(original, w.Session.Document),
+            "Saving with an invalid reference partially committed a pair.");
+        w.SwitchVariant();
+        Check(w.Fields["s3"].GetText() == "#1" && w.Fields["s3"].HasCssClass("error"),
+            "An unfinished hex value or its validation was lost.");
+        w.CancelEdit();
+        Check(w.Fields["s3"].GetText() == w.Session.Themes[light]!["swatches"]!["s3"]!.ToString() &&
+            w.Window.Title!.StartsWith('*'), "Cancel must only discard the active edit.");
+        w.Compare.Active = false;
+        var toggle = (Gtk.Button)w.Themes.GetRowAtIndex(Array.IndexOf(SortedDefaults, "Sky"))!
+            .GetFirstChild()!.GetFirstChild()!;
+        Check(toggle.Activate(), "Single view cannot return to a pending edit.");
+        await WaitUntil(() => w.Selection().Single() == dark, "Sidebar could not resume the hidden dark draft.");
+        Check(w.Fields["s3"].GetText() == "#6ED9C2", "Cancel discarded the pending dark edit.");
+        w.SwitchVariant();
+        w.Fields["s3"].SetText("#112233");
+        w.Apply();
+        Check(w.Session.Themes[light]!["swatches"]!["s3"]!.ToString() == "#112233" &&
+            w.Session.Themes[dark]!["swatches"]!["s3"]!.ToString() != "#6ED9C2", "Apply affected both variants.");
+        w.Fields["s3"].SetText("#332211");
+        Check(w.Shortcut(Gdk.Constants.KEY_s, Gdk.ModifierType.ControlMask), "Cannot save both drafts.");
+        await WaitUntil(() => w.Status.GetText() == "Saved", "Save did not finish.");
+        var pair = ThemeFile.Read(path, out _)["themes"]!.AsArray();
+        Check(pair[light]!["swatches"]!["s3"]!.ToString() == "#332211" &&
+            pair[dark]!["swatches"]!["s3"]!.ToString() == "#6ED9C2" && !w.Session.Dirty,
+            "Save failed to retain both drafts.");
+        w.Appearance.Switch(true);
+        Console.WriteLine("GTK linked gallery, two independent drafts, apply, cancel and save passed.");
+    }
+
     private static async Task TestWindow(Gtk.Application app, string dir, string input, string? captures)
     {
         var defaults = Path.Combine(dir, "JAM Themes.json");
@@ -438,6 +527,7 @@ internal static partial class Program
         using var chooser = MainWindow.FilePicker("Open test");
         Check(chooser.Filters?.GetNItems() == 1, "Missing native file filter.");
         await TestLinks(w, dir, captures);
+        await TestComparison(w, dir, captures);
         var empty = Path.Combine(dir, "Empty collection.json");
         new CollectionSession().Save(empty);
         w.Start(empty);
@@ -670,7 +760,10 @@ internal static partial class Program
         await WaitUntil(() => reopened.PreviewWindow?.GetMapped() == true, "Preview did not reopen.");
         reopened.Dock();
         reopened.Window.SetDefaultSize(700, 490);
-        await WaitUntil(() => reopened.Window.GetWidth() <= 700, "Compact layout did not fit.");
+        // Wayland can configure the surface before the compact toolbar's icons are allocated.
+        await WaitUntil(() => reopened.Window.GetWidth() is > 0 and <= 700 && reopened.Window.HasCssClass("narrow") &&
+            reopened.ToolbarActions.GetFirstChild() is Gtk.Button { Child: Gtk.Image icon } && icon.GetWidth() >= 16,
+            "Compact toolbar did not fit.");
         await Inspect(reopened.Window, captures, "small");
         await TestToolbar(reopened, captures, "small");
         CheckCorner(reopened);

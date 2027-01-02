@@ -10,9 +10,12 @@
         </Style>
     </UserControl.Resources>
     <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition/><RowDefinition x:Name="SliderHeight"/><RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="0.88*"/>
-            <ColumnDefinition/>
+            <ColumnDefinition x:Name="SliderWidth"/>
             <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
             <Grid x:Name="Field" Margin="0,4,10,4" Cursor="Cross"
@@ -45,7 +48,7 @@
                     </Grid>
                 </Canvas>
             </Grid>
-            <Grid Grid.Column="1">
+            <Grid x:Name="Sliders" Grid.Column="1">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition/>

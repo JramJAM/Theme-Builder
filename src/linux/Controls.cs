@@ -81,6 +81,16 @@ internal static class Controls
         css.LoadFromData("""
             .builder entry, .builder button { min-height: 22px; min-width: 0; padding: 2px 8px; }
             .builder .swatch { padding: 2px; }
+            .builder .swatch-row { border-radius: 5px; padding: 3px 6px; margin: 0; }
+            .builder .swatch-row.chosen, .builder .preview-states button:checked {
+                color: @theme_selected_fg_color; background: @theme_selected_bg_color;
+            }
+            .builder .swatch-row.chosen .usage { color: inherit; }
+            .builder .editing-card, .builder .reference-card {
+                border-radius: 7px; border: 2px solid alpha(currentColor, .3); padding: 10px;
+            }
+            .builder .editing-card { border-color: @theme_selected_bg_color; }
+            .builder .readings { padding: 7px; border-top: 1px solid alpha(currentColor, .25); }
             .builder .swatch-name { font-weight: bold; }
             .builder.narrow .swatch-name { font-size: .9em; }
             .builder .swatch:checked { outline: 2px solid mix(@theme_selected_bg_color, @theme_fg_color, 0.35); outline-offset: -1px; }
@@ -96,13 +106,8 @@ internal static class Controls
             .builder .role-heading { color: mix(@theme_selected_bg_color, @theme_fg_color, 0.53); font-weight: bold; }
             .builder .preview-states button { padding-left: 5px; padding-right: 5px; }
             .builder .preview-header, .builder .preview-header > flowboxchild { padding: 0; }
-            .builder.narrow .app-toolbar button { padding-left: 5px; padding-right: 5px; }
-            .builder.app-light .app-toolbar .notice { color: #8a5100; }
-            .builder.app-dark .app-toolbar .notice { color: #ffbd59; }
-            .builder.app-light .app-toolbar .failure { color: #b22228; }
-            .builder.app-dark .app-toolbar .failure { color: #ff8b8b; }
-            .builder.app-light .app-toolbar .success { color: #14703e; }
-            .builder.app-dark .app-toolbar .success { color: #73dc9b; }
+            /* Keep the same inset when GTK switches the toolbar between text and icons. */
+            .builder .app-toolbar button { padding-left: 5px; padding-right: 5px; }
             .builder .theme-list { background-color: transparent; }
             .builder .theme-list row { padding: 8px 6px; border-radius: 4px; }
             .builder .theme-list button.variant { min-width: 24px; padding: 1px; }

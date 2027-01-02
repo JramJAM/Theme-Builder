@@ -11,13 +11,15 @@ internal sealed partial class MainWindow
     internal readonly CollectionSession Session;
     internal readonly Appearance Appearance;
     private readonly RecentCollection recent;
-    // Grids propagate the height of wrapped swatch names at the actual editor width.
+    // Keep the toolbar fixed while compact windows can scroll the workspace.
     private readonly Grid body = Grid.New();
     private readonly Box sidebar = Column(8).Inset(10);
     private readonly Box transfers = Row(4);
     internal readonly Entry ThemeSearch = Search("Find a theme");
     private readonly Label noThemes = Text("No matching themes", "dim-label");
-    private readonly Box workspace = Column(8).Inset(12), actions = Row(), draftActions = Row();
+    private readonly Box workspace = Row(0), actions = Row(), draftActions = Row();
+    private readonly VariantDrafts variants = new();
+    private readonly Label pairCount = Text("", "dim-label");
     private readonly Label count = Text("", "heading", true);
     internal readonly ListBox Themes = ListBox.New();
     private readonly ThemeSidebar themeSidebar = new();
@@ -86,6 +88,7 @@ internal sealed partial class MainWindow
         list.Hexpand = false;
         list.HscrollbarPolicy = PolicyType.Never;
         sidebar.Append(list);
+        sidebar.Append(pairCount);
         BuildThemeMenus();
         transfers.Append(Command("Import", Import, "Add themes from one or more JSON files"));
         var menu = MenuButton.New();
@@ -134,6 +137,8 @@ internal sealed partial class MainWindow
             Escape         Cancel a transfer or close a dialog
 
             In the sidebar, click the sun or moon to edit the linked version.
+            Compare Light & Dark shows both versions. Select one to edit it.
+            Apply and Cancel affect only that version. Save collection keeps both.
             In the toolbar, click the sun or moon to change the app and all linked versions.
             Right-click or Shift-click the toolbar icon to restore System Default.
             Use Ctrl or Shift to select multiple themes.
@@ -243,6 +248,8 @@ internal sealed partial class MainWindow
         noThemes.Visible = false;
         int selectedRow = themeSidebar.Refresh(Session.Themes, position, Appearance.Dark, followMode);
         count.SetText($"Themes  {themeSidebar.Rows.Count}");
+        int pairs = themeSidebar.Rows.Count(row => row.Paired);
+        pairCount.SetText(pairs == 1 ? "1 linked pair" : $"{pairs} linked pairs");
         foreach (var item in themeSidebar.Rows) AddThemeRow(item);
         if (selectedRow >= 0)
         {
@@ -264,6 +271,7 @@ internal sealed partial class MainWindow
             toggle = Button.New();
             toggle.Valign = Align.Center;
             toggle.AddCssClass("variant");
+            toggle.AddCssClass("flat");
             content.Append(toggle);
         }
         else if (item.ShowMode) content.Append(Image.NewFromIconName(Icon()));
@@ -273,7 +281,7 @@ internal sealed partial class MainWindow
         strip.Homogeneous = true;
         strip.Hexpand = false;
         strip.Valign = Align.Center;
-        strip.WidthRequest = 75;
+        strip.WidthRequest = 55;
         var chips = ThemeFile.Swatches.Select(key => Chip(() => item.Theme["swatches"]![key]!.ToString(), 12)).ToArray();
         foreach (var chip in chips) strip.Append(chip);
         content.Append(strip);
@@ -295,7 +303,12 @@ internal sealed partial class MainWindow
         if (toggle == null) return row;
         toggle.OnClicked += (_, _) =>
         {
-            if (refreshing || busy || DraftPending || row.GetParent() != Themes) return;
+            if (refreshing || busy || row.GetParent() != Themes) return;
+            if (DraftPending)
+            {
+                if (item.Index == index) SwitchVariant();
+                return;
+            }
             string previousName = item.Name;
             item.Toggle();
             Update();
@@ -324,6 +337,7 @@ internal sealed partial class MainWindow
         multi.SetText($"{rows.Length} themes selected");
         workspace.Visible = rows.Length == 1;
         if (index >= 0) Populate(Session.Themes[index]!.DeepClone().AsObject(), keepTab);
+        else variants.Reset(Session, -1, draft);
         SyncPreview();
         Announce();
     }
@@ -347,17 +361,45 @@ internal sealed partial class MainWindow
         Fields["name"].SelectRegion(0, -1);
     }
 
-    internal void CancelEdit() => Refresh(index);
+    internal void SwitchVariant()
+    {
+        if (busy || !workspace.Visible || !variants.CanCompare(draft)) return;
+        int target = variants.OtherIndex;
+        var next = variants.Switch(index, draft);
+        int row = themeSidebar.RowOf(index);
+        refreshing = true;
+        themeSidebar.Rows[row].Toggle();
+        rowControls[row].Update();
+        ResortThemes();
+        index = target;
+        refreshing = false;
+        LoadDraft(next, keepTab: true);
+        Announce();
+    }
+
+    internal void CancelEdit()
+    {
+        if (variants.OtherPending(Session)) FinishVariant();
+        else Refresh(index);
+    }
+
+    private void FinishVariant()
+    {
+        LoadDraft(variants.Finish(Session, index), keepTab: true);
+        Announce();
+    }
 
     internal void Apply()
     {
         if (!editing) return;
         int next = creating ? Session.Themes.Count : index;
+        bool preserveOther = variants.OtherPending(Session);
         draft.Apply(Session, next);
-        Refresh(next);
+        if (preserveOther) FinishVariant();
+        else Refresh(next);
     }
 
-    private bool DraftPending => creating || editing && draft.HasChanges(Session, index);
+    private bool DraftPending => creating || editing && (draft.HasChanges(Session, index) || variants.OtherPending(Session));
     private bool HasChanges => Session.Dirty || DraftPending;
 
     private void Announce()
@@ -366,15 +408,23 @@ internal sealed partial class MainWindow
         bool dirty = Session.Dirty || pending;
         foreach (var (i, controls) in rowControls.Index())
         {
-            if (controls.Toggle is not { } toggle || toggle.Sensitive != pending) continue;
-            toggle.Sensitive = !pending;
-            toggle.TooltipText = pending ? "Apply or cancel your changes before switching versions." :
+            if (controls.Toggle is not { } toggle) continue;
+            bool locked = pending && (themeSidebar.Rows[i].Index != index || !variants.CanCompare(draft));
+            if (toggle.Sensitive == !locked) continue;
+            toggle.Sensitive = !locked;
+            toggle.TooltipText = locked ? "Apply or cancel your changes before switching versions." :
                 themeSidebar.Rows[i].ToggleHelp;
         }
         Window.Title = $"{(dirty ? "*" : "")}{Session.Title} — JAM Theme Builder";
         saveCollection.TooltipText = "Save collection (Ctrl+S)\n" +
             (Session.Path ?? "Choose Save as to create a working file.");
-        Feedback.Update(dirty, editing ? draft.ValidationWarning : null, recent.Warning ?? Appearance.Warning);
+        bool otherPending = variants.OtherPending(Session);
+        AppearanceField.Sensitive = LinkField.Sensitive = !otherPending;
+        var warning = editing ? draft.ValidationWarning : null;
+        if (otherPending && variants.Other!.ValidationWarning is string problem)
+            warning ??= $"{variants.Other.Appearance} · {problem}";
+        Feedback.Update(dirty, warning, recent.Warning ?? Appearance.Warning);
+        if (workspace.Visible) SyncComparison();
         create.Sensitive = !editing && !selected.Visible;
         ThemeSearch.Sensitive = transfers.Sensitive = !editing;
         actions.Visible = !editing;

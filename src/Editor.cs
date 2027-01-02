@@ -28,9 +28,12 @@ public partial class MainWindow
     private static SolidColorBrush BrushFor(string hex) => new((Color)ColorConverter.ConvertFromString(hex));
     private static Visibility VisibleWhen(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
 
-    private void Populate(JsonObject theme)
+    private void Populate(JsonObject theme) => Populate(new ThemeDraft(theme), reset: true);
+
+    private void Populate(ThemeDraft active, bool reset = false)
     {
-        draft = new ThemeDraft(theme);
+        draft = active;
+        if (reset) variants.Reset(Session, creating ? -1 : Index, draft);
         Palette.Children.Clear();
         Identity.Children.Clear();
         Inputs.Clear();
@@ -64,6 +67,13 @@ public partial class MainWindow
             LinkField.SelectedIndex = Array.FindIndex(choices, c => ThemeLinks.Same(c.Id, draft.LinkedId));
         }
         RefreshLinks();
+        appearance.IsEnabled = LinkField.IsEnabled = !PartnerPending;
+        if (PartnerPending)
+        {
+            appearance.ToolTip = LinkField.ToolTip = "Finish the other variant before changing this link.";
+            ToolTipService.SetShowOnDisabled(appearance, true);
+            ToolTipService.SetShowOnDisabled(LinkField, true);
+        }
         LinkField.SelectionChanged += (_, _) =>
         {
             if (LinkField.SelectedItem is not ThemeLinkChoice choice || ThemeLinks.Same(choice.Id, draft.LinkedId)) return;
@@ -81,9 +91,9 @@ public partial class MainWindow
         const string guidance = "Enter a number from 0 (clear) to 1 (opaque). The default is " + ThemeFields.DefaultOpacity + ".";
         dimming.ToolTip = guidance;
         AutomationProperties.SetHelpText(dimming, guidance);
-        SelectColor("s3");
-        SelectTab(0);
-        ClearRoles(this, new RoutedEventArgs());
+        SelectColor(reset ? "s3" : selectedColor);
+        SelectTab(reset ? 0 : tab);
+        if (reset) ClearRoles(this, new RoutedEventArgs());
         UpdateAssignments();
         UpdateSample();
     }
@@ -95,7 +105,7 @@ public partial class MainWindow
         Summary.Text = draft["description"];
         Summary.ToolTip = Summary.Text;
         Appearance.Text = draft.Appearance;
-        Preview.Update(draft);
+        RefreshComparison();
         UpdatePreviewWindow();
     }
 
@@ -148,9 +158,10 @@ public partial class MainWindow
     {
         var group = new DockPanel { Margin = new Thickness(1, 0, 1, 0) };
         Palette.Children.Add(group);
-        string hex = originals[key] = draft[key];
+        string hex = draft[key];
+        originals[key] = creating ? hex : Session.Themes[Index]!["swatches"]![key]!.ToString();
         var brush = colors[key];
-        brush.Color = BrushFor(hex).Color;
+        brush.Color = BrushFor(draft.Color(key)).Color;
         var title = new DockPanel { Margin = new Thickness(4, 0, 2, 0) };
         DockPanel.SetDock(title, Dock.Top);
         group.Children.Add(title);
@@ -202,10 +213,14 @@ public partial class MainWindow
         selectedColor = key;
         foreach (var (swatch, chip) in chips)
         {
+            var group = (DockPanel)swatchButtons[swatch].Parent;
+            if (swatch == key) group.SetResourceReference(Panel.BackgroundProperty, "SubtleFillColorSecondaryBrush");
+            else group.ClearValue(Panel.BackgroundProperty);
             chip.BorderThickness = new Thickness(swatch == key ? 2 : 0);
             chip.SetResourceReference(Border.BorderBrushProperty, "AccentTextFillColorPrimaryBrush");
         }
         Picker.SetColor(draft.Color(key));
+        RefreshSwatchLabels();
         UpdateCompare();
     }
 

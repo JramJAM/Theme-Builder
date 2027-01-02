@@ -45,13 +45,15 @@ public partial class MainWindow
             export.Header = paired ? "Export light and dark together…" : "Export theme…";
             separate.Visibility = paired ? Visibility.Visible : Visibility.Collapsed;
             apply.IsEnabled = export.IsEnabled = separate.IsEnabled = transfer == null && target >= 0 &&
-                (!useDraft || draft.ValidationWarning == null);
+                (!useDraft || draft.ValidationWarning == null && (!PartnerPending || PartnerDraft!.ValidationWarning == null));
         };
 
         apply.Click += (_, _) =>
         {
             if (transfer != null || !apply.IsEnabled) return;
-            if (Attempt(() => Palettes.Apply(Session.ThemeCopy(target, useDraft ? draft : null, includePartner: true)),
+            if (Attempt(() => Palettes.Apply(useDraft && PartnerPending
+                ? variants.ThemeCopy(Session, target, draft)
+                : Session.ThemeCopy(target, useDraft ? draft : null, includePartner: true)),
                 StatusAction.Appearance))
                 feedback.Completed(SystemParameters.HighContrast ?
                     "Theme selected. High contrast takes priority." : $"Applied {Palettes.CurrentName}",
@@ -63,7 +65,9 @@ public partial class MainWindow
         {
             if (transfer != null || !export.IsEnabled) return;
             CollectionSession? copy = null;
-            if (!Attempt(() => copy = Session.ExportCopy(target, useDraft ? draft : null), StatusAction.Export)) return;
+            if (!Attempt(() => copy = useDraft && PartnerPending
+                ? variants.ThemeCopy(Session, target, draft)
+                : Session.ExportCopy(target, useDraft ? draft : null), StatusAction.Export)) return;
             if (sender == export) { await ExportCopy(0, copy); return; }
             var dialog = new OpenFolderDialog { Title = "Export light and dark as two JSON files" };
             string? folder = ChooseVariantFolder != null ? ChooseVariantFolder() :

@@ -163,9 +163,9 @@ public partial class MainWindow
             int count = ThemeFile.Roles.Count(key => draft[key] == slot);
             string summary = count == 1 ? "1 role" : $"{count} roles";
             var label = swatchLabels[slot];
-            label.FontSize = fontSize;
-            ((DockPanel)label.Parent).Height = twoLines ? 32 : double.NaN;
-            button.Content = shortCount ? $"{count} ›" : $"{summary} ›";
+            label.FontSize = Detached ? fontSize : 13;
+            ((DockPanel)label.Parent).Height = !Detached ? 40 : twoLines ? 32 : double.NaN;
+            button.Content = Detached && shortCount ? $"{count} ›" : $"{summary} ›";
             button.ToolTip = $"Show {summary} using {label.Text}";
             AutomationProperties.SetName(button, (string)button.ToolTip);
         }

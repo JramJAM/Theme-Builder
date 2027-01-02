@@ -307,7 +307,7 @@ internal static partial class Program
         {
             string label = ThemeFields.Words(roles[i]);
             var group = (DockPanel)w.Palette.Children[i];
-            var title = (DockPanel)group.Children[0];
+            var title = group.Children.OfType<DockPanel>().Single();
             var usage = (Button)title.Children[0];
             Check(((TextBlock)title.Children[1]).Text == label && AutomationProperties.GetName(usage).Contains(label) &&
                 ((string)((TextBlock)title.Children[1]).ToolTip).Contains(ThemeFields.Purpose(roles[i])) &&
@@ -408,10 +408,47 @@ internal static partial class Program
             w.Inputs["s1"].Text == w.Session.Themes[darkSky]!["swatches"]!["s1"]!.ToString() &&
             !w.Session.Dirty && w.Palettes.Mode == appMode && w.Palettes.Selected == null,
             "Switch did not load the dark editor independently of the toolbar.");
+        w.SelectTab(0);
+        Check(!w.Comparing && w.CompareToggle.IsEnabled && !w.ReferencePreview.IsVisible, "Expected one gallery");
+        w.Inputs["s3"].Text = "#6ED9C2";
+        Capture(w, folder, "sky-single");
+        PressSpace(w, w.CompareToggle);
+        Capture(w, folder, "sky-compare");
+        if (!SystemParameters.HighContrast)
+        {
+            w.Palettes.Switch(AppAppearance.Dark);
+            Capture(w, folder, "sky-dark-compare");
+            w.Palettes.Switch(AppAppearance.Light);
+            WaitForFade(w);
+        }
+        Check(w.Comparing && w.ReferencePreview.IsVisible && !w.ReferencePreview.IsHitTestVisible &&
+            w.Preview.ActualWidth > 230 && w.ReferencePreview.ActualWidth > 230, "Missing protected reference");
+        PressSpace(w, w.EditReference);
+        Check(Row(sky).Row.Index != darkSky && w.Inputs["s3"].Text != "#6ED9C2" && !w.LinkField.IsEnabled,
+            "Wrong draft loaded or link unlocked");
+        w.Inputs["s3"].Text = "#00";
+        PressSpace(w, w.CompareToggle);
+        Capture(w, null, "");
+        Check(!w.Comparing && !w.ReferencePreview.IsVisible && w.Inputs["s3"].Text == "#00" &&
+            w.Preview.ActualWidth > 460 && w.OtherDraft.IsVisible, "Turning comparison off lost the active draft");
+        PressSpace(w, w.OtherDraft);
+        Check(w.Inputs["s3"].Text == "#6ED9C2" && !w.Comparing, "Resume did not reopen the hidden draft");
+        Switch(sky);
+        Check(w.Inputs["s3"].Text == "#00" && !w.Comparing, "Sidebar toggle lost unfinished input");
+        PressSpace(w, w.CompareToggle);
+        Capture(w, null, "");
+        PressSpace(w, w.EditReference);
+        Check(w.Inputs["s3"].Text == "#6ED9C2" && !w.Session.Dirty, "Draft lost on switch");
+        w.CancelEdit(w, new RoutedEventArgs());
+        PressSpace(w, w.EditReference);
+        Check(w.Inputs["s3"].Text == "#00" && w.LinkField.IsEnabled, "Cancel altered the reference draft");
+        w.CancelEdit(w, new RoutedEventArgs());
+        if (w.Comparing) PressSpace(w, w.CompareToggle);
+        Switch(sky);
         w.Inputs["name"].Text = "Pending dark edit";
         Switch(0);
         w.Themes.SelectedIndex = 1;
-        Check(!Row(sky).Toggle!.IsEnabled && w.Themes.SelectedIndex == sky && w.Inputs["name"].Text == "Pending dark edit",
+        Check(Row(sky).Toggle!.IsEnabled && !Row(0).Toggle!.IsEnabled && w.Themes.SelectedIndex == sky && w.Inputs["name"].Text == "Pending dark edit",
             "Switching or selecting a row redirected an open draft.");
         w.CancelEdit(w, new RoutedEventArgs());
         Check(Row(sky).Row.Index == darkSky && Row(sky).Toggle!.IsEnabled, "Cancel forgot which variant was edited.");
@@ -508,6 +545,7 @@ internal static partial class Program
         WaitForFade(w);
         Check(w.Status.Text == "", "Unexpected status on first load");
         Check(w.Themes.Items.Count == 22 && w.Palette.Children.Count == 5 && w.Cells.Count == 200, "Fields missing");
+        Check(!w.CompareToggle.IsEnabled && !w.Comparing, "Unpaired theme offered comparison");
         Capture(w, folder, "collection");
         TestAppearance(w);
         TestToolbar(w, folder);
@@ -598,19 +636,20 @@ internal static partial class Program
         w.Height = 600;
         w.SelectTab(1);
         Capture(w, folder, "small");
+        Check(w.Appearance.ActualWidth >= 55 && w.ThemeName.ActualWidth > 40, "Compact header clipped the active variant");
         Check(w.Inputs["scrimOpacity"].IsVisible && w.Inputs["scrimOpacity"].ActualWidth > 90 &&
             w.LinkField.IsVisible && w.LinkField.ActualWidth > 90,
             "Dimming control is inaccessible in compact Details");
         w.Width = 700;
         w.Height = 490;
         Capture(w, null, "scaled");
-        Check(w.EditorScroll.ScrollableWidth > 0 && w.CanvasScroll.ScrollableHeight > 0, "Small screen inaccessible");
+        Check(w.CanvasScroll.ScrollableWidth > 0 && w.CanvasScroll.ScrollableHeight > 0, "Small screen inaccessible");
         Check(InCorner(w, 6, 6), "Corner is unavailable at small window sizes");
         w.Width = w.MinWidth;
         Capture(w, null, "");
         var button = w.SaveButton.TranslatePoint(new Point(w.SaveButton.ActualWidth / 2,
             w.SaveButton.ActualHeight / 2), w.CanvasScroll);
-        w.EditorScroll.ScrollToHorizontalOffset(button.X - 6);
+        w.CanvasScroll.ScrollToHorizontalOffset(button.X - 6);
         w.CanvasScroll.ScrollToVerticalOffset(button.Y - 6);
         Capture(w, null, "scrolled");
         Check(InCorner(w, 6, 6), "Corner moved with the toolbar");
@@ -631,7 +670,7 @@ internal static partial class Program
             window.Width = width;
             string name = (floating ? "detached-" : "docked-") + width;
             Capture(window, folder, name);
-            CheckHeader(name, width >= 880);
+            CheckHeader(name, header.ActualWidth >= 540);
         }
         header.LayoutTransform = new ScaleTransform(1.5, 1.5);
         window.Width = floating ? 480 : 700;
@@ -646,14 +685,15 @@ internal static partial class Program
             Rect Bounds(FrameworkElement item) => item.TransformToAncestor(window)
                 .TransformBounds(new Rect(item.RenderSize));
             var bounds = Bounds(header);
-            Check(bounds.X >= 0 && bounds.Right <= window.ActualWidth &&
+            Check(bounds.X >= 0 && bounds.Right <= Bounds((FrameworkElement)header.Parent).Right + 1 &&
                 bounds.Bottom <= Bounds(w.Preview).Top + 1, $"Offscreen header at {name}");
-            var items = w.Readings.Cast<FrameworkElement>().Concat(w.StateButtons.Values).Append(action).ToArray();
-            Check(header.Children.Count == (floating ? 3 : 4) && action.Focusable &&
-                w.Readings.All(t => t.Text.Contains(":1") && (t.Text.EndsWith("✓") || t.Text.EndsWith("⚠")) &&
-                    AutomationProperties.GetName(t).Contains("to 1") && ((StackPanel)t.Parent).ToolTip != null),
-                $"Incomplete preview controls at {name}");
-            bounds.Inflate(1, 1);
+            var items = w.StateButtons.Values.Cast<FrameworkElement>().Append(w.CompareToggle).ToArray();
+            Check(action.Focusable && action.IsVisible && w.CompareToggle.Focusable &&
+                w.Readings.All(t => t.IsVisible && t.Text.Contains(":1") &&
+                    (t.Text.EndsWith("✓") || t.Text.EndsWith("⚠")) &&
+                    AutomationProperties.GetName(t).Contains("to 1") && ((StackPanel)t.Parent).ToolTip != null &&
+                    Bounds(t).Top >= Bounds(w.Preview).Bottom - 1), $"Incomplete preview controls at {name}");
+            bounds.Inflate(2, 2);
             foreach (var item in items)
             {
                 Check(item.IsVisible && header.IsAncestorOf(item) && bounds.Contains(Bounds(item)) &&
@@ -666,19 +706,11 @@ internal static partial class Program
             }
             if (expectSingleRow)
             {
-                var left = Bounds((FrameworkElement)header.Children[0]);
+                var left = Bounds(w.CompareToggle);
                 var first = Bounds(w.StateButtons["Normal"]);
-                Check(left.Right <= first.Left && left.Bottom > first.Top && first.Bottom > left.Top &&
-                    Bounds(w.StateButtons["Disabled"]).Right <= Bounds(action).Left, $"Wrapped preview at {name}");
-                if (!floating)
-                {
-                    var caption = Bounds((FrameworkElement)header.Children[1]);
-                    Check(left.Right <= caption.Left && caption.Right <= first.Left, "Preview heading order");
-                }
+                Check(left.Right <= first.Left && left.Bottom > first.Top && first.Bottom > left.Top,
+                    $"Wrapped preview at {name}");
             }
-            if (floating)
-                Check(Bounds(w.Preview).Bottom >= Bounds((FrameworkElement)window.Content).Bottom - 1,
-                    "Preview still reserves a bottom row");
         }
     }
 
@@ -715,7 +747,7 @@ internal static partial class Program
         Check(w.AppearanceButton.TranslatePoint(new Point(), w.Toolbar).X < 2 &&
             w.Themes.ToolTip.ToString()!.Contains("Ctrl or Shift") &&
             w.Themes.TranslatePoint(new Point(0, w.Themes.ActualHeight), w.Sidebar).Y >= w.Sidebar.ActualHeight - 9 &&
-            w.Workspace.RowDefinitions.Count == 4, "Toolbar, sidebar or editor space not recovered");
+            w.Workspace.ColumnDefinitions.Count == 2 && w.Inspector.IsVisible && w.Palette.Rows == 5, "Toolbar, sidebar or editor space not recovered");
         TestPreviewHeader(w, folder);
         PressSpace(w, w.PopButton);
         Check(w.Floating != null, "Keyboard pop out failed");
@@ -776,8 +808,8 @@ internal static partial class Program
         Check(!w.Session.Dirty && w.DraftActions.Visibility == Visibility.Collapsed, "System change edited collection");
         w.Themes.SelectedItems.Add(w.Themes.Items[w.Themes.SelectedIndex == 0 ? 1 : 0]);
         Capture(gallery, folder, "multi-preview");
-        Check(!gallery.Gallery.IsVisible && gallery.Empty.IsVisible && !gallery.States.IsVisible &&
-            !gallery.Readout.IsVisible && gallery.Dock.IsVisible && gallery.Title == "Live preview — JAM Theme Builder",
+        Check(!gallery.Gallery.IsVisible && gallery.Empty.IsVisible && !w.CompareToggle.IsVisible &&
+            w.StateButtons.Values.All(b => !b.IsVisible) && gallery.Dock.IsVisible && gallery.Title == "Live preview — JAM Theme Builder",
             $"Stale preview with {w.Themes.SelectedItems.Count} themes, gallery {gallery.Gallery.Visibility}, empty {gallery.Empty.Visibility}");
         w.Themes.UnselectAll();
         w.Themes.SelectedIndex = 0;

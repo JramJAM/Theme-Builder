@@ -21,30 +21,39 @@ public class ThemePreview : Border
     private Brush focusEdge = Brushes.Black;
     private string state = "Normal";
     private readonly AlbumCover cover = new();
-    private readonly Grid panel = new();
-    private readonly Grid fields = new();
+    private readonly DockPanel nav = new();
+    private readonly StackPanel links = new();
+    private readonly TextBlock gallery;
     private readonly Border navigation;
+    private readonly DockPanel content = new();
+    private readonly Border panel;
+    private readonly TextBlock edit;
+    private bool comparing;
     internal event Action<string>? StateChanged;
 
     public ThemePreview()
     {
         AutomationProperties.SetName(this, "Sample photo album using the selected theme");
-        CornerRadius = new CornerRadius(9);
+        CornerRadius = new CornerRadius(4);
         BorderThickness = new Thickness(1);
         BorderBrush = ColorFor("decorativeBorder");
         Background = ColorFor("appBackground");
-        SizeChanged += (_, _) => Clip = new RectangleGeometry(new Rect(RenderSize), 9, 9);
+        SizeChanged += (_, _) =>
+        {
+            Clip = new RectangleGeometry(new Rect(RenderSize), 4, 4);
+            ArrangeSample(comparing);
+        };
 
         var layout = new DockPanel();
         Child = layout;
-        var nav = new StackPanel { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(9, 23, 9, 9) };
-        nav.Children.Add(Label("Gallery", "navigationText", 19, true, new Thickness(11, 0, 0, 16)));
-        nav.Children.Add(Navigation("Library", "\uE8B9"));
-        nav.Children.Add(Navigation("Albums", "\uE8B7", true));
-        nav.Children.Add(Navigation("Favorites", "\uE734"));
+        nav.VerticalAlignment = VerticalAlignment.Top;
+        nav.Children.Add(gallery = Label("Gallery", "navigationText", 18, true));
+        nav.Children.Add(links);
+        links.Children.Add(Navigation("Library", "\uE8B9"));
+        links.Children.Add(Navigation("Albums", "\uE8B7", true));
+        links.Children.Add(Navigation("Favorites", "\uE734"));
         layout.Children.Add(navigation = new Border { Width = 158, Background = ColorFor("navigationBackground"), Child = nav });
 
-        var content = new DockPanel { Margin = new Thickness(15, 12, 15, 14) };
         layout.Children.Add(content);
         var heading = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
         DockPanel.SetDock(heading, Dock.Top);
@@ -57,45 +66,43 @@ public class ThemePreview : Border
         };
         DockPanel.SetDock(status, Dock.Right);
         heading.Children.Add(status);
-        heading.Children.Add(Label("Edit album", "primaryText", 18, true));
+        heading.Children.Add(edit = Label("Edit album", "primaryText", 18, true));
 
-        panel.ColumnDefinitions.Add(new ColumnDefinition());
-        panel.ColumnDefinitions.Add(new ColumnDefinition());
-        panel.RowDefinitions.Add(new RowDefinition());
-        panel.RowDefinitions.Add(new RowDefinition());
-        content.Children.Add(new Border
+        var photo = new DockPanel();
+        content.Children.Add(panel = new Border
         {
             Background = ColorFor("surface"), BorderBrush = ColorFor("decorativeBorder"),
-            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(8), Child = panel
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Child = photo
         });
-        panel.Children.Add(cover);
-        panel.Children.Add(fields);
-        fields.ColumnDefinitions.Add(new ColumnDefinition());
-        fields.ColumnDefinitions.Add(new ColumnDefinition());
-        fields.ColumnDefinitions.Add(new ColumnDefinition());
-        fields.RowDefinitions.Add(new RowDefinition());
-        fields.RowDefinitions.Add(new RowDefinition());
-        fields.RowDefinitions.Add(new RowDefinition());
+        var fields = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };
+        DockPanel.SetDock(fields, Dock.Bottom);
+        photo.Children.Add(fields);
+        photo.Children.Add(cover);
+        cover.MinHeight = 64;
         fields.Children.Add(Label("Album name", "secondaryText", 13, true));
         fields.Children.Add(new Border
         {
             Background = ColorFor("inputBackground"), BorderBrush = ColorFor("inputBorder"),
             BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4),
-            Padding = new Thickness(10, 6, 10, 6), Child = Label("Weekend away", "inputText", 14)
+            Margin = new Thickness(0, 6, 0, 12), Padding = new Thickness(10, 8, 10, 8),
+            Child = Label("Weekend away", "inputText", 14)
         });
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         fields.Children.Add(actions);
+        var cancel = Label("Cancel", "onSecondaryAction", 13);
+        cancel.TextAlignment = TextAlignment.Center;
         actions.Children.Add(new Border
         {
             Background = ColorFor("secondaryAction"), BorderBrush = ColorFor("controlBorder"),
             BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5),
-            Padding = new Thickness(16, 6, 16, 6), Child = Label("Cancel", "onSecondaryAction", 13)
+            Width = 78, Padding = new Thickness(0, 6, 0, 6), Child = cancel
         });
         primaryLabel = Label("Save", "onPrimaryAction", 13, true);
+        primaryLabel.TextAlignment = TextAlignment.Center;
         primary = new Border
         {
             CornerRadius = new CornerRadius(5), Child = primaryLabel,
-            BorderThickness = new Thickness(1), Padding = new Thickness(21, 6, 21, 6),
+            Width = 78, BorderThickness = new Thickness(1), Padding = new Thickness(0, 6, 0, 6),
             ToolTip = "Sample only. Press and hold to preview the pressed colors."
         };
         primary.Focusable = true;
@@ -123,7 +130,7 @@ public class ThemePreview : Border
         primary.MouseLeave += (_, _) => ShowAction();
         primary.MouseLeftButtonDown += (_, _) => ShowAction(true);
         primary.MouseLeftButtonUp += (_, _) => ShowAction();
-        SizeChanged += (_, _) => ArrangeSample();
+        ArrangeSample(false);
         foreach (var mode in EditorLayout.States)
         {
             var (bg, fg) = EditorLayout.ButtonRoles(mode);
@@ -141,29 +148,31 @@ public class ThemePreview : Border
         ShowAction();
     }
 
-    private void ArrangeSample()
+    internal void ArrangeSample(bool comparison)
     {
-        bool stacked = Window.GetWindow(this) is PreviewWindow || ActualWidth < 650;
-        bool compact = ActualWidth < 600;
-        navigation.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-        navigation.Width = ActualWidth < 850 ? 134 : 164;
-        panel.RowDefinitions[1].Height = stacked ? GridLength.Auto : new(0);
-        panel.ColumnDefinitions[1].Width = stacked ? new(0) : new(1.1, GridUnitType.Star);
-        Grid.SetRow(fields, stacked ? 1 : 0);
-        Grid.SetColumn(fields, stacked ? 0 : 1);
-        fields.Margin = stacked ? new Thickness(0, 10, 0, 0) : new Thickness(16, 0, 0, 0);
-        fields.VerticalAlignment = VerticalAlignment.Center;
-        for (int i = 0; i < 3; i++)
+        comparing = comparison;
+        bool compact = comparison || ActualWidth < 505;
+        bool narrow = ActualWidth < 340;
+        DockPanel.SetDock(navigation, compact ? Dock.Top : Dock.Left);
+        DockPanel.SetDock(gallery, compact ? Dock.Left : Dock.Top);
+        navigation.Width = compact ? double.NaN : Math.Clamp(ActualWidth * .23, 136, 180);
+        nav.Margin = compact ? new Thickness(9, 6, 9, 6) : new Thickness(10, 18, 10, 10);
+        gallery.Margin = compact ? new Thickness(2, 0, 4, 0) : new Thickness(10, 0, 0, 16);
+        gallery.FontSize = compact ? 14 : 18;
+        gallery.Visibility = ActualWidth < 282 ? Visibility.Collapsed : Visibility.Visible;
+        edit.FontSize = compact ? 16 : 18;
+        links.Orientation = compact ? Orientation.Horizontal : Orientation.Vertical;
+        links.HorizontalAlignment = compact ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
+        foreach (Border item in links.Children)
         {
-            var item = (FrameworkElement)fields.Children[i];
-            bool line = stacked && !compact;
-            Grid.SetRow(item, line ? 0 : i);
-            Grid.SetColumn(item, line ? i : 0);
-            fields.RowDefinitions[i].Height = GridLength.Auto;
-            fields.ColumnDefinitions[i].Width = line ? (i == 1 ? new(1, GridUnitType.Star) : GridLength.Auto) :
-                i == 0 ? new(1, GridUnitType.Star) : new(0);
-            if (i == 1) item.Margin = line ? new Thickness(12, 0, 12, 0) : new Thickness(0, 4, 0, 9);
+            item.Padding = compact ? new Thickness(5, 4, 5, 4) : new Thickness(10, 7, 0, 7);
+            var row = (StackPanel)item.Child;
+            row.Children[0].Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+            ((TextBlock)row.Children[0]).Margin = new Thickness(0, 0, compact ? 4 : 9, 0);
+            ((TextBlock)row.Children[1]).FontSize = compact ? 12 : 13;
         }
+        content.Margin = new Thickness(compact ? 11 : 18);
+        panel.Padding = new Thickness(compact ? 9 : 13);
     }
 
     private void ShowAction(bool pressed = false)

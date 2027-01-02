@@ -1,6 +1,5 @@
 // SPDX-FileCopyrightText: 2026 JramJAM
 // SPDX-License-Identifier: LicenseRef-MIT-Plus-Commons-Clause-1.0
-using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Automation;
@@ -16,63 +15,118 @@ public partial class MainWindow
     private bool shuttingDown;
     internal PreviewWindow? Floating { get; private set; }
     private bool Detached => Floating != null;
-    private readonly WrapPanel states = new();
-    private readonly WrapPanel readout = new();
-    internal readonly List<TextBlock> Readings = new();
+    private readonly PreviewHeader toolbar = new();
+    private readonly WorkstationPreview activePane = new(false);
+    private readonly WorkstationPreview referencePane = new(true) { Visibility = Visibility.Collapsed };
+    private readonly Grid panes = new() { MinWidth = 320 };
+    private readonly ScrollViewer gallery = new()
+    {
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch,
+        Focusable = false, Padding = new Thickness(0)
+    };
+
+    internal ThemePreview Preview => activePane.Sample;
+    internal ThemePreview ReferencePreview => referencePane.Sample;
+    internal Button EditReference => referencePane.Edit;
+    internal ToggleButton CompareToggle => toolbar.CompareToggle;
+    internal List<TextBlock> Readings => activePane.Readings;
     internal readonly Dictionary<string, ToggleButton> StateButtons = new();
+    internal bool Comparing { get; private set; }
 
     private void InitializeWindows()
     {
         settings = recent.LoadWindows();
         mainPlacement = new WindowPlacement(this, settings.Main);
         Closed += (_, _) => mainPlacement.Dispose();
-        StateHost.Child = states;
-        ContrastHost.Child = readout;
+        PreviewBar.Child = toolbar;
+        GalleryHost.Child = gallery;
+        gallery.Content = panes;
+        panes.ColumnDefinitions.Add(new ColumnDefinition());
+        panes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
+        panes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
+        panes.Children.Add(activePane);
+        panes.Children.Add(referencePane);
+        CompareToggle.Click += (_, _) => ToggleComparison();
+        EditReference.Click += (_, _) => SelectReference();
+        // Leave the native button to handle its own click and keyboard input.
+        referencePane.MouseLeftButtonUp += (_, e) =>
+        {
+            if (EditReference.IsMouseOver) return;
+            e.Handled = true;
+            SelectReference();
+        };
+
         foreach (var state in EditorLayout.States)
         {
             var button = StateButtons[state] = new ToggleButton
             {
-                Content = state, IsChecked = state == "Normal", MinHeight = 26, FontSize = 12,
+                Content = state, IsChecked = state == "Normal", MinHeight = 26, MinWidth = 0, FontSize = 12,
+                Padding = new Thickness(8, 2, 8, 2), FontWeight = FontWeights.SemiBold,
                 ToolTip = $"Show the Save button in its {state.ToLowerInvariant()} state"
             };
-            states.Children.Add(button);
+            AutomationProperties.SetName(button, $"Preview Save button, {state}");
+            toolbar.States.Children.Add(button);
             button.Click += (_, _) =>
             {
                 foreach (var choice in StateButtons.Values) choice.IsChecked = choice == button;
                 Preview.SetState(state);
+                ReferencePreview.SetState(state);
             };
         }
-        readout.Children.Add(new TextBlock { Text = "Contrast", FontWeight = FontWeights.SemiBold,
-            VerticalAlignment = VerticalAlignment.Center });
-        foreach (var name in new[] { "Body text", "Save label", "Selection" })
-        {
-            var pair = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            pair.Children.Add(new TextBlock { Text = name, FontSize = 12, Margin = new Thickness(0, 0, 4, 0) });
-            var value = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold };
-            pair.Children.Add(value);
-            readout.Children.Add(pair);
-            Readings.Add(value);
-        }
-        Preview.StateChanged += UpdateContrast;
     }
 
-    private void UpdateContrast(string state)
+    private void SelectReference()
     {
-        if (draft == null) return;
-        var (bg, fg) = EditorLayout.ButtonRoles(state);
-        void Show(int i, string label, string foreground, string background)
+        if (!Comparing || !CanCompare) return;
+        SwitchVariant();
+        if (Comparing) activePane.BringIntoView();
+    }
+
+    internal void ToggleComparison()
+    {
+        CompareToggle.IsChecked = !Comparing && CanCompare;
+        RefreshComparison();
+        if (Comparing) activePane.BringIntoView();
+    }
+
+    private void RefreshSwatchLabels()
+    {
+        if (!Comparing) return;
+        activePane.ShowSelected(selectedColor);
+        referencePane.ShowSelected(selectedColor);
+    }
+
+    private void RefreshComparison()
+    {
+        bool available = draft != null && CanCompare;
+        CompareToggle.IsEnabled = available;
+        string help = available ? "Show both themes. Select the reference to edit it without losing your draft."
+            : "Link a light and dark theme in Details and apply the change to compare them.";
+        CompareToggle.ToolTip = help;
+        AutomationProperties.SetHelpText(CompareToggle, help);
+        if (!available) CompareToggle.IsChecked = false;
+        bool compare = CompareToggle.IsChecked == true;
+        OtherDraft.Visibility = VisibleWhen(!compare && available && PartnerPending);
+        if (OtherDraft.Visibility == Visibility.Visible) OtherDraft.Content = $"Resume {PartnerDraft!["appearance"]} draft";
+        if (Comparing != compare)
         {
-            double ratio = EditorLayout.Contrast(draft.RoleHex(foreground), draft.RoleHex(background));
-            var value = Readings[i];
-            value.Text = $"{ratio:F1}:1 {(ratio >= 4.5 ? "✓" : "⚠")}";
-            string detail = $"{ThemeFields.Words(foreground)} on {ThemeFields.Words(background)}" +
-                (ratio >= 4.5 ? " · At least 4.5 to 1" : " · Below 4.5 to 1");
-            ((StackPanel)value.Parent).ToolTip = detail;
-            AutomationProperties.SetName(value, $"{label} {ratio:F1} to 1. {detail}");
+            Comparing = compare;
+            panes.MinWidth = compare ? 560 : 320;
+            panes.ColumnDefinitions[1].Width = new GridLength(compare ? 14 : 0);
+            panes.ColumnDefinitions[2].Width = new GridLength(compare ? 1 : 0, GridUnitType.Star);
+            referencePane.Visibility = VisibleWhen(compare);
+            activePane.SetComparison(compare);
+            referencePane.SetComparison(compare);
         }
-        Show(0, "Body text", "primaryText", "appBackground");
-        Show(1, "Save label", fg, bg);
-        Show(2, "Selection", "selectedForeground", "selectedBackground");
+        if (draft == null) return;
+        // Light stays on the left. Only the editor's active draft can receive edits.
+        bool dark = compare && draft["appearance"] == "dark";
+        Grid.SetColumn(activePane, dark ? 2 : 0);
+        Grid.SetColumn(referencePane, dark ? 0 : 2);
+        activePane.Display(draft, compare && ActivePending, selectedColor);
+        if (compare && PartnerDraft is { } other)
+            referencePane.Display(other, PartnerPending, selectedColor);
     }
 
     private void UpdatePreviewWindow()
@@ -98,20 +152,18 @@ public partial class MainWindow
             window.Top = Top;
         }
         var galleryPlacement = new WindowPlacement(window, settings.Preview);
-        GalleryHost.Child = StateHost.Child = ContrastHost.Child = null;
-        window.Gallery.Child = Preview;
-        window.States.Child = states;
-        window.Readout.Child = readout;
+        GalleryHost.Child = PreviewBar.Child = null;
+        window.Gallery.Child = gallery;
+        window.Header.Child = toolbar;
         window.Closing += (_, _) => settings = settings with { Preview = galleryPlacement.Capture() };
         window.Closed += (_, _) =>
         {
             galleryPlacement.Dispose();
             Floating = null;
             if (shuttingDown) return;
-            window.Gallery.Child = window.States.Child = window.Readout.Child = null;
-            GalleryHost.Child = Preview;
-            StateHost.Child = states;
-            ContrastHost.Child = readout;
+            window.Gallery.Child = window.Header.Child = null;
+            GalleryHost.Child = gallery;
+            PreviewBar.Child = toolbar;
             ArrangeEditor();
             UpdatePreviewWindow();
             if (ShowActivated && IsVisible) Activate();

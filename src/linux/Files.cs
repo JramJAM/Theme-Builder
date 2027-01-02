@@ -80,7 +80,8 @@ internal sealed partial class MainWindow
             Feedback.EndWork();
             Announce();
             if (fileAction is StatusAction.Other or StatusAction.Save &&
-                ex is InvalidDataException && editing && draft.ValidationWarning != null) return;
+                ex is InvalidDataException && editing && (draft.ValidationWarning != null ||
+                    variants.OtherPending(Session) && variants.Other!.ValidationWarning != null)) return;
             Feedback.Error(ex.Message, fileAction);
             await Ask("JAM Theme Builder", ex.Message, "OK");
         }
@@ -148,7 +149,12 @@ internal sealed partial class MainWindow
     private async Task<bool> Save(bool choose)
     {
         fileAction = StatusAction.Save;
-        Apply();
+        if (variants.OtherPending(Session))
+        {
+            variants.ApplyBoth(Session, index, draft);
+            Refresh(index);
+        }
+        else Apply();
         if (choose || Session.Path == null) return await WriteCopy(false, null);
         Working("Saving collection…");
         await Task.Run(() => Session.Save(Session.Path));

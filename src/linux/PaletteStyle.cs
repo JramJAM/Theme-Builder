@@ -91,7 +91,8 @@ internal static class PaletteStyle
             window button.suggested-action { {{Pair("primaryAction", "onPrimaryAction")}} }
             window button.suggested-action:hover { {{Pair("primaryHover", "onPrimaryHover")}} }
             window button:active, window button.suggested-action:active { {{Pair("primaryPressed", "onPrimaryPressed")}} }
-            window button:checked, window row:selected, window .theme-list row:selected, window selection {
+            window button:checked, window row:selected, window .theme-list row:selected, window selection,
+            window .swatch-row.chosen, window .swatch-row.chosen button.usage, window switch:checked {
                 {{Pair("selectedBackground", "selectedForeground")}} border-color: {{C("selectedBorder")}};
             }
             window button:disabled { {{Pair("surface", "disabledText")}} }
@@ -99,6 +100,7 @@ internal static class PaletteStyle
             window row:focus-visible { outline: 2px solid {{focus}}; outline-offset: 1px; }
             window .sidebar row:focus-visible { outline-color: {{Ink("navigationFocus", "navigationBackground", 3)}}; }
             window .swatch:checked { outline-color: {{outline}}; }
+            window .editing-card { border-color: {{focus}}; }
             window entry, window textview, window textview text {
                 {{Pair("inputBackground", "inputText")}} border-color: {{C("inputBorder")}};
                 caret-color: {{Ink("inputText", "inputBackground")}};

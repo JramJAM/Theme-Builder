@@ -20,7 +20,12 @@ public partial class MainWindow : Window
     private readonly ThemeSidebar sidebar = new();
     private bool variantsLocked;
     private bool editing, creating, refreshing;
-    private bool PendingDraft => creating || editing && draft.HasChanges(Session, Index);
+    private readonly VariantDrafts variants = new();
+    private ThemeDraft? PartnerDraft => variants.Other;
+    private bool PartnerPending => variants.OtherPending(Session);
+    private bool CanCompare => draft != null && variants.CanCompare(draft);
+    private bool PendingDraft => ActivePending || PartnerPending;
+    private bool ActivePending => creating || editing && draft.HasChanges(Session, Index);
     private bool HasChanges => Session.Dirty || PendingDraft;
     private int Index { get; set; } = -1;
 
@@ -90,10 +95,14 @@ public partial class MainWindow : Window
             variantsLocked = pending;
             foreach (SidebarItem item in Themes.Items) item.SetLocked(pending);
         }
+        if (pending && Themes.SelectedItem is SidebarItem active) active.SetLocked(!CanCompare);
         Title = $"{(dirty ? "*" : "")}{Session.Title} — JAM Theme Builder";
         SaveButton.ToolTip = Session.Path == null ? "Save collection (Ctrl+S)" : $"Save collection (Ctrl+S)\n{Session.Path}";
         System.Windows.Automation.AutomationProperties.SetHelpText(SaveButton, (string)SaveButton.ToolTip);
-        feedback.Update(dirty, editing ? draft.ValidationWarning : null, recent.Warning ?? appearanceWarning);
+        string? warning = editing ? draft.ValidationWarning : null;
+        if (PartnerPending && PartnerDraft!.ValidationWarning is string problem)
+            warning ??= $"{PartnerDraft.Appearance} · {problem}";
+        feedback.Update(dirty, warning, recent.Warning ?? appearanceWarning);
         CreateButton.IsEnabled = !editing && Themes.SelectedItems.Count <= 1;
         FindTheme.IsEnabled = !editing;
         Transfers.IsEnabled = !editing;
@@ -127,7 +136,7 @@ public partial class MainWindow : Window
         {
             if (!item.Row.Paired) continue;
             item.RenderVariant();
-            item.SetLocked(variantsLocked);
+            item.SetLocked(variantsLocked && (item.Row.Index != Index || !CanCompare));
         }
         ResortThemes();
         refreshing = false;
@@ -140,7 +149,12 @@ public partial class MainWindow : Window
 
     private void SwitchVariant(SidebarItem item)
     {
-        if (transfer != null || PendingDraft || !item.Row.Paired) return;
+        if (transfer != null || !item.Row.Paired) return;
+        if (PendingDraft)
+        {
+            if (item.Row.Index == Index && CanCompare) SwitchVariant();
+            return;
+        }
         int currentTab = tab;
         string previousName = item.Row.Name;
         item.Row.Toggle();
@@ -153,6 +167,24 @@ public partial class MainWindow : Window
         refreshing = false;
         ShowSelection();
         SelectTab(currentTab);
+    }
+
+    private void ResumeDraft(object sender, RoutedEventArgs e) => SwitchVariant();
+
+    private void SwitchVariant()
+    {
+        if (transfer != null || !CanCompare || Themes.SelectedItem is not SidebarItem item) return;
+        int next = variants.OtherIndex;
+        var target = variants.Switch(Index, draft);
+        refreshing = true;
+        item.Row.Toggle();
+        item.RenderVariant();
+        ResortThemes();
+        Themes.ScrollIntoView(item);
+        refreshing = false;
+        Index = next;
+        Populate(target);
+        Announce();
     }
 
     private void ResortThemes()
@@ -224,6 +256,7 @@ public partial class MainWindow : Window
         Empty.Text = Themes.Items.Count == 0 ? "Choose Create or Import to add a theme." : "Select a theme to preview or edit it.";
         if (count > 1) SelectionTitle.Text = $"{count} themes selected";
         if (count == 1) Populate(Session.Themes[Index]!.DeepClone().AsObject());
+        else variants.Reset(Session, -1, null);
         UpdatePreviewWindow();
         Announce();
     }
@@ -247,19 +280,39 @@ public partial class MainWindow : Window
         nameField.SelectAll();
     }
 
-    internal void CancelEdit(object sender, RoutedEventArgs e) => RefreshList(Index);
+    internal void CancelEdit(object sender, RoutedEventArgs e)
+    {
+        if (PartnerPending) FinishVariant(Index);
+        else RefreshList(Index);
+    }
 
-    private bool Apply()
+    private void FinishVariant(int index)
+    {
+        Populate(variants.Finish(Session, index));
+        Announce();
+    }
+
+    private bool Apply(bool saveBoth = false)
     {
         if (!editing) return true;
-        if (draft.ValidationWarning != null)
+        if (draft.ValidationWarning != null || saveBoth && PartnerPending && PartnerDraft!.ValidationWarning != null)
         {
             Announce();
             return false;
         }
         int next = creating ? Session.Themes.Count : Index;
-        if (!Attempt(() => draft.Apply(Session, next))) return false;
-        RefreshList(next);
+        if (saveBoth && PartnerPending)
+        {
+            if (!Attempt(() => variants.ApplyBoth(Session, next, draft))) return false;
+            RefreshList(next);
+        }
+        else
+        {
+            bool preserveOther = PartnerPending;
+            if (!Attempt(() => draft.Apply(Session, next))) return false;
+            if (preserveOther) FinishVariant(next);
+            else RefreshList(next);
+        }
         return true;
     }
 
@@ -347,7 +400,7 @@ public partial class MainWindow : Window
 
     private bool Save(bool choosePath)
     {
-        if (!Apply()) return false;
+        if (!Apply(saveBoth: true)) return false;
         string? target = choosePath || Session.Path == null ? ChooseOutput(false) : Session.Path;
         if (target == null) return false;
         bool written = false;

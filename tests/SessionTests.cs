@@ -14,8 +14,48 @@ internal static class SessionTests
         if (!value) throw new Exception(message);
     }
 
+    private static void CompareDrafts(string dir)
+    {
+        var path = Path.Combine(dir, "paired.json");
+        var data = PaletteSamples.Create();
+        var themes = data["themes"]!.AsArray();
+        themes[0]!["pairedThemeId"] = "sample-2";
+        themes[1]!["pairedThemeId"] = "sample-1";
+        ThemeFile.Save(path, data, null);
+        var session = new CollectionSession();
+        session.Open(path);
+        var pair = new VariantDrafts();
+        var light = pair.Finish(session, 0);
+        pair.Reset(session, 0, light);
+        Check(pair.CanCompare(light) && pair.OtherIndex == 1 && !pair.OtherPending(session), "No linked reference");
+        light["s3"] = "#00";
+        var dark = pair.Switch(0, light);
+        dark["s3"] = "#6ED9C2";
+        Check(pair.OtherPending(session) && pair.Other!["s3"] == "#00", "Incomplete hex was lost");
+        var before = session.Document.DeepClone();
+        try { pair.ApplyBoth(session, 1, dark); throw new Exception("Invalid draft committed"); }
+        catch (InvalidDataException) { }
+        Check(!session.Dirty && JsonNode.DeepEquals(before, session.Document), "Half of a pair was applied");
+        light = pair.Switch(1, dark);
+        light["s3"] = "#2266CC";
+        var copy = pair.ThemeCopy(session, 0, light);
+        Check(copy.Themes.Count == 2 && copy.Themes[1]!["swatches"]!["s3"]!.ToString() == "#6ED9C2" &&
+            !session.Dirty, "Paired export lost unsaved edits or changed the collection");
+        pair.ApplyBoth(session, 0, light);
+        session.Save(path);
+        session.Open(path);
+        Check(!light.HasChanges(session, 0) && !dark.HasChanges(session, 1), "Pair did not survive save and reopen");
+        light.LinkedId = null;
+        Check(!pair.CanCompare(light), "Unlinked draft still comparable");
+        session.Themes[1]!.AsObject().Remove("pairedThemeId");
+        light = pair.Finish(session, 0);
+        pair.Reset(session, 0, light);
+        Check(!pair.CanCompare(light) && pair.Other == null, "One-way link offered comparison");
+    }
+
     internal static void Run(string dir, string input)
     {
+        CompareDrafts(dir);
         var settings = Path.Combine(dir, "session-profile");
         var recent = new RecentCollection(settings);
         Check(recent.StartupPath(null) == null, "Unexpected remembered collection");

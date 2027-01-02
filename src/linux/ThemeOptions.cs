@@ -74,7 +74,8 @@ internal sealed partial class MainWindow
         Add("apply", () =>
         {
             int row = target();
-            var copy = Session.ThemeCopy(row, OptionDraft(row), includePartner: true);
+            var copy = row == index && variants.OtherPending(Session) ? variants.ThemeCopy(Session, index, draft) :
+                Session.ThemeCopy(row, OptionDraft(row), includePartner: true);
             fileAction = StatusAction.Appearance;
             Appearance.Library.Apply(copy);
             string message = Appearance.HighContrast
@@ -116,5 +117,7 @@ internal sealed partial class MainWindow
     private ThemeDraft? OptionDraft(int target) =>
         editing && target == (creating ? Session.Themes.Count : index) ? draft : null;
 
-    internal CollectionSession OptionSnapshot(int target) => Session.ExportCopy(target, OptionDraft(target));
+    internal CollectionSession OptionSnapshot(int target) =>
+        target == index && variants.OtherPending(Session) ? variants.ThemeCopy(Session, index, draft) :
+            Session.ExportCopy(target, OptionDraft(target));
 }

@@ -7,7 +7,7 @@ namespace JAMThemeBuilder;
 
 internal sealed partial class MainWindow
 {
-    private readonly Box assignments = Column(5), roleGroups = Row(16);
+    private readonly Box assignments = Column(5), roleGroups = Column(10);
     internal readonly Entry RoleSearch = Search("Find a role");
     internal readonly DropDown RoleFilter = DropDown.NewFromStrings(["All colors"]);
     internal readonly Dictionary<string, Box> RoleRows = [];
@@ -20,16 +20,19 @@ internal sealed partial class MainWindow
 
     private void BuildRoles()
     {
-        workspace.Append(assignments);
+        properties.Append(assignments);
         var tools = Row();
         assignments.Append(tools);
         tools.Append(Text("Color roles", "heading"));
         tools.Append(matches);
         tools.Append(Text("", null, true));
-        tools.Append(RoleSearch);
-        tools.Append(RoleFilter);
+        assignments.Append(RoleSearch);
+        var filters = Row();
+        assignments.Append(filters);
+        RoleFilter.Hexpand = true;
+        filters.Append(RoleFilter);
         AccessibleName(RoleFilter, "Filter roles by color");
-        tools.Append(clearRoles);
+        filters.Append(clearRoles);
         clearRoles.OnClicked += (_, _) =>
         {
             RoleSearch.SetText("");
@@ -95,7 +98,8 @@ internal sealed partial class MainWindow
         }
         assignments.Append(none);
         var scroll = Scroll(roleGroups);
-        scroll.MinContentHeight = 160;
+        scroll.MinContentHeight = 250;
+        scroll.MinContentWidth = 288;
         roleGroups.Vexpand = true;
         assignments.Append(scroll);
     }

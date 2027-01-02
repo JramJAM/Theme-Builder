@@ -29,7 +29,7 @@ internal sealed class AlbumPreview
         var album = Box.New(Orientation.Horizontal, 0);
         Widget = album;
         album.SetName(scope);
-        album.HeightRequest = 255;
+        album.Vexpand = true;
         album.SetOverflow(Overflow.Hidden);
         // GTK installs CSS per display. Scope it to this instance and its lifetime.
         album.OnRealize += (_, _) => StyleContext.AddProviderForDisplay(album.GetDisplay(), css, 600);
@@ -38,13 +38,14 @@ internal sealed class AlbumPreview
         navigation.AddCssClass("navigation");
         album.Append(navigation);
         navigation.WidthRequest = 152;
-        links.SetVexpand(true);
-        links.SetValign(Align.Center);
+        links.Vexpand = false;
+        links.SetValign(Align.Start);
+        links.MarginTop = 10;
         navigation.Append(links);
         links.Append(Text("Gallery", "gallery"));
-        links.Append(Text("▦   Library", "link-row"));
-        links.Append(Text("▣   Albums", "current-row"));
-        links.Append(Text("☆   Favorites", "link-row"));
+        links.Append(Text("▦ Library", "link-row"));
+        links.Append(Text("▣ Albums", "current-row"));
+        links.Append(Text("☆ Favorites", "link-row"));
 
         var content = Box.New(Orientation.Vertical, 12);
         content.AddCssClass("content-area");
@@ -60,6 +61,8 @@ internal sealed class AlbumPreview
         heading.Append(synced);
 
         panel.AddCssClass("album-panel");
+        panel.SetOrientation(Orientation.Vertical);
+        cover.Vexpand = true;
         panel.SetVexpand(true);
         content.Append(panel);
         cover.SetHexpand(true);
@@ -82,33 +85,14 @@ internal sealed class AlbumPreview
         actions.Append(save);
     }
 
-    internal void Detach(bool full)
+    internal void Compact(bool compact)
     {
-        Widget.Vexpand = full;
-        Widget.HeightRequest = full ? 185 : 255;
-        panel.SetOrientation(full ? Orientation.Vertical : Orientation.Horizontal);
-        fields.SetOrientation(full ? Orientation.Horizontal : Orientation.Vertical);
-        fields.Spacing = full ? 10 : 5;
-        actions.MarginTop = full ? 0 : 8;
-        links.Valign = full ? Align.Start : Align.Center;
-        links.MarginTop = full ? 10 : 0;
-        cover.Vexpand = full;
-        if (full) Widget.AddCssClass("detached");
-        else Widget.RemoveCssClass("detached");
-    }
-
-    // Stack the album controls before the Save button would scroll out of view.
-    internal void FitDetached(int width)
-    {
-        static int Minimum(Widget widget)
-        {
-            widget.Measure(Orientation.Horizontal, -1, out int min, out _, out _, out _);
-            return min;
-        }
-        int row = Minimum(navigation) + 2 * fields.Spacing + 62; // outer inset, content padding and border
-        for (var child = fields.GetFirstChild(); child != null; child = child.GetNextSibling())
-            row += Minimum(child);
-        fields.SetOrientation(width < row ? Orientation.Vertical : Orientation.Horizontal);
+        ((Box)Widget).SetOrientation(compact ? Orientation.Vertical : Orientation.Horizontal);
+        links.SetOrientation(compact ? Orientation.Horizontal : Orientation.Vertical);
+        links.Spacing = compact ? 1 : 4;
+        links.MarginTop = compact ? 0 : 10;
+        if (compact) Widget.AddCssClass("compact-album");
+        else Widget.RemoveCssClass("compact-album");
     }
 
     internal void SetState(string value)
@@ -155,7 +139,12 @@ internal sealed class AlbumPreview
                 border: 1px solid {{Color("inputBorder")}}; border-radius: 4px; padding: 6px 10px; }
             {{root}} .sample-cancel { background: {{Color("secondaryAction")}}; color: {{Color("onSecondaryAction")}};
                 border: 1px solid {{Color("controlBorder")}}; border-radius: 5px; padding: 6px 16px; }
-            {{root}}.detached .album-panel { border: none; padding: 0; background: transparent; }
+            {{root}}.compact-album .navigation { padding: 5px; }
+            {{root}}.compact-album .gallery { font-size: 1em; padding: 0 4px; }
+            {{root}}.compact-album .link-row, {{root}}.compact-album .current-row { padding: 5px 3px; font-size: .9em; }
+            {{root}}.compact-album .content-area { padding: 10px; }
+            {{root}}.compact-album .album-title { font-size: 1.2em; }
+            {{root}}.compact-album .album-panel { padding: 9px; }
             {{root}} button { background: {{Color(bg)}}; color: {{Color(fg)}}; opacity: 1;
                 border: 2px solid {{(state == "Pressed" ? "currentColor" : "transparent")}};
                 border-radius: 5px; padding: 5px 20px; font-weight: bold;

@@ -5,7 +5,7 @@ using JAMThemeBuilder;
 internal static partial class Program
 {
     private static Gtk.Label Heading(MainWindow w, string key) =>
-        (Gtk.Label)w.Fields[key].GetPrevSibling()!.GetPrevSibling()!.GetFirstChild()!;
+        (Gtk.Label)w.Fields[key].GetPrevSibling()!.GetFirstChild()!;
 
     private static void CheckRoleHeaders(MainWindow w, string third)
     {
@@ -35,12 +35,12 @@ internal static partial class Program
         foreach (var (i, key) in ThemeFile.Swatches.Index())
         {
             var field = w.Fields[key];
-            var sample = (Gtk.ToggleButton)field.GetPrevSibling()!;
-            var heading = sample.GetPrevSibling()!;
+            var heading = field.GetPrevSibling()!;
+            var sample = (Gtk.ToggleButton)heading.GetPrevSibling()!;
             var name = draft.SwatchName(key);
             var hint = draft.SwatchHint(key);
             Check(!Heading(w, key).GetLayout().IsEllipsized() &&
-                sample.GetHeight() == w.Fields["s1"].GetPrevSibling()!.GetHeight(), $"Uneven or clipped {name} swatch.");
+                sample.GetHeight() == w.Fields["s1"].GetParent()!.GetFirstChild()!.GetHeight(), $"Uneven or clipped {name} swatch.");
             Check(Heading(w, key).GetText() == name && Heading(w, key).TooltipText == hint &&
                 field.TooltipText == $"{name} hex value (#RRGGBB)\n{hint}" && sample.TooltipText == $"Choose {name}\n{hint}" &&
                 heading.GetLastChild()!.TooltipText!.EndsWith($"{name}\n{hint}") &&
@@ -69,7 +69,7 @@ internal static partial class Program
         Check(reset.GrabFocus() && reset.Activate(), "Reset is not accessible.");
         await WaitUntil(() => entry.GetText() == "#236BB5", "Reset did not restore Primary action.");
         Check(w.Fields["s5"].GrabFocus() && picker.GetText() == "App background", "Wrong background label.");
-        var usage = w.Fields["s5"].GetPrevSibling()!.GetPrevSibling()!.GetLastChild()!;
+        var usage = w.Fields["s5"].GetPrevSibling()!.GetLastChild()!;
         Check(usage.GrabFocus() && usage.Activate(), "Role link is not accessible.");
         await WaitUntil(() => w.Tab == 2 && w.RoleFilter.Selected == 5, "Role link did not filter.");
         await Inspect(w.Window, captures, "filtered-compact");
